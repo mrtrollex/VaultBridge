@@ -42,6 +42,38 @@ def writes(server):
     return [row for row in server["observations"] if row["method"] == "POST" and row["path"].endswith("/ui/capture")]
 
 
+@pytest.mark.parametrize("logout", [False, True], ids=["discovery-completes", "logout-cancels"])
+def test_early_capture_navigation_during_space_discovery(named_context, named, logout):
+    page = open_page(named_context, named)
+    barrier = named["barrier"]
+    barrier.arm("GET", path="/api/v1/knowledge/spaces")
+    page.get_by_label("Existing API key").fill(KEY)
+    page.get_by_label("Enable Quick Capture for 24 hours").check()
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    assert barrier.entered.wait(10)
+    page.get_by_role("button", name="Quick Capture", exact=True).click()
+    choice = page.locator("#quick-capture").get_by_label("Knowledge Space")
+    expect(choice).to_be_disabled()
+    expect(choice.locator("option")).to_have_count(1)
+
+    if logout:
+        with page.expect_event("requestfailed", predicate=lambda req: req.url.endswith("/api/v1/knowledge/spaces")):
+            page.get_by_role("button", name="Log out", exact=True).click()
+        expect(page.locator("#session-message")).to_contain_text("removal confirmed")
+        barrier.release.set()
+        assert barrier.finished.wait(10)
+        expect(page.locator("#quick-capture")).to_be_hidden()
+        expect(choice.locator("option")).to_have_count(1)
+    else:
+        barrier.release.set()
+        expect(choice.locator("option")).to_have_text(["Choose a space", "default", "research"])
+        expect(choice).to_be_enabled()
+        expect(choice).to_have_value("")
+    requests = [path for method, path in named["inventory"]
+                if method == "GET" and path.endswith("/api/v1/knowledge/spaces")]
+    assert len(requests) == 1
+
+
 def test_url_only_save_retains_explicit_space_after_denial(named_context, named, tmp_path):
     page, panel = open_capture(named_context, named)
     page.set_viewport_size({"width": 320, "height": 700})

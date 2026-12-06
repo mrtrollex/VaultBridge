@@ -38,40 +38,41 @@ export class Spaces {
 
   stop() {
     this.epoch++;
-    const controller = this.controller;
-    this.controller = null;
+    const controller = this.request?.controller;
+    this.request = null;
     controller?.abort();
     this.session.reads.delete(controller);
   }
 
   leave() {
     this.cancel();
-    if (!this.controller) return;
+    // Readable space discovery also feeds views outside the Spaces panel.
+    if (this.request?.kind !== "status") return;
     this.stop();
     this.region.setAttribute("aria-busy", "false");
     this.message(this.selected.length ? "Refresh selected-space status explicitly." : "Reload spaces explicitly.");
   }
 
-  begin() {
+  begin(kind) {
     this.stop();
-    const controller = this.controller = new AbortController();
+    const controller = new AbortController();
     const epoch = this.epoch;
     this.session.reads.add(controller);
-    return {controller, signal: controller.signal, current: () => epoch === this.epoch};
+    return this.request = {kind, controller, signal: controller.signal, current: () => epoch === this.epoch};
   }
 
   current(request) { return request.current() && this.session.check(); }
   finish(request) {
     this.session.reads.delete(request.controller);
     if (!this.current(request)) return;
-    this.controller = null;
+    this.request = null;
     this.region.setAttribute("aria-busy", "false");
   }
   message(text) { document.querySelector("#spaces-message").textContent = text; }
 
   async load(initial = true) {
     this.reset(); this.region.hidden = false;
-    const request = this.begin(); this.message("Loading readable spaces…");
+    const request = this.begin("discovery"); this.message("Loading readable spaces…");
     this.region.setAttribute("aria-busy", "true");
     try {
       const data = await this.client.get("api/v1/knowledge/spaces", [], request);
@@ -143,7 +144,7 @@ export class Spaces {
       this.region.setAttribute("aria-busy", "false");
       this.message("No spaces selected. Choose spaces explicitly."); return;
     }
-    const request = this.begin();
+    const request = this.begin("status");
     this.message("Loading selected-space status…");
     this.region.setAttribute("aria-busy", "true");
     try {

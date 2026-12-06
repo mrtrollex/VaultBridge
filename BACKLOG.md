@@ -113,6 +113,14 @@ authorized implementation; its current runtime constraints remain in force until
 | VB-156D | Deferred. Typed Knowledge Query and local relationship views. | Approved C |
 | VB-156E | Integrated Playwright, accessibility, proxy/privacy and release-source hardening for the delivered Dashboard surfaces. | Delivered slices and their qualification boundaries. VB-156D is deferred. |
 
+**VB-156E accessibility hardening — deferred VB-157 finding (LOW).** If initial readable-space
+discovery finds `default` after the user navigates to Quick Capture, returning to Spaces leaves
+the panel at `aria-busy="true"` even though discovery finished and no status request is pending.
+The original independent review verdict for the discovery race correction was `REQUEST CHANGES`.
+The owner explicitly accepted this finding for VB-157 integration on 2026-12-06. It remains open
+and deferred to VB-156E. Clear the busy state when status loading is skipped and extend the
+early-navigation regression to verify that Spaces reports an idle state on return.
+
 **Accepted VB-156B qualification amendment (2026-11-22):** after the latest fresh independent
 review returned APPROVE, the project owner explicitly accepted
 [ADR 0012 — ACCEPTED](docs/adr/0012-vb-156b-qualification-amendment.md) and decisions W/C/H:
