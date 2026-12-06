@@ -15,6 +15,16 @@ from tests.test_shared_filesystem_watcher import rig
 from tests.test_shared_watcher_repairs import use_production_observer
 
 
+def wait_for_native_coverage(r, sid, *, after_revision=-1):
+    """Wait for this owner's native FIFO fence and return its revision."""
+    entry = r.scheduler._owners[r.bindings[sid].space_id]
+    with r.scheduler._condition:
+        assert r.scheduler._condition.wait_for(
+            lambda: entry.coverage_restored == entry.coverage_revision > after_revision, 5,
+        )
+        return entry.coverage_revision
+
+
 def native_write_after_dispatch(r, sid, name, monkeypatch):
     """The native close-write marker follows all modifications for this write."""
     handler = next(h for h in r.watcher._handlers if h._binding is r.bindings[sid])

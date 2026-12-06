@@ -10,7 +10,7 @@ import pytest
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="actual Linux native ownership")
@@ -580,6 +580,12 @@ def test_directory_move_categories_have_qualified_fenced_recovery(tmp_path, monk
                     pending.append(record)
                     assert len(pending) == 1
                     continue
+                if (
+                    (move == "delete" and record[3] == b"gone.md" and record[1] & InotifyConstants.IN_DELETE)
+                    or (move == "interleaved" and moved_from and record[3] == b"folder")
+                ):
+                    # Queue both directory operations before the first rebuild can certify coverage.
+                    assert release.wait(10)
                 if move == "delayed-to" and moved_to:
                     entered.set()
                     assert release.wait(10)
@@ -807,6 +813,7 @@ def test_directory_departure_during_move_restoration_is_reconciled(tmp_path, mon
             (owner.vault_root / "second").rename(tmp_path / "outside-second")
         finally:
             release.set()
+        wait_for_native_coverage(r, "default")
         native_write_after_dispatch(r, "default", "marker.txt", monkeypatch)
         assert idle_recovered(r, binding)
         assert not owner.repository.load_chunks()
