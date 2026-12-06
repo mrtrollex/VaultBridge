@@ -16,7 +16,16 @@ No release, image or external repository was changed by this documentation clean
 VB-151 A–G and VB-152 A–D are accepted and merged. Named REST/MCP/CLI composition ships in v1.5.0.
 Release publication does not establish every deployment, downstream-form or lifecycle gate.
 
+## Working source after v1.5.0
+
+VB-156B merged named Dashboard sessions, discovery and status in PR #158. VB-156C merged scoped
+Browse, the raw Markdown reader and federated Search in PR #166. VB-157 is the owner-approved
+[Quick Capture task](BACKLOG.md#vb-157--quick-capture-mvp--p1). VB-156D Query and Relationships UI
+are deferred, and VB-156E remains the release-hardening task for delivered Dashboard views.
+
 ## Working production characteristics
+
+The following describes published v1.5.0.
 
 - Markdown is authoritative and usable without VaultBridge; SQLite semantic indexes are rebuildable.
 - The default is legacy single-vault composition, one Linux/amd64 container and local CPU embeddings.

@@ -13,6 +13,7 @@ def _verify_presented_api_key(
     settings: Settings,
     *,
     prefix: bytes = b"",
+    current_only: bool = False,
 ) -> None:
     current_api_key = settings.api_key.get_secret_value()
     if not current_api_key:
@@ -20,7 +21,7 @@ def _verify_presented_api_key(
 
     current_matches = hmac.compare_digest(presented, prefix + current_api_key.encode("utf-8"))
     previous_api_key = settings.previous_api_key.get_secret_value()
-    previous_matches = bool(previous_api_key) and hmac.compare_digest(
+    previous_matches = not current_only and bool(previous_api_key) and hmac.compare_digest(
         presented,
         prefix + previous_api_key.encode("utf-8"),
     )
@@ -28,9 +29,9 @@ def _verify_presented_api_key(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
 
 
-def verify_api_key(api_key: str, settings: Settings) -> None:
+def verify_api_key(api_key: str, settings: Settings, *, current_only: bool = False) -> None:
     """Apply the shared current/previous raw API-key credential contract."""
-    _verify_presented_api_key(api_key.encode("utf-8"), settings)
+    _verify_presented_api_key(api_key.encode("utf-8"), settings, current_only=current_only)
 
 
 def verify_bearer_authorization(authorization: str | None, settings: Settings) -> None:

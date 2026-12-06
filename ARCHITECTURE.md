@@ -10,14 +10,16 @@ This is the current ownership/compatibility reference. Detailed lifecycle sectio
 as provenance; their internal/private constructors do not mean public named mode is unavailable.
 Named REST/MCP/CLI composition ships in v1.5.0, whose Dashboard remains legacy-only.
 The owner accepted the VB-156B named Access / Spaces / Status foundation, which merged in PR #158.
-This working source adds VB-156C scoped Browse, raw Markdown reading and federated Search using
+VB-156C merged in PR #166 with scoped Browse, raw Markdown reading and federated Search using
 the existing REST contracts and the named session lifecycle.
 The [ACCEPTED ADR 0011](docs/adr/0011-named-knowledge-spaces-dashboard.md) defines VB-156A's
 named Dashboard session, discovery/status, scope and compatibility contracts. Its fresh
 independent architecture/security review returned APPROVE and the owner accepted the design on
 2026-11-20. VB-156A completed architecture/design only and changed no runtime behavior.
-The [Dashboard guide](docs/DASHBOARD.md) describes the read-cookie boundary and current views.
-Knowledge Query, Relationships and integrated release hardening remain future slices.
+The [owner-approved VB-157 amendment](docs/adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment)
+adds one opt-in named Dashboard capture route over the existing scoped capture owner. The
+[Dashboard guide](docs/DASHBOARD.md) describes the session boundary and current views. Knowledge
+Query and Relationships UI are deferred. VB-156E retains integrated release hardening.
 Historical VB-152 exclusions below retain their dated provenance.
 Release status and image evidence belong in [the release ledger](docs/RELEASE_CHECKLIST.md), not here.
 
@@ -829,8 +831,9 @@ only after full authorization. New MCP resource identity is
 `vaultbridge://note/{path}` remains default-only. Authentication, optional MCP writes and disabled
 runtime OpenAPI/docs endpoints stay intact.
 
-CLI scope flags extend existing reads and capture/promotion. Capture/promotion remain CLI-only;
-explicit scope uses v2 same-space provenance/approval, omission preserves default v1 bytes/replay.
+CLI scope flags extend existing reads and capture/promotion. Explicit scope uses v2 same-space
+provenance/approval and omission preserves default v1 bytes/replay. Promotion remains CLI-only.
+VB-157 uses scoped capture through the private named Dashboard route defined in ADR 0011 section 17.
 No scope is inferred from artifact metadata. Scoped CLI semantic reads need a persisted read-only
 owner profile; no automatic initialization/rebuild/watch. Named maintenance/status commands are
 fenced until separately contracted. Legacy stopped-service maintenance remains unchanged.

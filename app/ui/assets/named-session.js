@@ -107,7 +107,7 @@ export class NamedSession {
     return response;
   }
 
-  async login(key) {
+  async login(key, quickCapture = false) {
     if (!this.supported) { this.blank("unsupported"); return; }
     let captured;
     try {
@@ -134,7 +134,7 @@ export class NamedSession {
       try {
         this.write("posting", captured, nonce());
         sent = true;
-        const response = await this.wire("POST", JSON.stringify({api_key: key}));
+        const response = await this.wire("POST", JSON.stringify({api_key: key, ...(quickCapture ? {quick_capture: true} : {})}));
         key = "";
         // 5xx is conservatively ambiguous, even if its body was received.
         if (response.status >= 500) throw Error("outcome");

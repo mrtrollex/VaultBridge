@@ -5,7 +5,7 @@
   <title>VaultBridge</title><link rel="stylesheet" href="./assets/app.css">
   <script type="module" src="./assets/named-app.js"></script>
 </head>
-<body class="named-foundation">
+<body class="named-foundation" data-quick-capture="off">
 <a class="skip-link" href="#main">Skip to content</a>
 <header><img src="./assets/vaultbridge-logo.webp" alt="" width="96" height="96"><h1>VaultBridge</h1><p>Named Knowledge Spaces</p></header>
 <main id="main" class="main-content">
@@ -15,6 +15,7 @@
     <form id="unlock-form" hidden>
       <label for="api-key">Existing API key</label>
       <input id="api-key" type="password" autocomplete="off" required spellcheck="false">
+      <label id="capture-unlock-option" hidden><input id="capture-unlock" type="checkbox"> Enable Quick Capture for 24 hours</label>
       <button type="submit">Unlock</button>
     </form>
     <button id="logout" type="button" hidden>Log out</button>
@@ -24,6 +25,7 @@
     <button type="button" data-view="spaces" aria-controls="spaces">Spaces</button>
     <button type="button" data-view="browse" aria-controls="browse">Browse</button>
     <button type="button" data-view="named-search" aria-controls="named-search">Search</button>
+    <button type="button" data-view="quick-capture" aria-controls="quick-capture" hidden>Quick Capture</button>
   </nav>
   <section id="spaces" aria-labelledby="spaces-heading" class="panel" hidden>
     <h2 id="spaces-heading">Spaces</h2>
@@ -90,6 +92,28 @@
     <p class="named-scope"></p>
     <p role="status"></p>
     <pre aria-label="Raw Markdown" hidden></pre>
+  </section>
+  <section id="quick-capture" aria-labelledby="capture-heading" class="panel" hidden>
+    <h2 id="capture-heading">Quick Capture</h2>
+    <form autocomplete="off" aria-describedby="capture-hint">
+      <fieldset>
+        <legend>New capture</legend>
+        <label for="capture-space">Knowledge Space</label>
+        <select id="capture-space" required><option value="">Choose a space</option></select>
+        <label for="capture-title">Title</label>
+        <input id="capture-title" type="text" required>
+        <p id="capture-hint">Enter content, a source URL, or both.</p>
+        <label for="capture-content">Content</label>
+        <textarea id="capture-content" rows="5"></textarea>
+        <label for="capture-source">Source URL</label>
+        <input id="capture-source" type="url" inputmode="url" spellcheck="false">
+        <label for="capture-tags">Tags (optional, comma-separated)</label>
+        <input id="capture-tags" type="text" spellcheck="false">
+        <button type="submit">Save capture</button>
+      </fieldset>
+    </form>
+    <p role="status" class="named-scope"></p>
+    <button id="capture-reconciled" type="button" hidden>I checked the outcome. Start a new capture</button>
   </section>
   <section class="panel" aria-labelledby="about-heading">
     <h2 id="about-heading">About</h2>

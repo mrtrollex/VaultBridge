@@ -91,12 +91,14 @@ GET list uses repeated parameters, for example
 `/api/v1/notes/list?spaces=default&spaces=research`. POST search uses
 `{"query":"backup","spaces":["default","research"]}`. Read uses
 `/api/v1/notes/read?space=research&path=Notes%2FExample.md`. Create and append keep their
-existing request fields with an optional singular `space`. Capture/promotion remain CLI-only.
+existing request fields with an optional singular `space`. The public REST API has no capture or
+promotion operation.
 
 Bearer clients retain the existing current/previous key behavior and direct-peer HTTP limiter.
 Credentials authenticate the deployment and confer no space permission. The VB-156B source adds
-guarded Dashboard cookies only on ADR 0011 section 5's exact read-method/path allowlist;
-cookies never authenticate writes, legacy aliases, MCP, Hygiene, Capture/Promotion or maintenance.
+guarded Dashboard cookies on ADR 0011 section 5's exact read-method/path allowlist. Section 17 adds
+a separate capture grant for one private Dashboard route. Neither cookie permission extends to
+public write routes, legacy aliases, MCP, Hygiene, Promotion or maintenance.
 Unknown and denied selections have
 the same safe public error. A mixed allowed/denied selection fails wholly before owner work;
 availability coverage applies only after full authorization. Labels remain private. Policy-filtered
@@ -172,9 +174,10 @@ or uncertain commit, and 2 invalid/denied/capability/configuration/programming f
 ## Dashboard, health and recovery
 
 The accepted VB-156B foundation serves an isolated named `/ui/` with explicit bundled routes and
-safe 404/405/no-store boundaries. The VB-156C working source adds Browse, raw Markdown reading and
-federated Literal and Semantic Search. It reuses the explicit scope and qualified results of the
-existing REST routes. Knowledge Query, Relationships and named Hygiene UI remain deferred.
+safe 404/405/no-store boundaries. VB-156C merged Browse, raw Markdown reading and federated Literal
+and Semantic Search. It reuses the explicit scope and qualified results of the existing REST routes.
+[VB-157 Quick Capture](DASHBOARD.md#quick-capture) uses the existing capture capability and requires
+an explicitly writable and readable target. Knowledge Query, Relationships and named Hygiene UI remain deferred.
 Published v1.5.0 has the legacy-only Dashboard. See
 [Dashboard sessions and entire-hostname trust](DASHBOARD.md#named-access--spaces--status)
 for secure-context/Web Locks/shared-storage requirements, nonrenewing restore, orphan quarantine,

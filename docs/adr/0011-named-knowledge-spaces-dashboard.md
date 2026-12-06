@@ -1,5 +1,8 @@
 # ADR 0011: Named Knowledge Spaces Dashboard
 
+The original read-only decision is retained below. [Section 17](#17-vb-157-quick-capture-amendment)
+records the owner-approved VB-157 exception for a single capture operation.
+
 - **Status: ACCEPTED — architecture/design only**
 - **Date:** 2026-11-20
 - **Acceptance:** fresh independent architecture/security review APPROVE; owner accepted all six decisions in section 16 on 2026-11-20.
@@ -1110,3 +1113,43 @@ Changing them requires an ADR/contract amendment before implementation. This ADR
 and VB-156A is complete for architecture/design only, based on the separate APPROVE review and owner
 decision, not packet creation. VB-156B–E remain future implementation work; no named Dashboard
 functionality, release or deployment is claimed.
+
+## 17. VB-157 Quick Capture amendment
+
+The owner accepted this amendment on 2026-12-06. It supersedes the Capture UI exclusion for one
+operation only. Keep the existing named read allowlist, response shapes, public REST/MCP/CLI
+contracts and legacy session behavior. VB-156D Query and Relationships UI is deferred. VB-156E
+qualifies the delivered views, including capture after acceptance, and reassesses the recorded
+VB-156C Firefox exception. ADR 0012 remains in effect within its accepted scope.
+
+- **Issue the grant.** `DASHBOARD_QUICK_CAPTURE_ENABLED` defaults to false. When enabled on the
+  named HTTPS origin, an explicit `quick_capture: true` in the existing JSON POST `/ui/session`
+  requires the current key and the same-origin `Origin`. The existing HttpOnly, Secure, host-only,
+  SameSite=Strict, Path=/ cookie carries a signed capture purpose. It stays valid for named reads
+  for seven days, with capture permission during the first 24 hours only. Normal and previously
+  issued cookies grant reads only. A capture-purpose cookie does not authenticate legacy mode.
+  Neither restore nor capture issues or renews a cookie. The cookie mutation inventory and
+  Web Lock and journal protocol are unchanged. The key stays confined to deliberate unlock.
+- **Authorize the write.** The exact named `POST /ui/capture` accepts only a valid capture grant,
+  HTTPS, exact same-origin `Origin` and UI marker, compatible Fetch Metadata and bounded strict
+  JSON. The route has no Bearer or legacy fallback, alias, redirect, or CORS grant. Use the existing
+  direct-peer rate limiter and no-store handling. The resolver must allow read and write and the
+  `capture` capability on the one explicit `space_id` before owner access. The browser reuses
+  readable space IDs without adding write-policy discovery or destination inference.
+- **Store one capture.** Accept browser-generated UUID, title, optional content, HTTP(S) source URL,
+  and manual tags. Set UTC time and `inbox` state at the server. A URL-only capture uses the declared
+  URL as body and source without fetching it. The existing scoped capture owner writes v2 provenance
+  to `Inbox/Captures/<capture_id>.md` without replacement and uses the existing index scheduler. A
+  confirmed save reports the qualified relative path and whether indexing was queued.
+- **Handle lifecycle and uncertainty.** Check the clean shared session snapshot and active form
+  under the existing lock before dispatch and check them again before publishing a response. Capture
+  does not hold the lock while awaiting its response. A lost or ambiguous response is not a failed
+  write. Block resubmission of that draft and show its capture ID for manual reconciliation while the
+  session and page state permit. No automatic resend, stored draft, or idempotency database. A missing
+  canonical file alone cannot disprove possible relocation. The existing protected-state cleanup
+  removes draft data and identifiers. An already authorized in-flight write may finish after logout.
+- **Retain the cookie trust boundary.** Stateless logout removes the local cookie and locks the UI.
+  A copied cookie can still authorize capture until the grant expires or current-key rotation is
+  effective on all serving paths. Its read access follows the seven-day expiry. The dedicated trusted
+  hostname, proxy and listener requirements still apply. The private route grants no general note
+  create, append, delete, promotion or maintenance authority.

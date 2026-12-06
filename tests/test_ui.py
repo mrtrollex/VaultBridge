@@ -84,7 +84,7 @@ def test_ui_asset_route_inventory_matches_bundled_files(tmp_path):
     asset_names = {path.name for path in (Path("app/ui/assets")).iterdir() if path.is_file()}
     named_only = {
         "named-app.js", "named-session.js", "scoped-client.js", "spaces.js",
-        "browse.js", "named-search.js", "note-reader.js", "coverage.js",
+        "browse.js", "named-search.js", "note-reader.js", "coverage.js", "quick-capture.js",
     }
 
     assert asset_names == {

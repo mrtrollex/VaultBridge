@@ -6,6 +6,10 @@ from starlette.responses import JSONResponse
 
 from app.core.ui_session import NAMED_COOKIE_READ_ROUTES
 from app.ui.named_router import NAMED_UI_PATHS
+from app.ui.quick_capture import CAPTURE_PATH
+
+_UI_METHODS = {"/ui/session": {"POST", "GET", "DELETE"}, CAPTURE_PATH: {"POST"}}
+_READ_PATHS = {path for _, path in NAMED_COOKIE_READ_ROUTES}
 
 
 class NamedUIFence:
@@ -21,15 +25,16 @@ class NamedUIFence:
                                    headers={"Cache-Control": "no-store", "Allow": "GET"})(scope, receive, send)
                 return
             if path == "/ui" or path.startswith("/ui/"):
-                methods = {"POST", "GET", "DELETE"} if path == "/ui/session" else {"GET", "HEAD"}
-                if path not in NAMED_UI_PATHS or scope["method"] not in methods:
-                    code = 404 if path not in NAMED_UI_PATHS else 405
+                methods = _UI_METHODS.get(path, {"GET", "HEAD"})
+                known = path in NAMED_UI_PATHS or path in _UI_METHODS
+                if not known or scope["method"] not in methods:
+                    code = 405 if known else 404
                     await JSONResponse({"detail": "Not Found" if code == 404 else "Method Not Allowed"},
                                        status_code=code, headers={"Cache-Control": "no-store",
                                            **({"Allow": ", ".join(sorted(methods))} if code == 405 else {})})(
                                                scope, receive, send)
                     return
-            if path in NAMED_UI_PATHS or path.rstrip("/") in {route for _, route in NAMED_COOKIE_READ_ROUTES}:
+            if path in NAMED_UI_PATHS or path == CAPTURE_PATH or path.rstrip("/") in _READ_PATHS:
                 async def no_store(message):
                     if message["type"] == "http.response.start":
                         message = {**message, "headers": list(message.get("headers", []))}

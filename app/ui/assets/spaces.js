@@ -89,7 +89,7 @@ export class Spaces {
       this.message(this.choices.length ? "Choose a space or explicitly apply multiple spaces." : "No readable spaces available");
       if (initial && this.choices.some(row => row.space_id === "default")) {
         this.apply(["default"], "default");
-      }
+      } else this.changed();
     } catch (error) { if (this.current(request)) this.failure(error); }
     finally { this.finish(request); }
   }

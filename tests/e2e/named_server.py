@@ -396,7 +396,8 @@ def serve(app, cert=None, key=None):
 
 
 @contextmanager
-def named_server(root, prefix, *, denied=(), plain=False, termination=False, trust_proxy=True, prepare=None):
+def named_server(root, prefix, *, denied=(), plain=False, termination=False, trust_proxy=True, prepare=None,
+                 quick_capture=False):
     records = []
     for sid in ("default", "research"):
         vault = root / sid
@@ -421,6 +422,7 @@ def named_server(root, prefix, *, denied=(), plain=False, termination=False, tru
         SEMANTIC_DATA_PATH=records[0]["semantic_data_path"],
         KNOWLEDGE_SPACES_JSON=json.dumps(dict(version=1, spaces=records)),
         RATE_LIMIT_ENABLED=False,
+        DASHBOARD_QUICK_CAPTURE_ENABLED=quick_capture,
         SEMANTIC_WATCH_ENABLED=False,
     )
     app = create_app(settings=settings)
