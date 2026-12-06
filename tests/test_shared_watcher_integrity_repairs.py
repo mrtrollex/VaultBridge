@@ -14,7 +14,7 @@ from app.services.shared_filesystem_watcher import SharedFilesystemWatcher
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 
@@ -130,6 +130,7 @@ def test_original_child_disappears_before_registration(tmp_path, monkeypatch):
         print(f"vanished child: reader_alive={reader.is_alive()}, emitter_alive={producer.is_alive()}, "
               f"error={status.monitoring_error_type}")
         assert not status.monitoring_failed
+        wait_for_native_coverage(r, "default")
         native_write_after_dispatch(r, "default", "survives.md", monkeypatch)
         assert reader.is_alive() and producer.is_alive()
         assert os.fsencode(child) not in reader._inotify._wd_for_path
@@ -406,6 +407,9 @@ def test_concurrent_child_churn_and_shutdown_remain_safe(tmp_path, monkeypatch, 
         producer = next(iter(observer.emitters))
         reader = producer._inotify
         root = r.owners["default"].vault_root
+        initial_revision = None
+        if not stop_during_registration:
+            initial_revision = wait_for_native_coverage(r, "default")
         (root / "churn-0").mkdir()
         stopping = None
         try:
@@ -427,6 +431,8 @@ def test_concurrent_child_churn_and_shutdown_remain_safe(tmp_path, monkeypatch, 
             assert not observer.is_alive() and not producer.is_alive() and not reader.is_alive()
             assert reader._inotify._resources_closed
         else:
+            # Releasing the parser does not yet account for the queued deletions.
+            wait_for_native_coverage(r, "default", after_revision=initial_revision)
             native_write_after_dispatch(r, "default", "surviving.md", monkeypatch)
             assert reader.is_alive() and producer.is_alive()
             assert not any(b"/churn-" in path for path in reader._inotify._wd_for_path)

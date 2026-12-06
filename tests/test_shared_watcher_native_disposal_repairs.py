@@ -14,7 +14,7 @@ from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
 from tests.test_shared_watcher_departure_repairs import idle_recovered
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_ownership_repairs import replacement
 from tests.test_shared_watcher_repairs import use_production_observer
 
@@ -83,6 +83,7 @@ def test_original_lost_departure_overflow_retires_kernel_watches(tmp_path, monke
         use_production_observer(r)
         r.watcher.start()
         r.complete_native_startup()
+        before_overflow = wait_for_native_coverage(r, "default")
         native = next(e for e in r.watcher._producers if e.watch.path == str(root))._inotify._inotify
         before = kernel_watches(native)
         displaced = {wd for wd, path in native._path_for_wd.items() if path.startswith(os.fsencode(folder))}
@@ -118,6 +119,8 @@ def test_original_lost_departure_overflow_retires_kernel_watches(tmp_path, monke
         reader = next(e for e in r.watcher._producers if e.watch.path == str(root))._inotify
         print(f"overflow drain: reader={reader.is_alive()}, failure={reader.failure_type}, "
               f"status={r.scheduler.status(binding)}, ingress={r.watcher._observer.event_queue.qsize()}")
+        # Observing the overflow record precedes opening its coverage gap.
+        wait_for_native_coverage(r, "default", after_revision=before_overflow)
         assert idle_recovered(r, binding)
         launch(r.watcher._observer.event_queue.join).result(10)
         native_write_after_dispatch(r, "default", "drained.txt", monkeypatch)
@@ -314,6 +317,7 @@ def test_repeated_lost_moves_rebuild_only_current_kernel_registrations(tmp_path,
             (folder / "deep" / "note.md").write_text("authorized before move", encoding="utf-8")
             native_write_after_dispatch(r, "default", f"registered-{turn}.txt", monkeypatch)
             assert idle_recovered(r, binding)
+            before_overflow = wait_for_native_coverage(r, "default")
             old = kernel_watches(native)
             overflow.clear()
             target = (root / f"inside-{turn}" if move == "internal" else
@@ -325,6 +329,7 @@ def test_repeated_lost_moves_rebuild_only_current_kernel_registrations(tmp_path,
                     (folder / "deep").mkdir(parents=True)
                     (folder / "deep" / "replacement.md").write_text("new authorized inode", encoding="utf-8")
             assert overflow.wait(10)
+            wait_for_native_coverage(r, "default", after_revision=before_overflow)
             assert idle_recovered(r, binding)
             launch(r.watcher._observer.event_queue.join).result(10)
             native_write_after_dispatch(r, "default", f"recovered-{turn}.txt", monkeypatch)
