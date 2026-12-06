@@ -517,6 +517,12 @@ def test_restoration_cancellation_shutdown_and_healthy_owner_progress(tmp_path, 
             else:
                 use_production_observer(r)
                 r.watcher.start()
+                # The native fence can enqueue recovery after the scheduler is idle.
+                with r.scheduler._condition:
+                    entry = r.scheduler._owners[r.bindings["default"].space_id]
+                    assert r.scheduler._condition.wait_for(
+                        lambda: entry.coverage_restored == entry.coverage_revision, 5,
+                    )
                 r.scheduler.wait(5)
                 assert not r.scheduler.status(r.bindings["default"]).requires_full_sync
         assert r.scheduler.pending_count == 0

@@ -89,6 +89,12 @@ def test_original_dispatcher_failure_is_fatal_until_reconstruction(tmp_path, mon
         r.watcher = replacement(r)
         r.watcher.start()
         assert r.watcher._thread.is_alive()
+        with r.scheduler._condition:
+            assert r.scheduler._condition.wait_for(
+                lambda: all(
+                    entry.coverage_restored == entry.coverage_revision for entry in r.scheduler._owners.values()
+                ), 5,
+            )
         r.scheduler.wait(5)
         assert all(not r.scheduler.status(b).requires_full_sync for b in r.bindings.values())
         watcher._ingress_failure(None, "LateFailure")

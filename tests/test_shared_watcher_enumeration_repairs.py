@@ -33,6 +33,13 @@ def test_original_overflow_permission_error_cannot_certify_coverage(tmp_path, mo
         r.scheduler.wait(15)
         use_production_observer(r)
         r.watcher.start()
+        # The startup fence also calls _restored. Let it pass before replacing
+        # the callback used to distinguish overflow restoration from failure.
+        with r.scheduler._condition:
+            entry = r.scheduler._owners[binding.space_id]
+            assert r.scheduler._condition.wait_for(
+                lambda: entry.coverage_restored == entry.coverage_revision, 15,
+            )
         emitter = next(e for e in r.watcher._observer.emitters if e.watch.path == str(owner.vault_root))
         reader = emitter._inotify
         native = reader._inotify
@@ -124,11 +131,14 @@ def test_original_overflow_permission_error_cannot_certify_coverage(tmp_path, mo
         old.stop()
         use_production_observer(r)
         r.watcher.start()
+        with r.scheduler._condition:
+            assert r.scheduler._condition.wait_for(
+                lambda: entry.coverage_restored == entry.coverage_revision, 15,
+            )
         r.scheduler.wait(15)
         assert not owner.repository.load_chunks()
         assert not r.scheduler.status(binding).requires_full_sync
         # Retired native evidence cannot alter verified reconstruction.
-        entry = r.scheduler._owners[binding.space_id]
         revision = entry.coverage_revision
         restored(native._coverage_ticket)
         old._ingress_failure(None, "PermissionError")
