@@ -2,8 +2,8 @@
 
 The bundled `/ui/` Dashboard has separate legacy and named compositions. Published v1.5.0 retains
 the legacy-only Dashboard. The accepted VB-156B named Access / Spaces / Status foundation merged
-in PR #158. This working source adds VB-156C Browse, raw Markdown reading and federated Search
-under [ADR 0011](adr/0011-named-knowledge-spaces-dashboard.md).
+in PR #158. VB-156C Browse, raw Markdown reading and federated Search merged in PR #166 under
+[ADR 0011](adr/0011-named-knowledge-spaces-dashboard.md).
 See [VB-156B acceptance and browser qualification](VB156B_QUALIFICATION.md) for the session
 foundation and the build-specific limitations under ADR 0012.
 
@@ -90,6 +90,34 @@ Directory discovery, pagination, Markdown rendering and editing are outside this
 Content, filters and reader return context are memory-only. Changing scope or leaving the view
 discards its content. Logout, current authentication failure and browser lifecycle transitions clear
 protected state. Fresh discovery after session validation does not replay a query or reopen a note.
+
+### Quick Capture
+
+Set `DASHBOARD_QUICK_CAPTURE_ENABLED=true` in the serving process or container environment to enable
+the feature for the named Dashboard over HTTPS. It is off by default. Unlock with the **current**
+API key and select **Enable Quick Capture for 24 hours**. Ordinary unlocks and existing read-only
+cookies keep read access only. After 24 hours the write grant expires and the seven-day read session
+continues. To capture again, log out and deliberately unlock with capture enabled. No background
+request renews the grant or replays credentials.
+
+Open **Quick Capture**, choose a space explicitly, and enter a title and content, an HTTP(S) source
+URL, or both. Add optional comma-separated tags. The chooser lists readable spaces. The server
+requires the selected space to allow reads and writes and have the `capture` capability. A URL-only
+capture stores the URL as the body and declared source. VaultBridge saves the Markdown in that
+space's `Inbox/Captures` with portable provenance. The existing filesystem must support the atomic
+create-if-absent primitive. A confirmed save clears the draft fields and keeps the selected space.
+The status also reports whether an index update was queued.
+
+A recoverable rejection keeps the draft in the active session. When a save is unconfirmed, use the
+space and capture ID shown in the form to reconcile it in the vault before starting a replacement.
+Canonical absence alone cannot rule out a relocated capture. VaultBridge does not retry the save.
+Drafts, choices and identifiers stay in page memory and clear with other protected state.
+
+Logging out clears the browser cookie and protected UI. An already authorized in-flight write may
+finish after logout. A copied capture cookie can still authorize Quick Capture until its 24-hour
+grant expires or the current key is rotated on every serving path. Its read access follows the
+seven-day expiry. The server does not keep a logout revocation list. Follow the dedicated hostname
+and proxy requirements below. See the [exact contract](adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment).
 
 ### Dedicated hostname and proxy trust
 

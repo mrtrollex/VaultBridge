@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -15,13 +16,18 @@ from app.core.config import Settings
 
 UI_SESSION_COOKIE_NAME = "vaultbridge_ui_session"
 UI_SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60
+CAPTURE_GRANT_SECONDS = 24 * 60 * 60
 UI_REQUEST_HEADER = "X-VaultBridge-UI-Request"
 UI_REQUEST_HEADER_VALUE = "1"
 
 _TOKEN_VERSION = "v1"
+_CAPTURE_TOKEN_VERSION = "v2-capture"
 _SIGNING_KEY_CONTEXT = b"VaultBridge UI session signing key v1"
 _MAX_TOKEN_LENGTH = 160
 _UI_SESSION_PATHS = frozenset(("/ui/session", "/ui/session/"))
+_JSON_TYPE = re.compile(
+    r'application/json(?:\s*;\s*charset=(?:[a-z0-9._-]+|"[a-z0-9._-]+"))?\s*', re.IGNORECASE,
+)
 
 # ADR 0011: methods and application paths, never a prefix grant.
 NAMED_COOKIE_READ_ROUTES = frozenset({
@@ -44,13 +50,14 @@ def _origin(value):
     return parsed.scheme, parsed.hostname.lower(), parsed.port or (443 if parsed.scheme == "https" else 80)
 
 
-def guard_named_ui_request(request):
+def guard_named_ui_request(request, *, require_origin=False):
     """Static browser boundary; called once after the direct-peer limiter."""
     headers = request.headers
     valid = headers.getlist("x-vaultbridge-ui-request") == [UI_REQUEST_HEADER_VALUE]
     origins = headers.getlist("origin")
     sites = headers.getlist("sec-fetch-site")
-    valid = valid and len(origins) <= 1 and (not sites or sites == ["same-origin"])
+    valid = valid and len(origins) <= 1 and (not require_origin or bool(origins))
+    valid = valid and (not sites or sites == ["same-origin"])
     if origins:
         try:
             valid = valid and _origin(origins[0]) == _origin(f"{request.url.scheme}://{request.url.netloc}")
@@ -60,10 +67,15 @@ def guard_named_ui_request(request):
         raise HTTPException(403, "invalid_ui_request")
 
 
+def is_ui_json_request(request):
+    types = request.headers.getlist("content-type")
+    return len(types) == 1 and _JSON_TYPE.fullmatch(types[0]) is not None
+
+
 def named_cookie_authenticated(request, settings):
     if (request.method, get_route_path(request.scope)) not in NAMED_COOKIE_READ_ROUTES:
         return False
-    if not validate_ui_session_token(request.cookies.get(UI_SESSION_COOKIE_NAME), settings):
+    if not named_session_access(request.cookies.get(UI_SESSION_COOKIE_NAME), settings):
         return False
     # Missing marker stays an authentication failure. Duplicate markers are a
     # guard rejection even if their first value happens to be valid.
@@ -104,12 +116,13 @@ def _signing_key(settings: Settings) -> bytes | None:
     return hmac.new(api_key.encode("utf-8"), _SIGNING_KEY_CONTEXT, hashlib.sha256).digest()
 
 
-def create_ui_session_token(settings: Settings, *, now: int | None = None) -> str:
+def create_ui_session_token(settings: Settings, *, now: int | None = None, capture=False) -> str:
     signing_key = _signing_key(settings)
     if signing_key is None:
         raise ValueError("Current API key is required for UI sessions")
     issued_at = int(time.time()) if now is None else now
-    payload = f"{_TOKEN_VERSION}.{issued_at}.{issued_at + UI_SESSION_LIFETIME_SECONDS}"
+    version = _CAPTURE_TOKEN_VERSION if capture else _TOKEN_VERSION
+    payload = f"{version}.{issued_at}.{issued_at + UI_SESSION_LIFETIME_SECONDS}"
     signature = hmac.new(signing_key, payload.encode("ascii"), hashlib.sha256).digest()
     encoded_signature = base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
     return f"{payload}.{encoded_signature}"
@@ -121,16 +134,25 @@ def validate_ui_session_token(
     *,
     now: int | None = None,
 ) -> bool:
+    return _session_access(token, settings, now=now, named=False) is not None
+
+
+def named_session_access(token: str | None, settings: Settings, *, now: int | None = None) -> str | None:
+    return _session_access(token, settings, now=now, named=True)
+
+
+def _session_access(token, settings, *, now, named):
     if token is None or not token or len(token) > _MAX_TOKEN_LENGTH or not token.isascii():
-        return False
+        return None
     parts = token.split(".")
     if len(parts) != 4:
-        return False
+        return None
     version, issued_text, expires_text, encoded_signature = parts
-    if version != _TOKEN_VERSION or not issued_text.isdigit() or not expires_text.isdigit():
-        return False
+    capture = named and version == _CAPTURE_TOKEN_VERSION
+    if (version != _TOKEN_VERSION and not capture) or not issued_text.isdigit() or not expires_text.isdigit():
+        return None
     if len(issued_text) > 12 or len(expires_text) > 12 or len(encoded_signature) != 43:
-        return False
+        return None
 
     issued_at = int(issued_text)
     expires_at = int(expires_text)
@@ -140,13 +162,15 @@ def validate_ui_session_token(
         or expires_at <= current_time
         or expires_at - issued_at != UI_SESSION_LIFETIME_SECONDS
     ):
-        return False
+        return None
 
     signing_key = _signing_key(settings)
     if signing_key is None:
-        return False
+        return None
     payload = f"{version}.{issued_text}.{expires_text}"
     expected_signature = base64.urlsafe_b64encode(
         hmac.new(signing_key, payload.encode("ascii"), hashlib.sha256).digest()
     ).rstrip(b"=").decode("ascii")
-    return hmac.compare_digest(encoded_signature, expected_signature)
+    if not hmac.compare_digest(encoded_signature, expected_signature):
+        return None
+    return "capture" if capture and current_time < issued_at + CAPTURE_GRANT_SECONDS else "read"

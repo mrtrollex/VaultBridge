@@ -2,6 +2,7 @@ import {createBrowse} from "./browse.js";
 import {createSearch} from "./named-search.js";
 import {NamedSession} from "./named-session.js";
 import {NoteReader} from "./note-reader.js";
+import {createQuickCapture} from "./quick-capture.js";
 import {ScopedClient} from "./scoped-client.js";
 import {Spaces} from "./spaces.js";
 
@@ -10,6 +11,10 @@ const form = document.querySelector("#unlock-form"), key = document.querySelecto
 const logout = document.querySelector("#logout"), retry = document.querySelector("#retry-session");
 const nav = document.querySelector("#named-views");
 const tabs = [...nav.querySelectorAll("button")];
+const captureEnabled = document.body.dataset.quickCapture === "on";
+const enableCapture = document.querySelector("#capture-unlock");
+document.querySelector("#capture-unlock-option").hidden = !captureEnabled;
+nav.querySelector('[data-view="quick-capture"]').hidden = !captureEnabled;
 const messages = {
   unsupported: "Named browser sessions unavailable. A secure top-level context, native Web Locks and working shared localStorage are required.",
   uncertain: "Session outcome uncertain; browser access blocked. Operator recovery is required; reload cannot reset this state.",
@@ -21,6 +26,7 @@ const messages = {
 };
 const session = new NamedSession(new URL("ui/session", base), state => {
   key.value = "";
+  enableCapture.checked = false;
   document.querySelector("#session-message").textContent = (messages[state] || messages.locked) +
     (state === "rate_limited" && session.retryAfter !== null ? ` Retry after ${session.retryAfter} seconds.` : "");
   form.hidden = ["authenticated", "pending", "checking", "unsupported", "uncertain", "logout_pending"].includes(state);
@@ -31,7 +37,7 @@ const session = new NamedSession(new URL("ui/session", base), state => {
   nav.hidden = state !== "authenticated";
   active = "spaces";
   if (state === "authenticated") void spaces.load();
-  else spaces.reset();
+  else { capture.reset(); spaces.reset(); }
 });
 const client = new ScopedClient(session, base);
 const deny = () => spaces.deny();
@@ -39,6 +45,7 @@ const reader = new NoteReader(client, deny);
 const options = {client, open: (...args) => reader.open(...args), deny};
 const browse = createBrowse(options);
 const search = createSearch(options);
+const capture = createQuickCapture(session, base);
 let active = "spaces";
 const spaces = new Spaces(client, session, resetContent);
 
@@ -51,6 +58,7 @@ function resetContent(denied = false) {
   search.select(spaces.choices.filter(row => spaces.selected.includes(row.space_id)));
   browse.panel.hidden = active !== "browse";
   search.panel.hidden = active !== "named-search";
+  capture.show(captureEnabled && active === "quick-capture", spaces.choices);
   for (const button of tabs) {
     if (button.dataset.view === active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -59,7 +67,7 @@ function resetContent(denied = false) {
 
 nav.addEventListener("click", event => {
   const next = event.target.dataset.view;
-  if (!next || !session.check() || next === active) return;
+  if (!next || event.target.hidden || !session.check() || next === active) return;
   if (active === "spaces") spaces.leave();
   active = next;
   resetContent();
@@ -67,7 +75,7 @@ nav.addEventListener("click", event => {
 });
 form.addEventListener("submit", event => {
   event.preventDefault(); const submitted = key.value; key.value = "";
-  void session.login(submitted);
+  void session.login(submitted, captureEnabled && enableCapture.checked);
 });
 logout.addEventListener("click", () => session.logout());
 retry.addEventListener("click", () => session.restore());

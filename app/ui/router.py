@@ -83,11 +83,11 @@ def _is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
-def _set_session_cookie(response: JSONResponse, request: Request, settings: Settings) -> None:
+def _set_session_cookie(response: JSONResponse, request: Request, settings: Settings, *, capture=False) -> None:
     expires_at = int(datetime.now(tz=timezone.utc).timestamp()) + UI_SESSION_LIFETIME_SECONDS
     response.set_cookie(
         key=UI_SESSION_COOKIE_NAME,
-        value=create_ui_session_token(settings),
+        value=create_ui_session_token(settings, capture=capture),
         max_age=UI_SESSION_LIFETIME_SECONDS,
         expires=datetime.fromtimestamp(expires_at, tz=timezone.utc),
         path="/",

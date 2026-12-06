@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-11-20, with the accepted VB-156A named Dashboard design after v1.5.0 publication.
+Updated 2026-12-06, with VB-156C merged and Quick Capture prioritized.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -59,9 +59,12 @@ named-space browsing, qualified note reading, federated search, Knowledge Query 
 policy-filtered discovery, selected-status, privacy and legacy compatibility contracts, followed by
 implementation slices in [BACKLOG.md](BACKLOG.md#accepted-named-knowledge-spaces-dashboard-design).
 The fresh independent architecture/security review returned APPROVE; the owner accepted the reviewed
-design on 2026-11-20. VB-156B was accepted and merged in PR #158. VB-156C extends the named
-Dashboard in the working source with scoped browsing, reading and federated search.
-Knowledge Query, Relationships and integrated release hardening remain future slices.
+design on 2026-11-20. VB-156B merged in PR #158. VB-156C completed scoped browsing, reading and
+federated search and merged in PR #166. The next priority is
+[VB-157 Quick Capture](BACKLOG.md#vb-157--quick-capture-mvp--p1), a small intake workflow that
+complements editing and organization in Obsidian. VB-156D Knowledge Query and Relationships UI
+are deferred. VB-156E retains release hardening for the delivered Dashboard surfaces, including
+reassessment of the accepted VB-156C Firefox availability exception.
 
 ### P0 — Documentation and productization
 

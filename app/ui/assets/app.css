@@ -38,13 +38,16 @@
   overflow-wrap: anywhere;
 }
 .named-foundation label { display: block; margin-block: 0.75rem 0.25rem; }
-.named-foundation input:not([type="checkbox"]), .named-foundation select {
+.named-foundation input:not([type="checkbox"]), .named-foundation select, .named-foundation textarea {
   width: 100%; max-width: 30rem; min-height: 2.75rem;
   background: var(--card-background); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: 0.25rem; padding: 0.5rem;
   font: inherit;
 }
-.named-foundation select:focus-visible { outline: 0.18rem solid var(--focus); outline-offset: 0.2rem; }
+.named-foundation select:focus-visible, .named-foundation textarea:focus-visible {
+  outline: 0.18rem solid var(--focus); outline-offset: 0.2rem;
+}
+.named-foundation textarea { display: block; resize: vertical; }
 .named-foundation button {
   margin: 0.5rem 0.5rem 0.5rem 0; padding: 0.5rem 1rem;
   max-width: 100%; white-space: normal; cursor: pointer;
