@@ -139,7 +139,10 @@ export class Spaces {
     const selected = [...this.selected];
     const region = document.querySelector("#index-status"); region.replaceChildren();
     document.querySelector("#refresh-status").disabled = !selected.length;
-    if (this.region.hidden) return;
+    if (this.region.hidden) {
+      this.region.setAttribute("aria-busy", "false");
+      return;
+    }
     if (!selected.length) {
       this.region.setAttribute("aria-busy", "false");
       this.message("No spaces selected. Choose spaces explicitly."); return;

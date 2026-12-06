@@ -173,6 +173,10 @@ or uncertain commit, and 2 invalid/denied/capability/configuration/programming f
 
 ## Dashboard, health and recovery
 
+The [v1.6.0 candidate upgrade guide](V160_RELEASE_NOTES.md#upgrade-an-existing-truenas-installation)
+shows how to reuse legacy TrueNAS mounts as named `default`, add disjoint mounts and enable the
+optional Dashboard grant through explicit Custom App environment settings.
+
 The accepted VB-156B foundation serves an isolated named `/ui/` with explicit bundled routes and
 safe 404/405/no-store boundaries. VB-156C merged Browse, raw Markdown reading and federated Literal
 and Semantic Search. It reuses the explicit scope and qualified results of the existing REST routes.

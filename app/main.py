@@ -49,7 +49,7 @@ from app.ui.named_router import router as named_ui_router
 from app.ui.router import router as ui_router
 
 APP_TITLE = "VaultBridge"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 APP_DESCRIPTION = "Self-hosted REST and semantic search API for an Obsidian vault."
 
 configure_application_logging()

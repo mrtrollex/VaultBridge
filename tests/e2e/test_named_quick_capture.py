@@ -69,6 +69,10 @@ def test_early_capture_navigation_during_space_discovery(named_context, named, l
         expect(choice.locator("option")).to_have_text(["Choose a space", "default", "research"])
         expect(choice).to_be_enabled()
         expect(choice).to_have_value("")
+        page.get_by_role("button", name="Spaces", exact=True).click()
+        expect(page.locator("#spaces")).to_be_visible()
+        expect(page.locator("#spaces")).to_have_attribute("aria-busy", "false")
+        assert not any(path.endswith("/api/v1/knowledge/spaces/status") for _, path in named["inventory"])
     requests = [path for method, path in named["inventory"]
                 if method == "GET" and path.endswith("/api/v1/knowledge/spaces")]
     assert len(requests) == 1

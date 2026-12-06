@@ -1,6 +1,6 @@
 # Current project state
 
-Snapshot: 2026-11-19. This file records current facts and limits; task contracts belong in
+Snapshot: 2026-12-06. This file records current facts and limits; task contracts belong in
 [BACKLOG.md](BACKLOG.md), direction in [ROADMAP.md](ROADMAP.md), and immutable identities and
 historical execution evidence in the [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence).
 The [previous accumulated snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) remains historical.
@@ -9,9 +9,8 @@ The [previous accumulated snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.
 
 **v1.5.0 is published stable**, released November 19, 2026. Read-only GitHub/GHCR inspection
 confirmed the annotated tag target, exact-source CI, publication jobs, image labels and digest.
-The `1.5`, `1` and `latest` aliases resolve to that stable image at this snapshot.
+The `1.5`, `1` and `latest` aliases resolved to that stable image at the November 19 verification.
 Historical `v1.4.0`, `1.4.0` and `1.4` remain preserved with their independent source/image identities.
-No release, image or external repository was changed by this documentation cleanup.
 
 VB-151 A–G and VB-152 A–D are accepted and merged. Named REST/MCP/CLI composition ships in v1.5.0.
 Release publication does not establish every deployment, downstream-form or lifecycle gate.
@@ -19,9 +18,11 @@ Release publication does not establish every deployment, downstream-form or life
 ## Working source after v1.5.0
 
 VB-156B merged named Dashboard sessions, discovery and status in PR #158. VB-156C merged scoped
-Browse, the raw Markdown reader and federated Search in PR #166. VB-157 is the owner-approved
-[Quick Capture task](BACKLOG.md#vb-157--quick-capture-mvp--p1). VB-156D Query and Relationships UI
-are deferred, and VB-156E remains the release-hardening task for delivered Dashboard views.
+Browse, the raw Markdown reader and federated Search in PR #166. VB-157 merged opt-in
+[Quick Capture](BACKLOG.md#vb-157--quick-capture-mvp--p1) in
+[PR #167](https://github.com/mrtrollex/VaultBridge/pull/167). VB-156D Query and Relationships UI
+remain deferred. VB-156E prepares these delivered views for v1.6.0. See the
+[candidate release notes](docs/V160_RELEASE_NOTES.md) for upgrade, rollback and delivery gates.
 
 ## Working production characteristics
 

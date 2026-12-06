@@ -71,21 +71,26 @@ async def _request_data(request):
     return scope, data
 
 
+def _require_capture_grant(request, settings):
+    access = named_session_access(request.cookies.get(UI_SESSION_COOKIE_NAME), settings)
+    if "authorization" in request.headers or access is None:
+        raise HTTPException(401, "Authentication required")
+    if access != "capture":
+        raise HTTPException(403, "capture_grant_required")
+
+
 async def quick_capture(request: Request):
     if not capture_enabled(request):
         raise HTTPException(404, "capture_disabled")
     settings = request.app.state.settings
     enforce_rate_limit(request, settings, request.app.state.rate_limiter)
     guard_named_ui_request(request, require_origin=True)
-    access = named_session_access(request.cookies.get(UI_SESSION_COOKIE_NAME), settings)
-    if "authorization" in request.headers or access is None:
-        raise HTTPException(401, "Authentication required")
-    if access != "capture":
-        raise HTTPException(403, "capture_grant_required")
+    _require_capture_grant(request, settings)
     if not is_ui_json_request(request):
         raise HTTPException(415, "invalid_request")
     try:
         scope, data = await _request_data(request)
+        _require_capture_grant(request, request.app.state.settings)
         operations = request.app.state.space_operations
         envelope = await run_in_threadpool(operations.scoped_capture, scope, data)
     except SpaceError as exc:

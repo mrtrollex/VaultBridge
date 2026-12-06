@@ -287,6 +287,40 @@ browser tests do not certify those real conditions. No new release or deployment
 certified here. A future owner must explicitly accept remaining risks for that release/deployment;
 accepting this B-only amendment alone does not do so.
 
+### VB-156E owner disposition of the WSL Chromium incident
+
+The owner accepted the specific recorded VB-156E pre-unlock stall as a bounded qualification
+exception. It occurred on native WSL2 Linux x86_64, kernel
+`6.18.58.1-microsoft-standard-WSL2`, with Playwright 1.64.1 and Chromium 156.0.8078.4
+revision 1248 at direct root HTTPS. Four module requests failed with
+`net::ERR_NETWORK_CHANGED` before any session request. The original matrix records one failure.
+Both independent reruns of the exact case passed. The Docker bridge timing is an observation and
+the cause remains unresolved.
+
+The disposition closes the reopening for this incident only. The first failure, trace, environment
+and both reruns remain part of the [VB-156E qualification record](../VB156E_QUALIFICATION.md#accepted-wsl-chromium-bootstrap-incident).
+Exception 2's reopening criteria and the session, privacy and security gates still apply to future
+incidents. The Windows Firefox competing-unlock reassessment is recorded separately under
+[VB-156C qualification](../VB156C_QUALIFICATION.md#vb-156e-reassessment).
+
+### Final VB-156E owner disposition for v1.6.0
+
+- **Authenticated BFCache.** The owner accepts the limitation for v1.6.0. The candidate's
+  authenticated history evidence records `pageshow.persisted=false`. Authenticated admission and
+  logout while an authenticated page is actually suspended remain unverified. Exception 3's
+  privacy requirements, evidence boundary and reopening criteria still apply.
+- **Windows Firefox competing unlock.** The owner reauthorizes the
+  [VB-156C availability exception](../VB156C_QUALIFICATION.md#vb-156e-reassessment) for the recorded
+  Windows Firefox HTTPS prefix profile after the passing candidate suite and six passing exact
+  reruns. The historical failure and reproduction remain part of the evidence. The reruns did not
+  reproduce the failure. They do not establish its elimination. Quarantine remains mandatory,
+  and stale-clean protected access, rendering or cookie mutation remains a security blocker.
+- **WSL Chromium bootstrap.** The incident-specific acceptance above remains in force with the
+  original failure, unresolved cause, both exact reruns and Exception 2's reopening criteria.
+
+These decisions apply to the limits recorded in the
+[VB-156E qualification record](../VB156E_QUALIFICATION.md#final-owner-disposition-for-v160).
+
 ## Alternatives and consequences
 
 Retaining every original evidence gate without amendment was an alternative considered by the owner.
