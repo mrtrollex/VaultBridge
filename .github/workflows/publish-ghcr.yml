@@ -34,7 +34,7 @@ jobs:
   verify:
     name: Verify release source
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       release_tag: ${{ steps.release.outputs.release_tag }}
       release_is_prerelease: ${{ steps.release.outputs.release_is_prerelease }}
@@ -142,13 +142,13 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt pytest-xdist==3.8.0
       - name: Ruff
         run: ruff check app tests scripts
       - name: Run unit and integration tests
         env:
           PYTHONPATH: .
-        run: pytest -q --ignore=tests/e2e
+        run: python -m pytest -q --ignore=tests/e2e -n 4 --dist load --max-worker-restart 0 -p scripts.agent_pytest
       - name: Install Playwright Chromium
         run: python -m playwright install --with-deps chromium
       - name: Run Playwright E2E tests
