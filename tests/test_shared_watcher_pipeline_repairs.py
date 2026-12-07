@@ -10,7 +10,7 @@ import pytest
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="actual Linux native pipeline")
@@ -149,6 +149,7 @@ def test_runtime_entry_and_iterator_errors_close_partial_traversal(tmp_path, mon
         assert counts[0] > 0 and counts[0] == counts[1]
         assert reader._queue._closed and reader._inotify._resources_closed
         r.scheduler.start()
+        wait_for_native_coverage(r, "space-1")
         r.scheduler.wait(5)
         assert r.scheduler.status(binding).monitoring_failed and r.scheduler.status(binding).requires_full_sync
         assert not r.scheduler.status(r.bindings["space-1"]).requires_full_sync
@@ -171,6 +172,8 @@ def test_original_overflow_classification_cannot_certify_missing_watch(tmp_path,
         r.scheduler.wait(15)
         use_production_observer(r)
         r.watcher.start()
+        # Only the overflow may signal the outcome observed by this test.
+        wait_for_native_coverage(r, "default", timeout=15)
         emitter = next(e for e in r.watcher._observer.emitters if e.watch.path == str(owner.vault_root))
         reader, restored = emitter._inotify, emitter._inotify._inotify._restored
 
@@ -240,6 +243,7 @@ def test_original_overflow_classification_cannot_certify_missing_watch(tmp_path,
         r.watcher.stop()
         use_production_observer(r)
         r.watcher.start()
+        wait_for_native_coverage(r, "default", timeout=15)
         r.scheduler.wait(15)
         assert not owner.repository.load_chunks()
         assert not r.scheduler.status(binding).requires_full_sync
@@ -376,6 +380,7 @@ def test_retired_liveness_result_cannot_publish_failure(tmp_path, monkeypatch, m
                 use_production_observer(r)
                 r.watcher.start()
                 r.scheduler.start()
+                wait_for_native_coverage(r, "default")
                 r.scheduler.wait(5)
             revision = r.scheduler._owners[binding.space_id].monitoring_revision
         finally:

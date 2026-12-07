@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-12-06, with VB-156C merged and Quick Capture prioritized.
+Updated 2026-12-06 for the Quick Capture merge and v1.6.0 preparation.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -60,18 +60,17 @@ policy-filtered discovery, selected-status, privacy and legacy compatibility con
 implementation slices in [BACKLOG.md](BACKLOG.md#accepted-named-knowledge-spaces-dashboard-design).
 The fresh independent architecture/security review returned APPROVE; the owner accepted the reviewed
 design on 2026-11-20. VB-156B merged in PR #158. VB-156C completed scoped browsing, reading and
-federated search and merged in PR #166. The next priority is
-[VB-157 Quick Capture](BACKLOG.md#vb-157--quick-capture-mvp--p1), a small intake workflow that
-complements editing and organization in Obsidian. VB-156D Knowledge Query and Relationships UI
-are deferred. VB-156E retains release hardening for the delivered Dashboard surfaces, including
-reassessment of the accepted VB-156C Firefox availability exception.
+federated search and merged in PR #166. [VB-157 Quick Capture](BACKLOG.md#vb-157--quick-capture-mvp--p1)
+merged in PR #167. It provides optional inbox intake alongside editing and organization in Obsidian.
+VB-156D Knowledge Query and Relationships UI remain deferred. VB-156E hardens and qualifies the
+delivered Dashboard for [v1.6.0](docs/V160_RELEASE_NOTES.md).
 
 ### P0 — Documentation and productization
 
 - Keep stable release claims consistent with authoritative GitHub/GHCR metadata.
 - Give installation, mode selection, integration and contribution guidance a clear owner.
 - Provide stable-image examples and a straightforward legacy Docker path.
-- Explain named configuration, permissions, coverage and intentional Dashboard exclusion early.
+- Explain named configuration, Dashboard permissions and coverage early.
 - Keep current state separate from completed task contracts and dated qualification evidence.
 - Remove obsolete task-selection advice while preserving the task/finish/fresh-review workflow.
 

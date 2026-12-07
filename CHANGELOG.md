@@ -6,6 +6,18 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+## [1.6.0] (release preparation)
+
+- Added the named Dashboard with explicit space selection and index status, scoped Browse,
+  a raw Markdown reader and federated Search with coverage details.
+- Added opt-in named Quick Capture to one authorized space, with an explicit 24-hour browser
+  write grant. Capture preserves the existing portable Markdown inbox format.
+- Recheck the capture grant after request parsing. Clear the Spaces busy state when navigation
+  skips status loading.
+- Retained legacy single-vault defaults and existing public REST, MCP and CLI contracts.
+- See the [candidate release notes](docs/V160_RELEASE_NOTES.md) for configuration, upgrade,
+  rollback and open qualification gates.
+
 ## [1.5.0] - 2026-11-19
 
 - Published stable with opt-in Knowledge Spaces: isolated named roots, scoped REST/MCP/CLI,

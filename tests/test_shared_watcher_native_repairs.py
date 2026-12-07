@@ -14,6 +14,7 @@ from app.services.shared_filesystem_watcher import SharedFilesystemWatcher
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
+from tests.test_shared_watcher_lifecycle_repairs import wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 
@@ -162,6 +163,7 @@ def test_original_idle_9000_directory_registration_converges(tmp_path, monkeypat
         r.scheduler.start()
         with observed:
             observed.wait_for(lambda: overflows >= 3, 8)
+        wait_for_native_coverage(r, "default", timeout=30)
         r.scheduler.wait(30)
         print(f"idle native overflows={overflows}, full_starts={full_starts}, "
               f"recovery={r.scheduler.status(r.bindings['default']).requires_full_sync}")

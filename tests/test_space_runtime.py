@@ -517,7 +517,12 @@ def test_native_runtime_readiness_incremental_delivery_and_shutdown(tmp_path, ba
     monkeypatch.setattr(SemanticSearchService, "sync_step", observe)
     runtime = compose_space_runtime(configuration(tmp_path, watch=True))
     try:
-        runtime.start()  # E5 returns only AFTER acknowledged native readiness.
+        runtime.start()
+        with runtime.scheduler._condition:
+            assert runtime.scheduler._condition.wait_for(lambda: all(
+                entry.coverage_restored == entry.coverage_revision
+                for entry in runtime.scheduler._owners.values()
+            ), 20)
         runtime.scheduler.wait(20)
         assert runtime.watcher._producers and runtime.watcher._observer.is_alive()
         assert all(not runtime.scheduler.status(b).requires_full_sync for b in runtime.watcher._bindings.values())
@@ -708,7 +713,7 @@ def test_native_readiness_and_coverage_precede_worker_and_operation_open(tmp_pat
 
     def started(watcher):
         native_start(watcher)
-        ready.set()  # Acknowledged native coverage, before E4 starts.
+        ready.set()  # Acknowledged native readiness, before E4 starts.
         assert release.wait(20)
 
     monkeypatch.setattr(SharedFilesystemWatcher, "start", started)
@@ -725,6 +730,11 @@ def test_native_readiness_and_coverage_precede_worker_and_operation_open(tmp_pat
         release.set()
     try:
         starting.result(20)
+        entry = runtime.scheduler._owners[binding(runtime).space_id]
+        with runtime.scheduler._condition:
+            assert runtime.scheduler._condition.wait_for(
+                lambda: entry.coverage_restored == entry.coverage_revision, 20,
+            )
         runtime.scheduler.wait(20)
         assert {c.path for c in binding(runtime)._owners.semantic.repository.load_chunks()} == {
             "same.md", "before-worker.md",

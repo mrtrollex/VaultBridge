@@ -14,6 +14,7 @@ from app.main import create_app
 from app.services.knowledge_spaces import Capability
 from app.services.space_operations import SpaceOperations
 from app.services.vault import AtomicCaptureError, VaultService
+from app.ui import quick_capture as capture_route
 from tests.test_named_dashboard import KEY, MARKER, session_client
 from tests.test_public_space_composition import policy
 from tests.test_public_space_composition import settings as named_settings
@@ -86,6 +87,40 @@ def test_grant_expiry_preserves_reads_and_rotation_revokes_both(settings, monkey
         client.app.state.settings = settings.model_copy(update={"api_key": SecretStr("rotated-key")})
         assert client.post(PATH, headers=HEADERS, json=capture()).status_code == 401
         assert client.get("/ui/session", headers=MARKER).status_code == 401
+
+
+def test_capture_grant_expires_during_body_parsing(settings, monkeypatch):
+    issued = int(time.time())
+    expires = issued + CAPTURE_GRANT_SECONDS
+    now = expires - 1
+    parse = capture_route.strict_json
+
+    def parse_at_expiry(raw):
+        nonlocal now
+        data = parse(raw)
+        now = expires
+        return data
+
+    dispatched = []
+    scoped_capture = SpaceOperations.scoped_capture
+
+    def record_dispatch(self, scope, data):
+        dispatched.append(scope)
+        return scoped_capture(self, scope, data)
+
+    monkeypatch.setattr("app.core.ui_session.time.time", lambda: now)
+    monkeypatch.setattr(capture_route, "strict_json", parse_at_expiry)
+    monkeypatch.setattr(SpaceOperations, "scoped_capture", record_dispatch)
+    with session_client(settings) as client:
+        token = create_ui_session_token(settings, now=issued, capture=True)
+        client.cookies.set(UI_SESSION_COOKIE_NAME, token)
+        response = client.post(PATH, headers=HEADERS, json=capture())
+        assert now == expires
+        assert not dispatched
+        assert response.status_code == 403
+        assert response.json() == {"detail": "capture_grant_required"}
+        assert response.headers["cache-control"] == "no-store" and "set-cookie" not in response.headers
+        assert client.get("/ui/session", headers=MARKER).status_code == 200
 
 
 def test_capture_guard_zero_owner_work_and_no_bearer_fallback(settings, monkeypatch):

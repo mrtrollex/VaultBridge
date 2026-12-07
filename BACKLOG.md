@@ -14,19 +14,19 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-06 for VB-156C merge and owner-approved VB-157. This navigation does not alter any task's
+Updated 2026-12-06 for the VB-157 merge and VB-156E release preparation. This navigation does not alter any task's
 acceptance criteria or infer missing operator validation from code or release publication.
 The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
 [PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
-| Active | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) is the next named Dashboard delivery. VB-156E retains release hardening for the delivered views. |
+| Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
 | Deferred | VB-156D Knowledge Query and Relationships UI. VB-032 design/ADR and VB-033 section update endpoint. |
 | Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. Named Dashboard work follows the separately authorized slices below. |
-| Completed / historical | VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 remain under their existing contracts below. See dated evidence rather than treating old sequences as next-task advice. |
+| Completed / historical | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) merged in PR #167. VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 retain their dated scope and evidence below. |
 
 Application publication is complete for v1.5.0. This does not complete every release-qualification,
 catalog-form, deployment or lifecycle acceptance gate. TrueNAS application image versions update
@@ -113,13 +113,11 @@ authorized implementation; its current runtime constraints remain in force until
 | VB-156D | Deferred. Typed Knowledge Query and local relationship views. | Approved C |
 | VB-156E | Integrated Playwright, accessibility, proxy/privacy and release-source hardening for the delivered Dashboard surfaces. | Delivered slices and their qualification boundaries. VB-156D is deferred. |
 
-**VB-156E accessibility hardening — deferred VB-157 finding (LOW).** If initial readable-space
-discovery finds `default` after the user navigates to Quick Capture, returning to Spaces leaves
-the panel at `aria-busy="true"` even though discovery finished and no status request is pending.
-The original independent review verdict for the discovery race correction was `REQUEST CHANGES`.
-The owner explicitly accepted this finding for VB-157 integration on 2026-12-06. It remains open
-and deferred to VB-156E. Clear the busy state when status loading is skipped and extend the
-early-navigation regression to verify that Spaces reports an idle state on return.
+**VB-156E hardening.** The owner deferred the VB-157 LOW finding at integration on 2026-12-06.
+The candidate clears the busy state when hidden Spaces status loading is skipped. The regression
+returns from Quick Capture and checks that Spaces is idle. The capture route also revalidates the
+grant after parsing and before dispatch. See the [qualification record](docs/VB156E_QUALIFICATION.md)
+for evidence and open gates.
 
 **Accepted VB-156B qualification amendment (2026-11-22):** after the latest fresh independent
 review returned APPROVE, the project owner explicitly accepted
@@ -256,6 +254,8 @@ exception and its reassessment in VB-156E before release qualification.
 Knowledge Query and Relationships are deferred under VB-156D. Integrated release hardening is VB-156E.
 
 ### VB-157 — Quick Capture MVP — P1
+
+Merged in [PR #167](https://github.com/mrtrollex/VaultBridge/pull/167) on 2026-12-06.
 
 Owner-approved on 2026-12-06 under the [ADR 0011 amendment](docs/adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment).
 Capture one note from the named Dashboard into an explicitly selected authorized space. Require a

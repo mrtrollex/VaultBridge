@@ -15,12 +15,12 @@ from tests.test_shared_filesystem_watcher import rig
 from tests.test_shared_watcher_repairs import use_production_observer
 
 
-def wait_for_native_coverage(r, sid, *, after_revision=-1):
+def wait_for_native_coverage(r, sid, *, after_revision=-1, timeout=5):
     """Wait for this owner's native FIFO fence and return its revision."""
     entry = r.scheduler._owners[r.bindings[sid].space_id]
     with r.scheduler._condition:
         assert r.scheduler._condition.wait_for(
-            lambda: entry.coverage_restored == entry.coverage_revision > after_revision, 5,
+            lambda: entry.coverage_restored == entry.coverage_revision > after_revision, timeout,
         )
         return entry.coverage_revision
 
@@ -88,6 +88,7 @@ def test_original_high_overflow_registration_failure_stays_observable(tmp_path, 
         assert not reader.is_alive()
         emitter.join(0.1)
         r.scheduler.start()
+        wait_for_native_coverage(r, "space-1")
         r.scheduler.wait(5)
         status = r.scheduler.status(r.bindings["default"])
         print(f"reader_alive={reader.is_alive()}, delayed_closed={reader._queue._closed}, "
@@ -203,6 +204,7 @@ def test_native_failure_is_latched_until_verified_reconstruction(tmp_path, monke
         r.watcher.start()
         assert r.watcher._observer is not original_observer
         assert not original_observer.is_alive()
+        wait_for_native_coverage(r, "default")
         r.scheduler.wait(5)
         assert not r.scheduler.status(binding).monitoring_failed
         assert not r.scheduler.status(binding).requires_full_sync
@@ -466,6 +468,7 @@ def test_successful_real_e3_index_reconciliation_does_not_clear_dead_monitor(tmp
         reader.join(5)
         emitter.join(5)
         r.scheduler.start(startup=True)
+        wait_for_native_coverage(r, "space-1", timeout=15)
         r.scheduler.wait(15)
         assert {c.path for c in r.owners["default"].repository.load_chunks()} == {"overflow.md"}
         assert {c.path for c in r.owners["space-1"].repository.load_chunks()} == {"peer.md"}

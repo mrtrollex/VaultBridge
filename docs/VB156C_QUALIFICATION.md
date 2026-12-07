@@ -43,3 +43,11 @@ The trace digests identify the raw artifacts, which are kept local.
 
 The scoped Windows Firefox availability exception is owner-accepted. Independent VB-156C review
 and release qualification remain separate gates.
+
+## VB-156E reassessment
+
+On the v1.6.0 candidate, the 307 named Dashboard cases on the same Windows Firefox profile
+passed, including the competing deliberate unlock. Six additional independent reruns of the
+exact `/proxy` case passed. The original VB-156C failure and reproduced stale-dirty ordering
+remain in the evidence above. Quarantine and the stale-clean security boundary still apply.
+See the [VB-156E record](VB156E_QUALIFICATION.md) for the candidate matrix.

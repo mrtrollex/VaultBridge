@@ -16,6 +16,14 @@ Never reuse a published tag; historical procedures below do not authorize repeat
 Catalog image versions update automatically; form/migration changes and live lifecycle proof are
 separate work. A failed or required-but-unavailable gate remains incomplete.
 
+## v1.6.0 preparation
+
+The [candidate release notes](V160_RELEASE_NOTES.md) cover the delivered Dashboard, legacy upgrade,
+named opt-in and rollback. The [VB-156E qualification record](VB156E_QUALIFICATION.md) owns the source
+and local-image results and open browser gates. Stable publication requires separate exact-source CI,
+review and owner disposition of applicable qualification limits. Verify the released digest before
+deployment testing and record TrueNAS catalog delivery independently.
+
 ## v1.5.0 release evidence
 
 Read-only reconciliation on **2026-11-19**; no release or external repository was changed.

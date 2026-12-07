@@ -10,7 +10,7 @@ import pytest
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="actual Linux native enumeration")
@@ -33,6 +33,13 @@ def test_original_overflow_permission_error_cannot_certify_coverage(tmp_path, mo
         r.scheduler.wait(15)
         use_production_observer(r)
         r.watcher.start()
+        # The startup fence also calls _restored. Let it pass before replacing
+        # the callback used to distinguish overflow restoration from failure.
+        with r.scheduler._condition:
+            entry = r.scheduler._owners[binding.space_id]
+            assert r.scheduler._condition.wait_for(
+                lambda: entry.coverage_restored == entry.coverage_revision, 15,
+            )
         emitter = next(e for e in r.watcher._observer.emitters if e.watch.path == str(owner.vault_root))
         reader = emitter._inotify
         native = reader._inotify
@@ -124,11 +131,14 @@ def test_original_overflow_permission_error_cannot_certify_coverage(tmp_path, mo
         old.stop()
         use_production_observer(r)
         r.watcher.start()
+        with r.scheduler._condition:
+            assert r.scheduler._condition.wait_for(
+                lambda: entry.coverage_restored == entry.coverage_revision, 15,
+            )
         r.scheduler.wait(15)
         assert not owner.repository.load_chunks()
         assert not r.scheduler.status(binding).requires_full_sync
         # Retired native evidence cannot alter verified reconstruction.
-        entry = r.scheduler._owners[binding.space_id]
         revision = entry.coverage_revision
         restored(native._coverage_ticket)
         old._ingress_failure(None, "PermissionError")
@@ -215,6 +225,7 @@ def test_existing_directory_enumeration_errors_are_fatal(tmp_path, monkeypatch, 
         assert not reader.is_alive() and not emitter.is_alive()
         assert reader._queue._closed and reader._inotify._resources_closed
         r.scheduler.start()
+        wait_for_native_coverage(r, "space-1")
         r.scheduler.wait(5)
         status = r.scheduler.status(r.bindings["default"])
         assert status.monitoring_failed and status.monitoring_recovering and status.requires_full_sync
@@ -358,6 +369,7 @@ def test_enumeration_failure_fences_inflight_recovery_and_shutdown(tmp_path, mon
         assert not reader.is_alive() and not emitter.is_alive()
         if mode != "shutdown":
             r.scheduler.request_full_sync(binding)
+            wait_for_native_coverage(r, "space-1")
             r.scheduler.wait(5)
             assert r.scheduler.status(binding).monitoring_failed and r.scheduler.status(binding).requires_full_sync
             native_write_after_dispatch(r, "space-1", "survives.md", monkeypatch)

@@ -408,6 +408,10 @@ backup can make runtime rollback faster, but it is not a substitute for backing 
 
 ## Updating the TrueNAS-managed app
 
+For the v1.6.0 candidate, see the [upgrade and rollback guide](docs/V160_RELEASE_NOTES.md).
+It covers existing single-vault deployments, optional named Knowledge Spaces and Quick Capture,
+and the separate image publication and TrueNAS catalog gates.
+
 This sequence updates source/image without starting a second Compose stack. Run the image lookup
 while the app is still running:
 
@@ -423,19 +427,30 @@ Then:
 1. Back up the items described above.
 2. Stop the app from the TrueNAS Apps UI. Confirm that
    `docker ps --filter name=obsidian-chatgpt --format '{{.Names}}'` prints nothing.
-3. Update the source with the Git command below or the no-Git bundle procedure, preserving `.env`:
+3. Use the release tag and full commit SHA from the verified release record. The example uses
+   `v1.6.0` after publication. Replace the SHA placeholder before running the commands.
 
    ```bash
-   cd /mnt/Apps/AppsData/ObsidianChatGPT
-   git pull --ff-only
+   release_tag=v1.6.0
+   release_commit='<verified full release commit SHA>'
+   (
+     set -e
+     cd /mnt/Apps/AppsData/ObsidianChatGPT
+     git fetch origin tag "$release_tag"
+     test "$(git rev-parse --verify "refs/tags/${release_tag}^{commit}")" = "$release_commit"
+     test -z "$(git status --porcelain --untracked-files=all)"
+     git checkout --detach "$release_commit"
+     test "$(git rev-parse --verify HEAD)" = "$release_commit"
+   )
    ```
 
-   Skip this command when the NAS intentionally has no Git repository.
+   Continue to the build only if all checks pass. Preserve the existing `.env`. For a NAS without
+   a Git repository, use the [bundle procedure](#bundle-and-no-git-updates) with a bundle verified
+   to have been exported from the same release commit.
 4. Rebuild the exact image tag already referenced by the TrueNAS-managed app:
 
    ```bash
-   cd /mnt/Apps/AppsData/ObsidianChatGPT
-   docker build --tag "$app_image" .
+   cd /mnt/Apps/AppsData/ObsidianChatGPT && docker build --tag "$app_image" .
    ```
 
 5. If `compose.truenas.yml` or `truenas-install.yml` changed, edit the installed app YAML and save so
@@ -454,55 +469,58 @@ every application upgrade.
 
 ## Bundle and no-Git updates
 
-[`make-bundle.ps1`](make-bundle.ps1) is the established source-bundle helper. Run it on a Windows
-workstation from a clean Git checkout:
+On a trusted Windows source workstation, use the full commit SHA from the verified release record
+to export the source bundle. Calculate the ZIP's SHA-256 on that workstation.
 
 ```powershell
-.\make-bundle.ps1
+$releaseCommit = '<verified full release commit SHA>'
+$bundle = "VaultBridge-$releaseCommit.zip"
+$resolved = git rev-parse --verify "${releaseCommit}^{commit}"
+if ($LASTEXITCODE -ne 0 -or $resolved -ne $releaseCommit) { throw 'Release commit verification failed' }
+git archive --format=zip "--output=$bundle" $releaseCommit
+if ($LASTEXITCODE -ne 0) { throw 'Release bundle export failed' }
+(Get-FileHash -LiteralPath $bundle -Algorithm SHA256 -ErrorAction Stop).Hash
 ```
 
-It uses `git archive HEAD` and creates `dist/VaultBridge-BRANCH-COMMIT.zip`. Only the committed
-revision is exported; uncommitted changes are deliberately omitted after a warning. The archive has
-no `.git/` metadata and normally excludes ignored/untracked local state such as:
+Transfer the ZIP to a temporary location on TrueNAS. Retain the expected checksum independently,
+for example in the trusted release record on the source workstation. Use that value on TrueNAS.
 
-```text
-.venv/
-__pycache__/
-.pytest_cache/
-.ruff_cache/
-.env
-```
-
-Transfer the ZIP to a temporary location on TrueNAS. With the TrueNAS-managed app stopped, stage and
-verify it before replacing the source directory:
+With the TrueNAS-managed app stopped, verify the SHA-256 before extraction or build. If the check
+fails, abort the upgrade and leave the installed source in place.
 
 ```bash
-stamp=$(date +%Y%m%d-%H%M%S)
-stage="/mnt/Apps/AppsData/VaultBridge-stage-$stamp"
-rollback="/mnt/Apps/AppsData/ObsidianChatGPT.rollback-$stamp"
-mkdir -p "$stage"
-unzip /path/to/VaultBridge-BRANCH-COMMIT.zip -d "$stage"
-test -f "$stage/Dockerfile"
-test -f "$stage/compose.truenas.yml"
-test -f "$stage/truenas-install.yml"
-test -f /mnt/Apps/AppsData/ObsidianChatGPT/.env
-mv /mnt/Apps/AppsData/ObsidianChatGPT "$rollback"
-mv "$stage" /mnt/Apps/AppsData/ObsidianChatGPT
-cp -p "$rollback/.env" /mnt/Apps/AppsData/ObsidianChatGPT/.env
+bundle='/path/to/VaultBridge-<full-release-commit>.zip'
+expected_sha256='<independently retained SHA-256>'
+(
+  set -e
+  printf '%s  %s\n' "$expected_sha256" "$bundle" | sha256sum --check
+  stamp=$(date +%Y%m%d-%H%M%S)
+  stage="/mnt/Apps/AppsData/VaultBridge-stage-$stamp"
+  rollback="/mnt/Apps/AppsData/ObsidianChatGPT.rollback-$stamp"
+  mkdir -p "$stage"
+  unzip "$bundle" -d "$stage"
+  test -f "$stage/Dockerfile"
+  test -f "$stage/compose.truenas.yml"
+  test -f "$stage/truenas-install.yml"
+  test -f /mnt/Apps/AppsData/ObsidianChatGPT/.env
+  mv /mnt/Apps/AppsData/ObsidianChatGPT "$rollback"
+  mv "$stage" /mnt/Apps/AppsData/ObsidianChatGPT
+  cp -p "$rollback/.env" /mnt/Apps/AppsData/ObsidianChatGPT/.env
+)
 ```
 
 This leaves the previous source as a timestamped rollback copy and explicitly restores `.env`.
 `/mnt/Apps/AppsData/ObsidianVault` and `/mnt/Apps/AppsData/ObsidianChatGPTData` are external and are
 not part of the extraction target. Rebuild the managed image and start the app using the update
-workflow above. Remove a rollback source copy only after the new deployment is accepted and its
-contents have been checked.
+workflow above only after the staging block succeeds. Remove a rollback source copy only after the
+new deployment is accepted and its contents have been checked.
 
-For a fresh no-Git installation, extract the verified bundle directly into the empty compatibility
-source directory, then create `.env` as described earlier:
+For a fresh no-Git installation, set `bundle` and `expected_sha256` as above, then verify and
+extract into the empty compatibility source directory before creating `.env`.
 
 ```bash
-unzip /path/to/VaultBridge-BRANCH-COMMIT.zip \
-  -d /mnt/Apps/AppsData/ObsidianChatGPT
+printf '%s  %s\n' "$expected_sha256" "$bundle" | sha256sum --check &&
+  unzip "$bundle" -d /mnt/Apps/AppsData/ObsidianChatGPT
 ```
 
 ## Shell-managed Compose alternative
