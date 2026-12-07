@@ -11,7 +11,7 @@ from app.services.semantic_sync import SyncStepState
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="actual Linux native registration")
@@ -99,6 +99,7 @@ def test_original_queued_subtree_missed_deletion(tmp_path, monkeypatch, shared, 
             release_walk.set()
             assert late_held.wait(5)
             r.scheduler.request_full_sync(binding)
+            wait_for_native_coverage(r, "space-1", timeout=15)
             r.scheduler.wait(15)
             assert {chunk.path for chunk in owner.repository.load_chunks()} == {
                 str(note.relative_to(owner.vault_root)) for note in notes
@@ -116,6 +117,8 @@ def test_original_queued_subtree_missed_deletion(tmp_path, monkeypatch, shared, 
                 note.unlink()
             stopping = None
             if mode == "overlap":
+                with r.scheduler._condition:
+                    before_overlap = r.scheduler._owners[binding.space_id].coverage_revision
                 (owner.vault_root / "overlap.txt").write_text("new native overflow", encoding="utf-8")
             elif mode == "cancel":
                 r.scheduler.cancel(binding)
@@ -146,12 +149,15 @@ def test_original_queued_subtree_missed_deletion(tmp_path, monkeypatch, shared, 
                 return
             use_production_observer(r)
             r.watcher.start()
+            wait_for_native_coverage(r, "default", timeout=15)
             r.scheduler.wait(15)
             assert not owner.repository.load_chunks()
             assert not r.scheduler.status(binding).requires_full_sync
             return
         assert registered.wait(5)
         post = post_sync.wait(3)
+        if mode == "overlap":
+            wait_for_native_coverage(r, "default", after_revision=before_overlap)
         r.scheduler.wait(15)
         paths = {chunk.path for chunk in owner.repository.load_chunks()}
         status = r.scheduler.status(binding)
@@ -350,6 +356,8 @@ def test_registration_can_complete_before_authoritative_reconciliation(tmp_path,
         r.scheduler.wait(15)
         use_production_observer(r)
         r.watcher.start()
+        startup_revision = wait_for_native_coverage(r, "default", timeout=15)
+        entry = r.scheduler._owners[binding.space_id]
         native = next(iter(r.watcher._observer.emitters))._inotify._inotify
         restored, begin = native._restored, owner.begin_sync
 
@@ -359,7 +367,13 @@ def test_registration_can_complete_before_authoritative_reconciliation(tmp_path,
             restored(ticket)
 
         def wait_for_full(*, relative_paths, cancel_event):
-            if relative_paths is None and coverage.is_set():
+            with r.scheduler._condition:
+                matching_full = (
+                    relative_paths is None
+                    and entry.coverage_restored > startup_revision
+                    and entry.full_coverage == (r.watcher._token, entry.coverage_restored)
+                )
+            if matching_full:
                 sync_started.set()
                 assert release_sync.wait(15)
             return begin(relative_paths=relative_paths, cancel_event=cancel_event)

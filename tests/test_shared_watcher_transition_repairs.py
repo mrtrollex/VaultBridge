@@ -12,7 +12,7 @@ import pytest
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="actual Linux native transitions")
@@ -167,6 +167,10 @@ def test_original_startup_directory_activity_can_finish_reconstruction(tmp_path,
         ready = module.wait_native_watch_ready
         restored = r.watcher._ingress_restored
         owner, binding = r.owners["default"], r.bindings["default"]
+        directory = owner.vault_root / "during-start"
+        names = ("during-start", "second", "third", "fourth") if order == "multiple" else ("during-start",)
+        expected_paths = tuple(os.fsencode(owner.vault_root / name) for name in names)
+        native = None
         begin = owner.begin_sync
         turns = []
 
@@ -190,7 +194,8 @@ def test_original_startup_directory_activity_can_finish_reconstruction(tmp_path,
                 fence_entered.set()
                 assert release_fence.wait(15)
             restored(watch, tickets)
-            if watch.path.endswith("default"):
+            if (watch.path.endswith("default") and native is not None
+                    and all(path in native._wd_for_path for path in expected_paths)):
                 fenced.set()
 
         monkeypatch.setattr(module, "wait_native_watch_ready", paused)
@@ -199,11 +204,10 @@ def test_original_startup_directory_activity_can_finish_reconstruction(tmp_path,
         starting = launch(r.watcher.start)
         try:
             assert entered.wait(5)
-            directory = r.owners["default"].vault_root / "during-start"
-            directory.mkdir()
-            if order == "multiple":
-                for name in ("second", "third", "fourth"):
-                    (owner.vault_root / name).mkdir()
+            emitter = next(e for e in r.watcher._producers if e.watch.path.endswith("default"))
+            native = emitter._inotify._inotify
+            for name in names:
+                (owner.vault_root / name).mkdir()
             if order in ("after", "early-full"):
                 assert fence_entered.wait(5)
                 release.set()
@@ -226,6 +230,7 @@ def test_original_startup_directory_activity_can_finish_reconstruction(tmp_path,
             release_fence.set()
             release_full.set()
         starting.result(10)
+        wait_for_native_coverage(r, "space-1", timeout=15)
         r.scheduler.wait(15)
         binding = r.bindings["default"]
         status = r.scheduler.status(binding)
@@ -348,6 +353,7 @@ def test_original_close_between_read_unlock_and_parse_fences_buffer(tmp_path, mo
         use_production_observer(r)
         r.watcher.start()
         r.scheduler.start()
+        wait_for_native_coverage(r, "default")
         r.scheduler.wait(5)
         assert not r.scheduler.status(binding).requires_full_sync
 
@@ -479,6 +485,8 @@ def test_reconstruction_activity_cannot_hide_new_failure_or_invalid_lifecycle(tm
         use_production_observer(r)
         watcher, binding = r.watcher, r.bindings["default"]
         ready, restored = module.wait_native_watch_ready, watcher._ingress_restored
+        child = r.owners["default"].vault_root / "startup-child"
+        native = None
 
         def paused(observer, watch, active):
             ready(observer, watch, active)
@@ -488,7 +496,7 @@ def test_reconstruction_activity_cannot_hide_new_failure_or_invalid_lifecycle(tm
 
         def completed(watch, tickets):
             restored(watch, tickets)
-            if watch.path.endswith("default"):
+            if watch.path.endswith("default") and native is not None and os.fsencode(child) in native._wd_for_path:
                 fenced.set()
 
         monkeypatch.setattr(module, "wait_native_watch_ready", paused)
@@ -497,7 +505,9 @@ def test_reconstruction_activity_cannot_hide_new_failure_or_invalid_lifecycle(tm
         stopping = None
         try:
             assert entered.wait(5)
-            (r.owners["default"].vault_root / "startup-child").mkdir()
+            emitter = next(e for e in watcher._producers if e.watch.path.endswith("default"))
+            native = emitter._inotify._inotify
+            child.mkdir()
             assert fenced.wait(5)
             entry = r.scheduler._owners[binding.space_id]
             failure_revision = entry.monitoring_failure_revision

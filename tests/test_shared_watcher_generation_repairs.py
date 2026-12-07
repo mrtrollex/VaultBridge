@@ -11,7 +11,7 @@ from app.services.semantic_sync import SyncStepState
 from tests.test_semantic_resources import launch
 from tests.test_semantic_resources import shared as shared
 from tests.test_shared_filesystem_watcher import rig
-from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch
+from tests.test_shared_watcher_lifecycle_repairs import native_write_after_dispatch, wait_for_native_coverage
 from tests.test_shared_watcher_repairs import use_production_observer
 
 
@@ -77,6 +77,7 @@ def test_original_root_rename_replacement_is_not_healthy(tmp_path, shared, monke
         assert mask & InotifyConstants.IN_MOVE_SELF
         assert root.stat().st_ino != original_identity
         r.scheduler.request_full_sync(r.bindings["default"])
+        wait_for_native_coverage(r, "space-1", timeout=15)
         r.scheduler.wait(15)
         assert r.scheduler.status(r.bindings["default"]).monitoring_failed
         assert r.scheduler.status(r.bindings["default"]).requires_full_sync
@@ -543,6 +544,7 @@ def test_failed_restoration_cannot_be_published_as_recovered(tmp_path, monkeypat
         reader.join(5)
         emitter.join(5)
         r.scheduler.start()
+        wait_for_native_coverage(r, "space-1")
         r.scheduler.wait(5)
         binding = r.bindings["default"]
         entry = r.scheduler._owners[binding.space_id]

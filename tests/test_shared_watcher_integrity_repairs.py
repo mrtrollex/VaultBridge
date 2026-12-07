@@ -277,6 +277,7 @@ def test_retired_integrity_result_cannot_change_reconstructed_generation(tmp_pat
         checking.result(5)
         assert entry.monitoring_revision == revision and entry.monitoring_error_type is None
         r.scheduler.start()
+        wait_for_native_coverage(r, "default")
         r.scheduler.wait(5)
         assert not r.scheduler.status(entry.binding).requires_full_sync
 
