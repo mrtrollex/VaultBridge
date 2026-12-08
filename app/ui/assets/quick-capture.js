@@ -1,5 +1,30 @@
 import {exact, spaceId} from "./scoped-client.js";
 
+const encoder = new TextEncoder();
+const maxContent = 65_536;
+const validText = (value, limit) => typeof value === "string" &&
+  value.length <= limit && !/[\u0000\uD800-\uDFFF]/u.test(value) && encoder.encode(value).length <= limit;
+
+function parseClip(raw) {
+  if (!validText(raw, 512 * 1024)) return null;
+  const clip = JSON.parse(raw);
+  if (!(exact(clip, ["version", "title", "source"]) || exact(clip, ["version", "title", "source", "content"])) ||
+      clip.version !== "vaultbridge-clip/1" ||
+      !validText(clip.title, 256) || !clip.title.trim() || /[\r\n]/.test(clip.title) ||
+      !validText(clip.source, 2048) || !/^https?:\/\//.test(clip.source) || /[\s\x00-\x1f\x7f\\]/.test(clip.source)) return null;
+  const url = new URL(clip.source);
+  if (!url.hostname || url.username || url.password || url.port === "0" ||
+      !validText(url.href, 2048)) return null;
+  const body = Object.hasOwn(clip, "content") ? clip.content : "";
+  if (!validText(body, maxContent)) return null;
+  // A fence longer than any run in the clip keeps imported Markdown literal.
+  let length = 3;
+  for (const [run] of body.matchAll(/~+/g)) length = Math.max(length, run.length + 1);
+  const fence = "~".repeat(length);
+  const content = body.trim() ? fence + "\n" + body + "\n" + fence + "\n" : "";
+  return validText(content, maxContent) ? {title: clip.title.trim(), source: url.href, content} : null;
+}
+
 const failures = {
   403: {capture_grant_required: "Quick Capture is locked. To enable it, log out and unlock with Quick Capture selected.",
     scope_not_allowed: "This space is unavailable for capture. Choose an authorized writable space.",
@@ -17,6 +42,7 @@ export function createQuickCapture(session, base) {
   const panel = document.querySelector("#quick-capture"), form = panel.querySelector("form");
   const fields = panel.querySelector("fieldset"), status = panel.querySelector('[role="status"]');
   const [space, title, content, source, tags] = form.querySelectorAll("select, input, textarea");
+  const clipboard = panel.querySelector("#capture-clip");
   const checked = panel.querySelector("#capture-reconciled");
   let pending = null;
   // Only an unconfirmed fact survives a session reset in this page. Drafts,
@@ -26,6 +52,7 @@ export function createQuickCapture(session, base) {
 
   function controls() {
     fields.disabled = !!pending || unresolved || space.options.length <= 1;
+    clipboard.disabled = fields.disabled;
     checked.hidden = !unresolved;
   }
 
@@ -44,7 +71,7 @@ export function createQuickCapture(session, base) {
   }
 
   function clearDraft() {
-    title.value = content.value = source.value = tags.value = "";
+    title.value = content.value = source.value = tags.value = clipboard.value = "";
   }
 
   function reset() {
@@ -115,6 +142,29 @@ export function createQuickCapture(session, base) {
       }
     }
   }
+
+  clipboard.addEventListener("input", () => { clipboard.value = ""; });
+  clipboard.addEventListener("paste", event => {
+    event.preventDefault();
+    if (clipboard.disabled || panel.hidden || document.hidden || !session.check()) return;
+    const snapshot = session.snapshot;
+    let clip;
+    try { clip = parseClip(event.clipboardData?.getData("text/plain")); }
+    catch { /* Invalid clipboard text. */ }
+    if (!clip) {
+      status.textContent = "Paste a valid Web Clipper clip within the capture size limits.";
+      return;
+    }
+    if ([title, content, source, tags].some(field => field.value) &&
+        !window.confirm("Replace the current Quick Capture draft?")) return;
+    if (clipboard.disabled || panel.hidden || document.hidden || !session.check(snapshot)) return;
+    title.value = clip.title;
+    content.value = clip.content;
+    source.value = clip.source;
+    tags.value = space.value = "";
+    status.textContent = "Clip imported. Review it and choose a Knowledge Space before saving.";
+    space.focus();
+  });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();

@@ -1,4 +1,6 @@
-"""VB-157 browser flows over the production named Dashboard HTTPS boundary."""
+"""Quick Capture browser flows over the production named Dashboard HTTPS boundary."""
+
+import json
 
 import pytest
 from playwright.sync_api import expect
@@ -40,6 +42,89 @@ def draft(panel, space="research"):
 
 def writes(server):
     return [row for row in server["observations"] if row["method"] == "POST" and row["path"].endswith("/ui/capture")]
+
+
+CLIP = {"version": "vaultbridge-clip/1", "title": "Čítanie", "source": "https://example.test/clip"}
+
+
+def paste_clip(panel, text):
+    panel.get_by_label("Paste a Web Clipper clip").evaluate("""(target, text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      data.setData("text/html", '<img src="https://invalid.test/image">');
+      target.dispatchEvent(new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}));
+    }""", text)
+
+
+def test_clip_import_validates_before_replacing_and_saves_literal_text(named_context, named, tmp_path):
+    page, panel = open_capture(named_context, named)
+    title = panel.get_by_label("Title", exact=True)
+    source = panel.get_by_label("Source URL")
+    tags = panel.get_by_label("Tags", exact=False)
+    choice = panel.get_by_label("Knowledge Space")
+    content = panel.get_by_label("Content", exact=True)
+    draft(panel)
+    invalid = [
+        "{", {**CLIP, "version": "vaultbridge-clip/2"}, {**CLIP, "space_id": "research"},
+        {**CLIP, "source": "javascript:alert(1)"}, {**CLIP, "source": "https://user:pass@example.test"},
+        {**CLIP, "content": "é" * 32769}, {**CLIP, "content": None},
+    ]
+    for data in invalid:
+        paste_clip(panel, data if isinstance(data, str) else json.dumps(data))
+        expect(panel.get_by_role("status")).to_contain_text("Paste a valid Web Clipper clip")
+        expect(title).to_have_value("A source worth keeping")
+        expect(choice).to_have_value("research")
+
+    text = "Žltý výber\n~~~\n![[private.png]]\n<img src=https://invalid.test/image>"
+    payload = json.dumps({**CLIP, "content": text})
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    paste_clip(panel, payload)
+    expect(title).to_have_value("A source worth keeping")
+    page.once("dialog", lambda dialog: dialog.accept())
+    paste_clip(panel, payload)
+    expect(title).to_have_value(CLIP["title"])
+    expect(source).to_have_value(CLIP["source"])
+    expect(tags).to_have_value("")
+    expect(choice).to_have_value("")
+    literal = f"~~~~\n{text}\n~~~~\n"
+    expect(content).to_have_value(literal)
+    assert not panel.locator("img").count()
+    assert not writes(named)
+    assert CLIP["source"] not in page.url
+    assert not page.evaluate("(source) => JSON.stringify(localStorage).includes(source)", CLIP["source"])
+    assert not page.evaluate("sessionStorage.length")
+
+    content.fill(literal + "\nManual transcript line")
+    tags.fill("video, reading")
+    panel.get_by_role("button", name="Save capture").click()
+    assert not writes(named)
+    choice.select_option("research")
+    panel.get_by_role("button", name="Save capture").click()
+    expect(panel.get_by_role("status")).to_contain_text("Saved to research")
+    note, = (tmp_path / "research" / "Inbox" / "Captures").glob("*.md")
+    markdown = note.read_text(encoding="utf-8")
+    assert CLIP["source"] in markdown
+    assert markdown.endswith(literal + "\nManual transcript line")
+    assert len(writes(named)) == 1
+
+
+def test_clip_shortcut_opens_after_unlock_and_never_adopts_dashboard_scope(named_context, named):
+    page = named_context.new_page()
+    page.goto(named["url"] + "/ui/#quick-capture")
+    panel = page.locator("#quick-capture")
+    expect(panel).to_be_hidden()
+    page.get_by_label("Existing API key").fill(KEY)
+    page.get_by_label("Enable Quick Capture for 24 hours").check()
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    expect(panel).to_be_visible()
+    expect(page.locator("#spaces")).to_be_hidden()
+    expect(panel.get_by_label("Paste a Web Clipper clip")).to_be_enabled()
+    paste_clip(panel, json.dumps(CLIP))
+    expect(panel.get_by_label("Knowledge Space")).to_have_value("")
+    page.get_by_role("button", name="Log out", exact=True).click()
+    expect(panel).to_be_hidden()
+    expect(panel.get_by_label("Source URL")).to_have_value("")
+    assert not writes(named)
 
 
 @pytest.mark.parametrize("logout", [False, True], ids=["discovery-completes", "logout-cancels"])
@@ -102,7 +187,8 @@ def test_url_only_save_retains_explicit_space_after_denial(named_context, named,
 
 def test_normal_unlock_stays_read_only(named_context, named, tmp_path):
     page, panel = open_capture(named_context, named, grant=False)
-    draft(panel)
+    paste_clip(panel, json.dumps({**CLIP, "source": "https://example.test/article"}))
+    panel.get_by_label("Knowledge Space").select_option("research")
     panel.get_by_role("button", name="Save capture").click()
     expect(panel.get_by_role("status")).to_contain_text("Quick Capture is locked")
     expect(panel.get_by_label("Source URL")).to_have_value("https://example.test/article")
@@ -124,6 +210,9 @@ def test_committed_response_lost_blocks_resubmit(named_context, named, tmp_path)
     panel.get_by_role("button", name="Save capture").click()
     expect(panel.get_by_role("status")).to_contain_text("Save outcome unknown")
     expect(panel.get_by_role("button", name="Save capture")).to_be_disabled()
+    expect(panel.get_by_label("Paste a Web Clipper clip")).to_be_disabled()
+    paste_clip(panel, json.dumps(CLIP))
+    expect(panel.get_by_role("status")).to_contain_text("Save outcome unknown")
     note, = (tmp_path / "research" / "Inbox" / "Captures").glob("*.md")
     expect(panel.get_by_role("status")).to_contain_text(note.stem)
     page.get_by_role("button", name="Spaces", exact=True).click()
@@ -140,6 +229,7 @@ def test_logout_blanks_in_flight_capture_and_suppresses_late_response(named_cont
     panel.get_by_role("button", name="Save capture").click()
     assert barrier.entered.wait(10)
     expect(panel.get_by_role("button", name="Save capture")).to_be_disabled()
+    expect(panel.get_by_label("Paste a Web Clipper clip")).to_be_disabled()
     page.get_by_role("button", name="Log out", exact=True).click()
     expect(page.locator("#session-message")).to_contain_text("removal confirmed")
     expect(panel).to_be_hidden()
