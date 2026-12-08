@@ -12,6 +12,7 @@ const logout = document.querySelector("#logout"), retry = document.querySelector
 const nav = document.querySelector("#named-views");
 const tabs = [...nav.querySelectorAll("button")];
 const captureEnabled = document.body.dataset.quickCapture === "on";
+let captureShortcut = captureEnabled && location.hash === "#quick-capture";
 const enableCapture = document.querySelector("#capture-unlock");
 document.querySelector("#capture-unlock-option").hidden = !captureEnabled;
 nav.querySelector('[data-view="quick-capture"]').hidden = !captureEnabled;
@@ -35,8 +36,11 @@ const session = new NamedSession(new URL("ui/session", base), state => {
   logout.textContent = state === "logout_pending" ? "Retry logout" : "Log out";
   retry.hidden = !["unavailable", "rate_limited"].includes(state);
   nav.hidden = state !== "authenticated";
-  active = "spaces";
-  if (state === "authenticated") void spaces.load();
+  active = state === "authenticated" && captureShortcut ? "quick-capture" : "spaces";
+  if (state === "authenticated") {
+    void spaces.load();
+    spaces.region.hidden = active !== "spaces";
+  }
   else { capture.reset(); spaces.reset(); }
 });
 const client = new ScopedClient(session, base);
@@ -50,7 +54,10 @@ let active = "spaces";
 const spaces = new Spaces(client, session, resetContent);
 
 function resetContent(denied = false) {
-  if (denied) active = "spaces";
+  if (denied) {
+    captureShortcut = false;
+    active = "spaces";
+  }
   reader.reset();
   browse.reset();
   search.reset();
@@ -68,6 +75,7 @@ function resetContent(denied = false) {
 nav.addEventListener("click", event => {
   const next = event.target.dataset.view;
   if (!next || event.target.hidden || !session.check() || next === active) return;
+  captureShortcut = false;
   if (active === "spaces") spaces.leave();
   active = next;
   resetContent();

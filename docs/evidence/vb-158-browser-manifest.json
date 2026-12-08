@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-158-browser-qualification.md",
+      "sha256": "17ddca70dfbe311ef0a8d56517fada6b9f7316c4a2b51e35add69d1ea1c5f923"
+    }
+  ]
+}

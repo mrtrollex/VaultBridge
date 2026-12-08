@@ -119,6 +119,29 @@ grant expires or the current key is rotated on every serving path. Its read acce
 seven-day expiry. The server does not keep a logout revocation list. Follow the dedicated hostname
 and proxy requirements below. See the [exact contract](adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment).
 
+#### Web Clipper for Chrome and Edge
+
+1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode**,
+   select **Load unpacked**, and choose the
+   [`extensions/web-clipper`](../extensions/web-clipper/) folder containing `manifest.json`.
+   Pin **VaultBridge Web Clipper** from the Extensions menu for toolbar access.
+2. Click the toolbar action on an HTTP(S) page, or select text on the page and choose
+   **Clip selection to VaultBridge** from the context menu. Review the title, URL and any text in
+   the preview. For YouTube, the clip includes a timestamp or channel when available. Paste your
+   own transcript or notes into the Dashboard **Content** field.
+3. Use **Copy clip**. If the browser blocks copying, use its Copy command on the selected fallback
+   text. The system clipboard replaces its previous contents and may keep or sync its history.
+   Under **Dashboard shortcut**, save your trusted HTTPS Dashboard URL ending in `/ui/`,
+   including any proxy prefix. **Open Quick Capture** opens that Dashboard. You can also use your
+   existing Dashboard bookmark.
+4. Unlock with Quick Capture enabled if needed, paste into **Paste a Web Clipper clip**, and edit
+   the draft. Choose a Knowledge Space, add optional tags and click **Save capture**. Close the
+   preview to discard it before saving. Only the Dashboard shortcut is kept as an extension setting.
+
+Chrome and Edge can turn line breaks in context-menu selections into spaces. To preserve line
+breaks, copy the original text directly from the page and paste it into Quick Capture's **Content**
+field.
+
 ### Dedicated hostname and proxy trust
 
 Use one canonical HTTPS origin on a dedicated VaultBridge hostname, for example

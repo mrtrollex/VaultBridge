@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VaultBridge Web Clipper</title>
+  <link rel="stylesheet" href="preview.css">
+  <script type="module" src="preview.js"></script>
+</head>
+<body>
+<main>
+  <h1>VaultBridge Web Clipper</h1>
+  <section id="clip" hidden>
+    <h2 id="title"></h2>
+    <p id="source"></p>
+    <pre id="content" hidden></pre>
+    <p>Copying replaces your clipboard. Your system may keep or sync its history.</p>
+    <button id="copy" type="button">Copy clip</button>
+    <textarea id="copy-text" aria-label="Clip text for manual copy" rows="5" readonly hidden></textarea>
+  </section>
+  <p id="status" role="status">Preparing clip…</p>
+  <p><a id="open-dashboard" target="_blank" rel="noopener noreferrer" hidden>Open Quick Capture</a></p>
+  <details id="settings">
+    <summary>Dashboard shortcut</summary>
+    <form>
+      <label for="dashboard">VaultBridge Dashboard URL</label>
+      <input id="dashboard" type="url" required autocomplete="off" spellcheck="false"
+             placeholder="https://vaultbridge.example.test/ui/">
+      <button type="submit">Save shortcut</button>
+    </form>
+    <p id="settings-status" role="status"></p>
+  </details>
+</main>
+</body>
+</html>

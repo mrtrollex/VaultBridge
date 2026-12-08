@@ -1,0 +1,20 @@
+:root {
+  color-scheme: dark;
+  background: #07101b;
+  color: #d9e0e8;
+  font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+}
+body { margin: 0; }
+main { max-inline-size: 44rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; }
+h2, #source, pre { overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; max-block-size: 16rem; overflow: auto; }
+button, input, textarea { font: inherit; }
+button, input, textarea { background: #142436; color: inherit; border: 1px solid #415a74; border-radius: 0.25rem; padding: 0.5rem; }
+input, textarea { box-sizing: border-box; inline-size: 100%; margin-block: 0.4rem; }
+button, summary { cursor: pointer; }
+a { color: #a7caf0; }
+details { border-block-start: 1px solid #415a74; padding-block-start: 0.7rem; }
+form { margin-block-start: 0.7rem; }
+:focus-visible { outline: 2px solid #a7caf0; outline-offset: 2px; }

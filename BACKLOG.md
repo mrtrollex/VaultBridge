@@ -14,7 +14,7 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-06 for the VB-157 merge and VB-156E release preparation. This navigation does not alter any task's
+Updated 2026-12-07 to add the VB-158 design. This navigation does not alter any task's
 acceptance criteria or infer missing operator validation from code or release publication.
 The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
 [PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
@@ -22,6 +22,7 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 | Work class | Current boundary / where to start |
 | --- | --- |
 | Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
+| Ready for implementation | [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1) builds on named Dashboard Quick Capture. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
 | Deferred | VB-156D Knowledge Query and Relationships UI. VB-032 design/ADR and VB-033 section update endpoint. |
@@ -265,9 +266,114 @@ enqueue. Keep draft fields after recoverable failure, retain the selected space 
 manual reconciliation when the outcome is uncertain. Qualification and independent review precede
 completion. VB-156E remains a separate release-hardening task.
 
-**Optional future enhancement.** A lightweight Chrome-compatible extension could send selected text,
-the page title and URL to an explicitly chosen Knowledge Space through the same secure capture
-mechanism. The MVP has no extension or extension-specific infrastructure.
+**Follow-up:** [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1).
+
+### VB-158 — VaultBridge Web Clipper — P1
+
+**Status:** Owner-approved for implementation. Depends on VB-157 and its
+[accepted ADR 0011 amendment](docs/adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment).
+
+**Goal:** Capture a page, a selected passage or a YouTube video into one explicitly chosen
+Knowledge Space using the existing Dashboard confirmation flow. Ship a small unpacked Manifest V3
+extension for desktop Chrome and Edge.
+
+#### User flow and implementation
+
+1. The toolbar captures the current HTTP(S) page's title and URL. A selection-only context menu
+   also captures the browser-supplied selected text. Use the tab that triggered the action. Skip
+   selections from editable controls and subframes to avoid misattribution or accidental capture
+   of typed data. Reject unsupported and credential-bearing URLs with a clear message.
+2. Show what will be copied in an extension page. The user explicitly copies one bounded,
+   versioned plain-text clip with **Copy clip**. Provide selectable text for native copy if the
+   Clipboard API is unavailable. The user opens their trusted Dashboard normally, unlocks with
+   Quick Capture enabled if needed, and pastes into a dedicated import control in Quick Capture.
+   The system clipboard replaces its previous contents and may retain or sync the clip under OS
+   settings. Make this visible before copying. An optional shortcut stores only the operator-entered
+   trusted HTTPS Dashboard URL and opens Quick Capture without transferring clip data.
+3. Validate the pasted text before changing any fields. Accept one versioned clip with only title,
+   source URL and optional body text. Populate the editable Quick Capture fields, require confirmation
+   before replacing a draft, and clear the space selection and prior tags on import. The user edits
+   the preview, adds optional comma-separated tags and optional transcript or notes, selects a space
+   from existing discovery, then clicks **Save capture**. Import never dispatches a write or carries
+   a destination. Disable import during a save and while its outcome is unresolved.
+4. For recognized desktop YouTube watch URLs and short video links, match the parsed host and path
+   against the supported forms, then keep the video ID and a valid
+   explicit timestamp in the source URL. On a standard watch page, allow one top-frame read on the
+   invoking gesture for channel text and playback time. Use only metadata attributable to the same
+   video ID. Prefer an explicit URL timestamp and use a finite playback position only when the
+   current main video can be distinguished from ads, previews, live streams and transitions.
+   Drop uncertain fields and keep the URL capture usable. Keep channel attribution in editable
+   Markdown body text. The user can correct the URL and paste a transcript or add notes by hand.
+5. Reuse the existing submit handler, scoped capture service, v2 provenance, collision-safe
+   creation in `Inbox/Captures` and index enqueue. The Dashboard reports confirmed save and
+   index state, actionable validation and policy failures, or an unknown outcome requiring
+   manual reconciliation. A rejected import leaves the existing draft intact.
+
+#### Transfer and security
+
+- Explicit clipboard transfer trades one paste for a small trust boundary. It works across Dashboard
+  hostnames and proxy prefixes without direct extension API calls. URL/query/fragment transport
+  would put private draft text into navigation state, contrary to ADR 0011. A direct extension POST
+  would require a new cross-origin trust path. A Dashboard content script or message bridge also
+  adds a privileged integration surface that this flow does not need.
+- Use `activeTab` and `contextMenus`, with `scripting` limited to the single YouTube read and
+  `storage` limited to a bounded, short-lived, extension-only `storage.session` handoff from the
+  MV3 worker to its preview. Consume pending data once in its intended preview, keep edits in
+  page memory, and discard abandoned or expired drafts. Use no website host permissions,
+  persistent content scripts, clipboard permissions, background scraping, external messaging,
+  remote code, credentials or synced/disk draft storage. Persist only the optional Dashboard URL
+  as an extension setting.
+  [Active tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)
+  · [Context menus](https://developer.chrome.com/docs/extensions/reference/api/contextMenus)
+  · [Extension session storage](https://developer.chrome.com/docs/extensions/reference/api/storage)
+- Capture URLs are attribution only. Never fetch them. Render website fields as text or form
+  values and treat the pasted clipboard payload as untrusted. Keep imported content literal in
+  the generated Markdown body so source text cannot create embeds or active markup. Preserve
+  existing server limits, including 256 UTF-8 bytes for title, 2,048 for source and 65,536 for
+  body, and the final configured note limit. Reject oversize handoffs before staging or copying.
+  Explain how to recapture a shorter selection or shorten an edited draft, without silently
+  truncating text.
+- No new authentication or authorization contract is required. Only the existing named HTTPS
+  Dashboard can submit through the same-origin capture flow. Keep the existing feature flag,
+  capture-purpose cookie and 24-hour grant, Web Locks/session lifecycle, exact Origin and UI
+  marker, Fetch Metadata, CSRF, no-store, rate limits and single-space read/write/capture checks.
+  The discovery list remains the existing readable-space list, with final write authorization
+  at dispatch. Keep Dashboard drafts and capture identifiers out of URLs, history, browser
+  storage and logs. Clear imported fields with the existing Dashboard lifecycle. If implementation
+  requires changing these trust boundaries, stop for owner acceptance before proceeding.
+
+#### Acceptance criteria
+
+- Load the unpacked extension in Chrome and Edge. Verify toolbar URL/title, context-menu
+  selection, restricted-page handling, Unicode and multiline copy/paste, clipboard failure
+  fallback, editable preview, optional tags/notes, cancel, and explicit space choice even when
+  only one space is listed. Inspect the manifest and verify the extension performs no network
+  reads or writes for clip transfer. Test the HTTPS Dashboard at its root and under a proxy prefix.
+- Confirm YouTube timestamp and channel where attributable. Exercise missing metadata,
+  playback transitions, ads, invalid timestamps and unsupported YouTube surfaces. Verify a
+  usable URL-only capture and manual transcript paste without automatic transcript requests.
+- Cover malformed, unsupported-version, oversized and malicious pasted input, including HTML,
+  Markdown embeds and unexpected fields. Verify inert rendering, no draft replacement on invalid
+  input, no write before Save and no payload in navigation or persistent state.
+- Reuse and extend Quick Capture regressions for disabled/read-only/expired or invalid grants,
+  cross-origin rejection, unauthorized or unwritable spaces, logout/stale state, and unknown
+  outcomes. Verify a confirmed save produces exactly one portable capture in the chosen space,
+  leaves an existing capture untouched on collision, and reports index queued or unavailable. Verify
+  ambiguous responses block resubmission and import until manual reconciliation.
+
+**Out of scope:** Video or audio downloads, automatic transcript scraping, AI summaries or
+external AI, automatic article extraction, new databases or services, automatic saves,
+Chrome Web Store publication, Firefox and mobile.
+
+### Future enhancement — Automatic YouTube transcript import
+
+Consider only after a separate feasibility review demonstrates a supported, permitted access
+method for the intended videos, clear language/track and availability behavior, user-initiated
+preview, and failure back to manual paste. Google's
+[caption download API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+requires permission to edit the video's captions. That API therefore covers creator-authorized
+access. Evaluate permission and credential costs, quotas, privacy, representative missing/private
+and auto-generated caption cases, and who will maintain compatibility before scheduling work.
 
 ## Foundation
 
