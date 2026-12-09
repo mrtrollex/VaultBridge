@@ -28,6 +28,12 @@ from app.knowledge_hygiene_transport import (
     serialize_hygiene_result,
 )
 from app.mcp_capture import CaptureCommitUnknown, CaptureOutput, CaptureRequest, CaptureToolError, execute_capture
+from app.mcp_note_sections import (
+    SECTION_PATH_MAX_BYTES,
+    SectionUpdateOutput,
+    SectionUpdateRequest,
+    execute_section_update,
+)
 from app.mcp_read_input import HTTP_READ_LIFETIME, INVALID_SCOPED_JSON, StrictScopedLines
 from app.mcp_read_notes import READ_NOTES_PARAMETERS, ReadNotesOutput, execute_read_notes
 from app.read_execution import run_async_read, run_read
@@ -54,6 +60,7 @@ from app.services.vault import (
     NoteConflictError,
     NoteNotFoundError,
     NoteTooLargeError,
+    SectionWriteError,
     VaultService,
     VaultValidationError,
 )
@@ -114,6 +121,9 @@ NON_IDEMPOTENT_WRITE_ANNOTATIONS = ToolAnnotations(
     destructiveHint=False,
     idempotentHint=False,
     openWorldHint=False,
+)
+SECTION_WRITE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False,
 )
 
 
@@ -344,7 +354,7 @@ def _scoped_read_middleware(adapter):
                   "note_links": "links", "note_backlinks": "backlinks", "knowledge_hygiene_scan": "hygiene",
                   "knowledge_query": "query"}
     if adapter is not None and adapter.settings.mcp_write_enabled:
-        operations.update(create_note="create", append_note="append")
+        operations.update(create_note="create", append_note="append", update_note_section="update_section")
     if adapter is not None and adapter.capture_enabled:
         operations["capture_note"] = "capture"
 
@@ -365,10 +375,12 @@ def _scoped_read_middleware(adapter):
                            message="note_resource_unavailable: Note resource is invalid or unavailable.")
         arguments = params.get("arguments", {})
         name = params.get("name")
-        if name in ("create_note", "append_note", "capture_note") and name not in operations:
+        revision_read = name == "read_note" and isinstance(arguments, dict) and "include_content_sha256" in arguments
+        if name in ("create_note", "append_note", "capture_note", "update_note_section") and name not in operations:
             return await _privacy_error_middleware(context, call_next)
         if context.method == "tools/call" and (
-            has_scope(arguments) or name in ("knowledge_query", "capture_note", "read_notes")
+            has_scope(arguments) or revision_read
+            or name in ("knowledge_query", "capture_note", "read_notes", "update_note_section")
         ):
             try:
                 if name not in operations:
@@ -385,6 +397,13 @@ def _scoped_read_middleware(adapter):
                                 return execute_capture(adapter.operations, arguments, cancel=token)
                             if operations[name] == "read_batch":
                                 return execute_read_notes(adapter.operations, arguments, cancel=token)
+                            if operations[name] == "update_section":
+                                return execute_section_update(
+                                    adapter.operations, arguments,
+                                    named=adapter.settings.knowledge_spaces_json is not None, cancel=token,
+                                )
+                            if revision_read:
+                                return adapter.read_note_with_revision_flag(arguments, cancel=token)
                             if operations[name] in {"create", "append"}:
                                 from app.space_write_transport import execute_note_write
 
@@ -393,6 +412,8 @@ def _scoped_read_middleware(adapter):
                                                   resource_uris=True, cancel=token)
                         except CaptureToolError:
                             raise
+                        except SectionWriteError as exc:
+                            raise ToolError(f"{exc.category}: Operation failed.") from None
                         except Exception as exc:
                             code, _, _ = public_error(exc)
                             raise ToolError(f"{code}: Operation failed.") from None
@@ -411,8 +432,11 @@ def _scoped_read_middleware(adapter):
                 )])
             except Exception as exc:
                 code = str(exc).split(":", 1)[0] if isinstance(exc, ToolError) else public_error(exc)[0]
+                message = ("commit_unknown: Re-read the selected note before another edit."
+                           if name == "update_note_section" and code == "commit_unknown"
+                           else f"{code}: Operation failed.")
                 return CallToolResult(
-                    is_error=True, content=[TextContent(type="text", text=f"{code}: Operation failed.")]
+                    is_error=True, content=[TextContent(type="text", text=message)]
                 )
         if context.method == "resources/read" or (context.method == "tools/call"
                 and params.get("name") in operations and operations[params["name"]] not in {"create", "append"}):
@@ -626,6 +650,30 @@ class VaultBridgeMCPAdapter:
             )
 
         return self._execute("read_note", action, result_count=lambda _result: 1)
+
+    def read_note_with_revision_flag(self, arguments, *, cancel):
+        include_hash = arguments["include_content_sha256"]
+        if type(include_hash) is not bool:
+            raise SpaceError("validation_error")
+        selection = {key: value for key, value in arguments.items() if key != "include_content_sha256"}
+        path = selection.get("path")
+        if (include_hash or not has_scope(selection)) and (type(path) is not str or not 1 <= len(path) <= 700):
+            raise SpaceError("validation_error")
+        if include_hash and len(path.encode("utf-8")) > SECTION_PATH_MAX_BYTES:
+            raise SpaceError("validation_error")
+        if has_scope(selection):
+            return execute_scoped(self.operations, "read", selection, resource_uris=True, cancel=cancel,
+                                  include_content_sha256=include_hash)
+        if selection.keys() != {"path"}:
+            raise SpaceError("validation_error")
+        revision = {"include_content_sha256": True} if include_hash else {}
+        note = self.operations.compatibility_read("read", path=path, cancel=cancel, **revision)
+        canonical = _canonical_service_path(note.path)
+        result = {"path": canonical, "content": note.content, "mime_type": NOTE_MIME_TYPE,
+                  "resource_uri": note_resource_uri(canonical)}
+        if include_hash:
+            result["content_sha256"] = note.content_sha256
+        return result
 
     def search_notes(self, *, query: str, folder: str, limit: int) -> SearchNotesResult:
         def action() -> SearchNotesResult:
@@ -998,7 +1046,7 @@ def _read_server(adapter, *, lifespan=None):
 
     @server.tool(annotations=READ_ONLY_ANNOTATIONS, structured_output=True)
     def read_note(path: NotePath) -> ReadNoteResult:
-        """Read one contained Markdown note by its vault-relative path."""
+        """Read one note. Opt in to an exact-byte revision hash before editing a section."""
         return adapter.read_note(path=path)
 
     @server.tool(annotations=READ_ONLY_ANNOTATIONS, structured_output=True)
@@ -1075,6 +1123,14 @@ def _read_server(adapter, *, lifespan=None):
             """Append Markdown to one existing contained note."""
             return adapter.append_note(path=path, content=content, dedupe_key=dedupe_key)
 
+        @server.tool(annotations=SECTION_WRITE_ANNOTATIONS, structured_output=True)
+        def update_note_section() -> SectionUpdateOutput:
+            """Replace one heading's immediate body after confirmation and a revision read."""
+            raise ToolError("internal_error: Operation failed.")  # Raw middleware owns dispatch.
+
+        section_tool = server._tool_manager.get_tool("update_note_section")
+        section_tool.parameters = SectionUpdateRequest.model_json_schema()
+
     @server.resource(
         NOTE_RESOURCE_TEMPLATE,
         name="note",
@@ -1131,6 +1187,8 @@ def _read_server(adapter, *, lifespan=None):
     if app_settings.mcp_write_enabled:
         schemas.update(create_note=("create", OneSpaceOutput[NoteWriteResult]),
                        append_note=("append", OneSpaceOutput[NoteWriteResult]))
+        if app_settings.knowledge_spaces_json is not None:
+            schemas["update_note_section"] = ("update_section", OneSpaceOutput[SectionUpdateOutput])
     from app.knowledge_query_transport import knowledge_query_schema
 
     query_tool = server._tool_manager.get_tool("knowledge_query")
@@ -1141,8 +1199,17 @@ def _read_server(adapter, *, lifespan=None):
     )
     for name, (operation, model) in schemas.items():
         tool = server._tool_manager.get_tool(name)
+        scoped_output = model.model_json_schema()
+        if name == "read_note":
+            tool.parameters["properties"]["include_content_sha256"] = {
+                "type": "boolean", "default": False,
+                "description": "Include the SHA-256 of the exact source bytes for a section update.",
+            }
+            revision = SectionUpdateOutput.model_json_schema()["properties"]["content_sha256"]
+            tool.fn_metadata.output_schema["properties"]["content_sha256"] = revision
+            scoped_output["$defs"]["ReadNoteResult"]["properties"]["content_sha256"] = revision
         tool.parameters = scoped_request_schema(operation, tool.parameters)
-        tool.fn_metadata.output_schema = schema_union(tool.fn_metadata.output_schema, model.model_json_schema())
+        tool.fn_metadata.output_schema = schema_union(tool.fn_metadata.output_schema, scoped_output)
 
     return server
 

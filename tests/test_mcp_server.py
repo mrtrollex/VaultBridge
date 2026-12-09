@@ -217,7 +217,7 @@ def test_sdk_v2_server_advertises_exact_read_only_surface_and_no_prompts(tmp_pat
         "note_links",
         "note_backlinks",
     ]
-    assert not {"create_note", "append_note", "semantic_search"} & {
+    assert not {"create_note", "append_note", "update_note_section", "semantic_search"} & {
         tool.name for tool in tools.tools
     }
     assert all(tool.annotations.read_only_hint is True for tool in tools.tools)
@@ -252,10 +252,12 @@ def test_write_enabled_surface_adds_exact_write_tools_with_annotations(tmp_path)
         "note_backlinks",
         "create_note",
         "append_note",
+        "update_note_section",
     ]
     by_name = {tool.name: tool for tool in tools}
     create = by_name["create_note"]
     append = by_name["append_note"]
+    section = by_name["update_note_section"]
     assert create.annotations.read_only_hint is False
     assert create.annotations.destructive_hint is False
     assert create.annotations.idempotent_hint is True
@@ -264,6 +266,13 @@ def test_write_enabled_surface_adds_exact_write_tools_with_annotations(tmp_path)
     assert append.annotations.destructive_hint is False
     assert append.annotations.idempotent_hint is False
     assert append.annotations.open_world_hint is False
+    assert section.annotations.read_only_hint is False
+    assert section.annotations.destructive_hint is True
+    assert section.annotations.idempotent_hint is False
+    assert section.annotations.open_world_hint is False
+    assert set(section.input_schema["required"]) == {
+        "path", "heading", "heading_level", "replacement_markdown", "expected_content_sha256",
+    }
     assert create.input_schema["properties"]["folder"]["default"] == "Inbox"
     assert create.input_schema["properties"]["content"]["default"] == ""
     assert create.input_schema["properties"]["tags"]["default"] == []

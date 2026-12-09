@@ -307,7 +307,7 @@ def test_http_write_surface_uses_live_application_indexer(tmp_path):
                     return tools, created, appended
 
     tools, created, appended = asyncio.run(write())
-    assert [tool.name for tool in tools.tools][-2:] == ["create_note", "append_note"]
+    assert [tool.name for tool in tools.tools][-3:] == ["create_note", "append_note", "update_note_section"]
     assert created.structured_content["status"] == "created"
     assert appended.structured_content["status"] == "appended"
     assert indexer.paths == ["Inbox/HTTP write.md", "Inbox/HTTP write.md"]

@@ -116,7 +116,7 @@ def scoped_request_schema(operation, legacy):
         if operation == "related":
             properties["text"] = {"type": "string", "minLength": 1, "description": "At most 4,096 UTF-8 bytes"}
             properties["min_score"] = {"type": "number", "minimum": 0, "maximum": 1, "default": 0.28}
-    if "path" in properties and operation not in {"create", "append"}:
+    if "path" in properties and operation not in {"create", "append", "update_section"}:
         properties["path"] = {"type": "string", "minLength": 1, "description": "At most 1,024 UTF-8 bytes"}
     if operation == "duplicates":
         properties.pop("min_score", None)
@@ -313,7 +313,7 @@ def project_scoped(result, *, resource_uris=False):
     }
 
 
-def execute_scoped(operations, operation, data, *, resource_uris=False, cancel=None):
+def execute_scoped(operations, operation, data, *, resource_uris=False, cancel=None, include_content_sha256=False):
     if operation == "query":
         from app.knowledge_query_transport import parse_knowledge_query
 
@@ -326,8 +326,11 @@ def execute_scoped(operations, operation, data, *, resource_uris=False, cancel=N
         result = method(scope=selected, cancel=cancel, **arguments)
         return project_scoped(result, resource_uris=resource_uris)
     if operation == "read":
-        note = operations.read_note(arguments["path"], cancel=cancel)
+        revision = {"include_content_sha256": True} if include_content_sha256 else {}
+        note = operations.read_note(arguments["path"], cancel=cancel, **revision)
         result = {"path": note.note.path, "content": note.note.content}
+        if include_content_sha256:
+            result["content_sha256"] = note.note.content_sha256
         sid = note.identity.space_id.value
         if resource_uris:
             result.update(resource_uri=scoped_resource_uri(sid, note.identity.canonical_relative_path),

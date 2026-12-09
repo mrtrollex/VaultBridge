@@ -35,6 +35,7 @@ from app.repositories.semantic import (
     StoredNote,
 )
 from app.repositories.semantic_reads import EligibleSemanticSnapshot, SemanticReadUnavailableError
+from app.services._markdown_headings import FENCE, parse_atx_heading, track_fence
 from app.services.knowledge_spaces import SpaceId
 from app.services.scoped_budget import CancellationToken, ScopedBudget
 from app.services.semantic_sync import SyncContinuation, SyncStep, SyncStepState, SyncWork
@@ -1283,15 +1284,7 @@ class SemanticSearchService:
     @staticmethod
     def _parse_atx_heading_line(line: str) -> tuple[int, str] | None:
         """Return the ATX level and canonical label used by chunking and embedding deduplication."""
-        line_without_ending = line.rstrip("\r\n")
-        match = re.match(
-            r"^[ \t]{0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$",
-            line_without_ending,
-        )
-        if not match:
-            return None
-        label = re.sub(r"[ \t]+#+[ \t]*$", "", match.group(2) or "").strip()
-        return len(match.group(1)), label
+        return parse_atx_heading(line)
 
     @staticmethod
     def _build_embedding_text(title: str, heading: str | None, content: str) -> str:
@@ -1626,33 +1619,19 @@ class SemanticSearchService:
         current_hierarchy: tuple[str, ...] = ()
         current_level: int | None = None
         hierarchy: dict[int, str] = {}
-        fence_character: str | None = None
-        fence_length = 0
+        fence: str | None = None
 
         for line in text.splitlines(keepends=True):
             line_without_ending = line.rstrip("\r\n")
-            fence_match = re.match(
-                r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$",
-                line_without_ending,
-            )
+            fence_match = FENCE.match(line_without_ending)
             if fence_match:
-                marker = fence_match.group(1)
-                if fence_character is None:
-                    fence_character = marker[0]
-                    fence_length = len(marker)
-                elif (
-                    marker[0] == fence_character
-                    and len(marker) >= fence_length
-                    and not fence_match.group(2).strip()
-                ):
-                    fence_character = None
-                    fence_length = 0
+                fence = track_fence(fence, *fence_match.groups())
                 current_lines.append(line)
                 continue
 
             parsed_heading = (
                 cls._parse_atx_heading_line(line_without_ending)
-                if fence_character is None
+                if fence is None
                 else None
             )
             if parsed_heading is None:

@@ -46,8 +46,8 @@ clients when its Host is allowed. The HTTP transport accepts the current `API_KE
 `API_KEY_PREVIOUS`, and shares the normal process-local peer rate limit and live application
 services/index lifecycle.
 
-Set `MCP_WRITE_ENABLED=true` to add `create_note` and `append_note` to either transport. Named
-composition also adds `capture_note`. Create and append reuse the protected REST write behavior.
+Set `MCP_WRITE_ENABLED=true` to add `create_note`, `append_note` and `update_note_section` to either
+transport. Named composition also adds `capture_note`. Create and append reuse the protected REST write behavior.
 Create never overwrites, append supports an optional
 dedupe key, and only committed changes queue targeted semantic refresh. In legacy mode, stdio owns
 and shuts down a targeted index worker only with writes enabled; it starts no unnecessary full sync. For remote
@@ -81,6 +81,25 @@ note data. The same applies if the combined structured and JSON text result woul
 For a batch-size error, split the list or use `read_note` for one individually readable large note.
 Separate calls are also available for notes in different spaces. Each batch counts as one request
 toward the existing transport rate limit.
+
+## Edit a note section
+
+Read the canonical path with `read_note` and `include_content_sha256: true`. The usual Markdown
+text is accompanied by `content_sha256`, the revision of the exact source bytes. Confirm the
+note, heading and replacement, then call `update_note_section` with that path, the exact
+case-sensitive ATX label in `heading`, its level in `heading_level`, the new body in
+`replacement_markdown`, and the read hash in `expected_content_sha256`. Use the same `space` as
+the read. Omission selects the default. Named spaces need read and write policies and both the
+`read_note` and `update_note_section` capabilities.
+
+The edit stops at the next top-level heading, including a child heading. The selected heading,
+frontmatter and all bytes outside the immediate body are preserved. Duplicate matches and
+unsupported Markdown are refused. On `note_conflict`, re-read and confirm the revised edit.
+On `commit_unknown`, re-read and reconcile the actual note before another save. The final hash
+check coordinates VaultBridge writes but leaves a brief race with external editors that ignore
+its lock. On Linux, a 9p-backed vault returns `write_unavailable` for a changed section update.
+This includes Docker Desktop's Windows-backed vault binds. See the
+[section editing contract](adr/0004-mcp-integration.md#vb-032-safe-note-editing-amendment).
 
 ## Named Quick Capture
 

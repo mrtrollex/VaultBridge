@@ -657,12 +657,14 @@ no MCP operation limiter inside the adapter, preventing double counting with the
 deprecated standalone HTTP+SSE transport, a custom transport, a second MCP service/container, and a
 new port are not implemented.
 
-When writes are enabled, both transports reuse `VaultService` and add only `create_note` and
-`append_note`. HTTP queues committed paths through the application-owned indexer. Stdio owns an
+When writes are enabled, both transports reuse `VaultService` and add `create_note`, `append_note`
+and `update_note_section`. Named composition also offers `capture_note`. HTTP queues committed
+paths through the application-owned indexer. Legacy stdio owns an
 indexer only in write mode, never starts a full sync merely to enable writes, and shuts it down with
 the server. Unchanged creates and deduplicated appends enqueue nothing; queue failure never rolls
-back authoritative Markdown. MCP cannot overwrite, delete, update sections, insert backlinks,
-manage arbitrary files, or bypass deferred VB-032/VB-033/VB-034 boundaries.
+back authoritative Markdown. The section update requires an exact source hash and preserves every
+byte outside the approved heading's immediate body. Its scope is defined in
+[ADR 0004](docs/adr/0004-mcp-integration.md#vb-032-safe-note-editing-amendment).
 
 ---
 

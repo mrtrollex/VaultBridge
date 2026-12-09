@@ -68,6 +68,7 @@ class Capability(StrEnum):
     PROMOTION = "promotion"
     CREATE_NOTE = "create_note"
     APPEND_NOTE = "append_note"
+    UPDATE_NOTE_SECTION = "update_note_section"
     HYGIENE = "hygiene"
 
 
@@ -555,7 +556,7 @@ def parse_knowledge_spaces(raw: str) -> tuple[KnowledgeSpaceDefinition, ...]:
             record["write"],
             record["indexing"],
             _finite_set(record["dialects"], Dialect, 2),
-            _finite_set(record["capabilities"], Capability, 12),
+            _finite_set(record["capabilities"], Capability, len(Capability)),
         )
         label = _label(record["label"]) if "label" in record else None
         definitions.append(

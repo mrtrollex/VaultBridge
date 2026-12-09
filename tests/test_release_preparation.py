@@ -363,11 +363,11 @@ def test_runbook_powershell_blocks_parse_without_execution(tmp_path):
 def test_project_state_current_mcp_and_dashboard_contract():
     current = (ROOT / "PROJECT_STATE.md").read_text(encoding="utf-8").split(
         "## Working production characteristics", 1)[1]
-    assert "exactly nine default read-only tools" in current and "(eleven total)" in current
+    assert "exactly ten default read-only tools" in current
     published_tools = (
-        "list_notes", "read_note", "search_notes", "related_notes", "duplicate_candidates",
+        "list_notes", "read_note", "read_notes", "search_notes", "related_notes", "duplicate_candidates",
         "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query",
-        "create_note", "append_note",
+        "create_note", "append_note", "update_note_section", "capture_note",
     )
     for name in published_tools:
         assert f"`{name}`" in current

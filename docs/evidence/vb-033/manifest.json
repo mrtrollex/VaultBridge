@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-033/README.md",
+      "sha256": "3ff1cff37742ea487962be03b0b58d49b44c9125652aa25ccea4cca3671b23d3",
+      "references": [
+        "docs/evidence/vb-033/qualification.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb-033/qualification.json",
+      "sha256": "a9b42683faba5bb3ba953cb74700f46f8f423559b47d09611acb68c0d3fd9e07"
+    }
+  ]
+}

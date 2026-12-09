@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import http.client
 import json
 import os
@@ -35,6 +36,9 @@ TOOLS = {
     "note_backlinks",
 }
 WRITE_TOOLS = {"create_note", "append_note"}
+SECTION_PATH = "MCP Smoke/Section.md"
+SECTION_ORIGINAL = "# Selected\nold body\n## Child\npreserved child"
+SECTION_UPDATED = "# Selected\nnew body\n## Child\npreserved child"
 API_KEY = "vb093-current-placeholder"
 PREVIOUS_API_KEY = "vb093-previous-placeholder"
 MCP_SERVER_ALIAS = "vb093-server"
@@ -44,6 +48,7 @@ WRITE_NOTES = {
     "MCP Smoke/Relationship Source.md": (
         "# Relationship source\n\n[[MCP Smoke/Relationship Target#Verified Section|Synthetic target]]", []),
     "MCP Smoke/Created.md": ("synthetic body\n[[Missing smoke target]]", ["smoke"]),
+    SECTION_PATH: (SECTION_ORIGINAL, []),
 }
 APPEND_BYTES = b"\n\ndeduped append\n<!-- chatgpt-append:vb106-smoke -->\n"
 CLEANUP_MOUNT = "/cleanup"
@@ -272,6 +277,7 @@ def run_official_client(
     token_kind: str = "current",
     writes: bool = False,
     read_back_only: bool = False,
+    section_write_unavailable: bool = False,
 ) -> None:
     args = [
         "docker",
@@ -296,6 +302,8 @@ def run_official_client(
         args.append("--writes")
     if read_back_only:
         args.append("--read-back-only")
+    if section_write_unavailable:
+        args.append("--section-write-unavailable")
     run(*args)
 
 
@@ -446,21 +454,30 @@ def orchestrate(image: str) -> None:
         run("docker", "network", "connect", "--alias", MCP_SERVER_ALIAS, network, write_enabled)
         wait_until_live(write_url, write_enabled)
         assert_vault_delta(write_vault, original_files, {})
+        mounts = run("docker", "exec", write_enabled, "cat", "/proc/self/mountinfo", capture=True).stdout
+        filesystem, = (line.split(" - ", 1)[1].split()[0] for line in mounts.splitlines()
+                       if line.split()[4] == "/vault")
+        # A Windows-backed 9p mount cannot guarantee guarded atomic replacement.
+        section_write_unavailable = filesystem == "9p"
         run_official_client(
             image,
             MCP_SERVER_ALIAS,
             network,
             Path(__file__),
             writes=True,
+            section_write_unavailable=section_write_unavailable,
         )
         expected_files = {}
         for path, (content, tags) in WRITE_NOTES.items():
+            if path == SECTION_PATH and not section_write_unavailable:
+                content = SECTION_UPDATED
             expected_files[path] = expected_created_bytes((write_vault / path).read_bytes(), content, tags)
         expected_files["MCP Smoke/Created.md"] += APPEND_BYTES
         assert_vault_delta(write_vault, original_files, expected_files)
         # Run only read-only tool/resource calls against the write-enabled surface,
         # independently comparing host bytes before and after that entire phase.
-        run_official_client(image, MCP_SERVER_ALIAS, network, Path(__file__), writes=True, read_back_only=True)
+        run_official_client(image, MCP_SERVER_ALIAS, network, Path(__file__), writes=True, read_back_only=True,
+                            section_write_unavailable=section_write_unavailable)
         assert_vault_delta(write_vault, original_files, expected_files)
         stop_cleanly(write_enabled)
         assert_vault_delta(write_vault, original_files, expected_files)
@@ -483,7 +500,8 @@ def orchestrate(image: str) -> None:
 
 
 async def client_smoke(
-    url: str, *, token_kind: str = "current", writes: bool = False, read_back_only: bool = False
+    url: str, *, token_kind: str = "current", writes: bool = False, read_back_only: bool = False,
+    section_write_unavailable: bool = False,
 ) -> None:
     import httpx2
     from mcp import Client
@@ -511,7 +529,7 @@ async def client_smoke(
         async with Client(transport, mode="2026-07-28") as client:
             tools = await client.list_tools()
             names = {tool.name for tool in tools.tools}
-            expected_tools = TOOLS | WRITE_TOOLS if writes else TOOLS
+            expected_tools = TOOLS | WRITE_TOOLS | {"update_note_section"} if writes else TOOLS
             assert names == expected_tools, f"unexpected MCP tools: {sorted(names)}"
             result = await client.call_tool("list_notes", {})
             note_count = len(result.structured_content["notes"])
@@ -554,6 +572,28 @@ async def client_smoke(
                         expected = expected_created_bytes(actual, content, tags)
                         assert actual == expected, "create content mismatch"
                         created_bytes[path] = expected
+                    revision = await client.call_tool(
+                        "read_note", {"path": SECTION_PATH, "include_content_sha256": True},
+                    )
+                    preimage = created_bytes[SECTION_PATH]
+                    expected_hash = hashlib.sha256(preimage).hexdigest()
+                    assert revision.structured_content["content_sha256"] == expected_hash
+                    section_request = {
+                        "path": SECTION_PATH, "heading": "Selected", "heading_level": 1,
+                        "replacement_markdown": "new body", "expected_content_sha256": expected_hash,
+                    }
+                    section = await client.call_tool("update_note_section", section_request)
+                    if section_write_unavailable:
+                        assert section.is_error and section.content[0].text.startswith("write_unavailable:")
+                    else:
+                        assert not section.is_error, section.content
+                        candidate = preimage.replace(SECTION_ORIGINAL.encode(), SECTION_UPDATED.encode())
+                        assert section.structured_content == {
+                            "path": SECTION_PATH, "status": "updated",
+                            "content_sha256": hashlib.sha256(candidate).hexdigest(),
+                        }
+                        stale = await client.call_tool("update_note_section", section_request)
+                        assert stale.is_error and stale.content[0].text.startswith("note_conflict:")
                     expected = created_bytes["MCP Smoke/Created.md"]
                     appended = await client.call_tool("append_note", {
                         "path": "MCP Smoke/Created.md", "content": "deduped append", "dedupe_key": "vb106-smoke",
@@ -584,6 +624,10 @@ async def client_smoke(
                 actual = read.structured_content["content"].encode("utf-8")
                 content, tags = WRITE_NOTES["MCP Smoke/Created.md"]
                 assert actual == expected_created_bytes(actual, content, tags) + APPEND_BYTES
+                read_section = await client.call_tool("read_note", {"path": SECTION_PATH})
+                actual_section = read_section.structured_content["content"].encode()
+                body = SECTION_ORIGINAL if section_write_unavailable else SECTION_UPDATED
+                assert actual_section == expected_created_bytes(actual_section, body, [])
                 diagnostic = await client.call_tool("knowledge_hygiene_scan", {"groups": ["relationships"]})
                 assert not diagnostic.is_error
                 assert any(finding["kind"] == "missing_relationship_target" and
@@ -604,13 +648,14 @@ def main() -> None:
     parser.add_argument("--token-kind", choices=("current", "previous"), default="current")
     parser.add_argument("--writes", action="store_true")
     parser.add_argument("--read-back-only", action="store_true")
+    parser.add_argument("--section-write-unavailable", action="store_true")
     args = parser.parse_args()
     if args.read_back_only and not (args.client and args.writes):
         parser.error("--read-back-only requires --client and --writes")
     if args.client:
         asyncio.run(
             client_smoke(args.client, token_kind=args.token_kind, writes=args.writes,
-                         read_back_only=args.read_back_only)
+                         read_back_only=args.read_back_only, section_write_unavailable=args.section_write_unavailable)
         )
         return
     orchestrate(args.image)

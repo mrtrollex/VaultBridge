@@ -2,11 +2,12 @@
 
 from app.services.knowledge_spaces import Capability, QualifiedPath, SpaceError
 from app.services.space_operations import OneSpaceResult
+from app.services.vault import SectionWriteError
 
 
 def completed(token, result):
     if hasattr(token, "_write_completed") and (getattr(result, "status", None) in {
-            "created", "appended", "unchanged", "already_applied"}
+            "created", "appended", "updated", "unchanged", "already_applied"}
             or getattr(result, "committed", False)
             or getattr(result, "category", None) == "commit_unknown"):
         token._write_completed = True
@@ -103,3 +104,21 @@ def compatibility(ops, operation, request, arguments, *, cancel=None):
                 result = replace(result, index_state="index_pending" if enqueue(binding, path)
                                  else "index_unavailable")
         return result
+
+
+def update_section(ops, scope, request, *, cancel=None):
+    legacy = scope is None
+    binding = ops._resolver.authorize_write(scope, Capability.UPDATE_NOTE_SECTION, legacy=legacy)
+    ops._read(binding.space_id, Capability.READ_NOTE)
+    with ops._admit(cancel) as token:
+        if token is not None:
+            token.check()
+        try:
+            result = ops._owners(binding).vault.update_note_section(**request, cancel=token)
+        except SectionWriteError as exc:
+            completed(token, exc)
+            raise
+        completed(token, result)
+        if result.status == "updated":
+            enqueue(binding, result.path, legacy=binding._owners._root_identity is None)
+        return result if legacy else OneSpaceResult(binding.space_id, result)

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import hashlib
 import os
+import sys
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,7 +18,7 @@ class UnsafeWritePathError(Exception):
     """An opened filesystem object violates the write path policy."""
 
 
-def open_windows_staged_file(path: Path) -> int:
+def open_windows_staged_file(path: Path, *, replaceable: bool = False) -> int:
     """Create staging with a handle that denies external writes and replacement."""
     import msvcrt
     from ctypes import wintypes
@@ -29,7 +31,8 @@ def open_windows_staged_file(path: Path) -> int:
     kernel.CreateFileW.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     # GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, CREATE_NEW.
-    handle = kernel.CreateFileW(str(path), 0xC0000000, 1, None, 1, 0x80, None)
+    access = 0xC0000000 | (0x10000 if replaceable else 0)  # DELETE permits rename by this handle.
+    handle = kernel.CreateFileW(str(path), access, 1, None, 1, 0x80, None)
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -37,6 +40,35 @@ def open_windows_staged_file(path: Path) -> int:
     except BaseException:
         kernel.CloseHandle(handle)
         raise
+
+
+def replace_windows_staged_file(fd: int, destination: Path) -> None:
+    """Replace by handle so the staging pathname cannot select another file."""
+    import msvcrt
+    from ctypes import wintypes
+
+    class RenameInfo(ctypes.Structure):
+        _fields_ = [
+            ("replace_existing", wintypes.BOOL),
+            ("root_directory", wintypes.HANDLE),
+            ("name_length", wintypes.DWORD),
+            ("name", wintypes.WCHAR * 1),
+        ]
+
+    name = str(destination).encode("utf-16-le")
+    offset = RenameInfo.name.offset
+    buffer = ctypes.create_string_buffer(max(ctypes.sizeof(RenameInfo), offset + len(name) + 2))
+    info = RenameInfo.from_buffer(buffer)
+    info.replace_existing = True
+    info.name_length = len(name)
+    ctypes.memmove(ctypes.addressof(buffer) + offset, name, len(name))
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.SetFileInformationByHandle.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    ]
+    kernel.SetFileInformationByHandle.restype = wintypes.BOOL
+    if not kernel.SetFileInformationByHandle(msvcrt.get_osfhandle(fd), 3, buffer, len(buffer)):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def open_root_directory(root: Path) -> int:
@@ -52,6 +84,24 @@ def open_root_directory(root: Path) -> int:
     except BaseException:
         os.close(fd)
         raise
+
+
+def require_posix_section_replacement(directory: int) -> None:
+    if os.rename not in os.supports_dir_fd:
+        raise OSError(errno.ENOTSUP, "descriptor-relative replacement unavailable")
+    if sys.platform != "linux":
+        return
+    with open(f"/proc/self/fdinfo/{directory}", encoding="ascii") as info:
+        mount_id = next((line.split()[1] for line in info if line.startswith("mnt_id:")), None)
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as mounts:
+        for line in mounts:
+            if line.split(" ", 1)[0] == mount_id:
+                # Windows-backed 9p can report a completed rename while the
+                # destination is temporarily absent with the staging FD held.
+                if line.partition(" - ")[2].split(" ", 1)[0] not in {"9p", ""}:
+                    return
+                break
+    raise OSError(errno.ENOTSUP, "guarded replacement unavailable on mount")
 
 
 @contextmanager

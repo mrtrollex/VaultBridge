@@ -27,7 +27,8 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 | In implementation | [VB-160 Batch Note Reading](#vb-160--batch-note-reading) adds one owner-approved, bounded, read-only MCP tool for explicitly selected notes. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
-| Deferred | VB-156D Knowledge Query and Relationships UI. VB-032 design/ADR and VB-033 section update endpoint. |
+| In implementation | [VB-033 Safe Note Editing](#vb-033--safe-note-editing-in-mcp--p1) follows the approved design in ADR 0004. |
+| Deferred | VB-156D Knowledge Query and Relationships UI. |
 | Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. Named Dashboard work follows the separately authorized slices below. |
 | Completed / historical | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) merged in PR #167. VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 retain their dated scope and evidence below. |
 
@@ -957,17 +958,52 @@ Hardened the existing related-note contract without adding backlink writes or an
 
 ### VB-032 — Section-level update design/ADR — P1
 
-**Status:** Deferred / optional future work. Do not treat as the next task.
+**Status:** Design complete. [ADR 0004 Safe Note Editing amendment](docs/adr/0004-mcp-integration.md#vb-032-safe-note-editing-amendment).
 
-Design before implementation if section-level mutation becomes a demonstrated workflow need.
+Acceptance criteria:
 
-### VB-033 — `updateNoteSection` endpoint — P1
+- Define one MCP write for an explicitly selected heading's immediate body in an existing note.
+- Identify the section by a unique exact ATX label and level. Define the byte span, newline and
+  frontmatter preservation, conflict behavior and unsupported Markdown that causes refusal.
+- Document how a bounded existing note read supplies both the section context and the exact-byte
+  revision hash without a dedicated section-reader tool.
+- Identify the authorization, coordination, staging and enqueue owners to reuse, the additional
+  atomic replacement step, and the limit of optimistic checks against uncoordinated external writers.
+
+### VB-033 — Safe Note Editing in MCP — P1
 
 **Depends on:** VB-032
 
-**Status:** Deferred / optional future work. Do not implement unless VB-032 is resumed first.
+**Status:** Implemented in this change. Independent review is pending.
 
-Must include conflict detection/content hash if resumed.
+Acceptance criteria:
+
+- Legacy and named `read_note` with `include_content_sha256: true` return the existing Markdown
+  and SHA-256 from the same authorized snapshot. Check LF and CRLF bytes that yield the same
+  returned text and different hashes. Omitted and false retain existing payloads. Batch, search
+  and Resource responses retain their contracts.
+- Both MCP transports advertise and dispatch `update_note_section` only with
+  `MCP_WRITE_ENABLED=true`. Cover legacy default, named default and an explicit named space
+  containing the same relative path as another space. Deny malformed scope, inaccessible spaces
+  and missing read, write or capability grants before vault access. Preserve existing tool contracts.
+- Require the expected whole-note hash. Exercise concurrent VaultBridge writes against the same
+  preimage and external edits detected by the last recheck, including changes outside the selected
+  body. A stale call returns `note_conflict` with no replacement or direct enqueue.
+- Verify the exact post-edit bytes with fixtures for frontmatter/BOM, non-ASCII text, LF, CRLF,
+  mixed endings outside the span, EOF with and without a terminator, a child heading, and heading
+  lookalikes in fences. Verify insertion into an empty body and a byte-identical no-op.
+- Refuse duplicate or missing headings, unsupported syntax or structural changes, oversized or
+  invalid input, alias or escaped paths, symlinks/reparse points, and missing targets. Prove that
+  pre-commit rejections and failures leave the original intact and enqueue nothing.
+- On native Windows and Linux, verify atomic replacement through the normal owner, including a
+  changed target or staging entry before dispatch, cancellation before dispatch and an uncertain
+  post-dispatch outcome. Refuse replacement when the required path/atomicity guarantees are
+  unavailable. Return `commit_unknown` on an uncertain outcome and do not retry.
+- Return the canonical path, status and resulting hash. Request one targeted enqueue for the
+  selected path and space after a confirmed changed commit when indexing is enabled. Exercise
+  enqueue failure and verify the Markdown success still reaches the client.
+- Ship no REST, Action, CLI or Dashboard editing surface, generic patch format, new dependency,
+  storage or revision history.
 
 ### VB-034 — Opt-in verified backlink insertion — P2
 
@@ -5356,8 +5392,7 @@ and Docker-backed render/deploy validation. VB-083 is complete after PR #5805 re
 source and generated-entry verification, and operator-confirmed Discover Apps availability. The
 accepted package uses the reviewer-provided CDN icon and default Web UI port `30491`. VB-075 is
 complete with exact-source CI and full exact-image functional runtime evidence. VB-023 retrieval benchmarking is
-complete. VB-032 and VB-033 remain deferred optional
-work. VB-055 remains optional
+complete. VB-032 defines the design for VB-033. VB-055 remains optional
 and is not a dashboard prerequisite. Milestone 9 is **UPSTREAM ACCEPTED / POST-MERGE VALIDATION IN
 PROGRESS**. VB-082 remains partial: the initial catalog install/form/masking/Portal, Host Path,
 ixVolume configuration, healthy-vault, and rotation-migration checks are operator-confirmed, while
@@ -5373,7 +5408,7 @@ also passed against synthetic data without using the production vault. The favic
 2026-11-11 pin, still without dedicated MCP fields. VB-082 lifecycle gates remain open; VB-153
 defines the provisional v1.5.0 preparation/qualification sequence. Milestone 11 is complete as a read-first relationship track; VB-105 records evaluation
 evidence but does not support a production graph-ranking change, while VB-106 adds default-off MCP
-write parity and first-class TrueNAS MCP configuration source. VB-032/VB-033 remain deferred and
+write parity and first-class TrueNAS MCP configuration source. VB-033 is scoped by VB-032, and
 VB-034 remains a later, opt-in write capability. VB-110 accepts ADR 0005 as the portable PKM
 document-model contract. VB-111 implements its bounded read-only YAML frontmatter parser, and
 VB-112 implements immutable field-local alias/tag projection without changing public behavior, and

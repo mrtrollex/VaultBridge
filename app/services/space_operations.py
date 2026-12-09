@@ -139,6 +139,12 @@ class SpaceOperations:
 
         return note(self, "append", scope, request, cancel=cancel)
 
+    @_safe_local_errors
+    def update_note_section(self, scope: WriteScope | None, request, *, cancel=None):
+        from app.services._space_writes import update_section
+
+        return update_section(self, scope, request, cancel=cancel)
+
     def authorize_read_requirements(self, operation, scope, *, request=None):
         """Pure profile preflight, before composing any operational owner.
 
@@ -293,12 +299,15 @@ class SpaceOperations:
         return QualifiedNoteIdentity(binding.space_id, canonical)
 
     @_safe_local_errors
-    def read_note(self, path: QualifiedPath, *, cancel=None, max_source_bytes: int | None = None) -> QualifiedNoteRead:
+    def read_note(self, path: QualifiedPath, *, cancel=None, max_source_bytes: int | None = None,
+                  include_content_sha256: bool = False) -> QualifiedNoteRead:
         path = self._path(path)
         binding = self._read(path.space_id, Capability.READ_NOTE)
         with self._admit(cancel):
             vault = self._owners(binding).vault
             options = {} if max_source_bytes is None else {"max_source_bytes": max_source_bytes}
+            if include_content_sha256:
+                options["include_content_sha256"] = True
             note = vault.read_note(path.relative_path, **options)
             return QualifiedNoteRead(self._identity(binding, note.path), note)
 

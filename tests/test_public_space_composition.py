@@ -327,7 +327,7 @@ def test_capture_tool_inventory(settings, transport, named, writes):
     expected = {"list_notes", "read_note", "read_notes", "search_notes", "related_notes", "duplicate_candidates",
                 "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query"}
     if writes:
-        expected.update({"create_note", "append_note"})
+        expected.update({"create_note", "append_note", "update_note_section"})
     if named and writes:
         expected.add("capture_note")
         capture = tools["capture_note"]

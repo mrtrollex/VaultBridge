@@ -37,10 +37,11 @@ The following describes published v1.5.0.
 - REST `/api/v1` and legacy aliases preserve their operation IDs and compatibility behavior.
   HTTP uses current/previous Bearer keys; these authenticate a deployment, not per-user space grants.
   Configured policy/capabilities authorize named operations before owner dispatch.
-- Local MCP stdio and opt-in HTTP `/mcp` expose exactly nine default read-only tools:
-  `list_notes`, `read_note`, `search_notes`, `related_notes`, `duplicate_candidates`,
+- Local MCP stdio and opt-in HTTP `/mcp` expose exactly ten default read-only tools:
+  `list_notes`, `read_note`, `read_notes`, `search_notes`, `related_notes`, `duplicate_candidates`,
   `note_links`, `note_backlinks`, `knowledge_hygiene_scan`, `knowledge_query`.
-  `MCP_WRITE_ENABLED=true` adds `create_note` and `append_note` (eleven total).
+  `MCP_WRITE_ENABLED=true` adds `create_note`, `append_note` and `update_note_section`.
+  Named mode also offers `capture_note` with writes enabled.
   HTTP Host/present-Origin allowlists and Bearer checks remain separate from stdio OS trust.
 - CLI supports reads, bounded Query, Capture, explicit Promotion and read-only Hygiene. Capture and
   Promotion remain CLI-only. Explicit scoped provenance uses v2; omitted selection preserves v1.
@@ -94,7 +95,9 @@ a generation in `stopping`; process exit does not prove successful in-process re
 Native dependency security uncertainties retained by the RC publication are not classified as fixed
 by this documentation task; no new vulnerability or reachability audit was performed.
 
-Deferred options include VB-032/VB-033 section updates, VB-034 backlink writes and VB-055 multi-arch.
+The [VB-032 design](docs/adr/0004-mcp-integration.md#vb-032-safe-note-editing-amendment) scopes
+the VB-033 MCP section update. Deferred options include VB-034 backlink writes and
+VB-055 multi-arch.
 Reliability/diagnostics/benchmark/refactor candidates need individual accepted contracts.
 Use the [backlog navigation](BACKLOG.md#current-work-entry-point) and
 [maintainability audit](docs/MAINTAINABILITY_AUDIT.md), not historical implementation sequences.
