@@ -21,6 +21,7 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 
 | Work class | Current boundary / where to start |
 | --- | --- |
+| Owner-approved v2.0 direction | [VB-161A through VB-161G](#vaultbridge-v20-product-consolidation) define the architecture and delivery sequence. VB-161B is the first implementation slice. |
 | Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
 | Ready for implementation | [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1) builds on named Dashboard Quick Capture. |
 | In implementation | [VB-159 MCP Quick Capture](#vb-159--mcp-quick-capture--p1) adds one owner-approved tool in write-enabled named MCP. |
@@ -37,6 +38,69 @@ catalog-form, deployment or lifecycle acceptance gate. TrueNAS application image
 automatically; do not open an upstream PR solely to bump an image version.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
+
+## VaultBridge v2.0 product consolidation
+
+[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) owns the accepted target. Each
+implementation slice uses the repository task, validation and independent-review workflow. Capture
+compatibility from the public v1.6.0 release and from the development baseline recorded in the ADR.
+The standalone product website and historical qualification records are outside these changes.
+
+### VB-161A — Accepted product architecture
+
+- **Scope and dependencies:** Record the owner's decisions against the verified `origin/main`, the released contract and the accepted ADRs. Deliver this ADR and the B–G contracts.
+- **Acceptance:** Specify one runtime, one application, one local administrator and one managed configuration authority after import. Record the change from the original assessment on workspace management, new-install MCP writes, browser write grants, visual approval and the v2.0 release path. Carry the five accepted review corrections into the implementation and release gates below.
+- **Compatibility and security:** Identify superseded decisions and retained machine, data, policy, browser and cleanup boundaries. Keep historical evidence tied to its source.
+- **Non-goals:** Runtime, authentication, UI, deployment, release execution or a catalog change.
+- **Owner decisions:** Product direction accepted in VB-161A. The visual prototype and release authorization gates belong to E and G.
+
+### VB-161B — Unified runtime and default workspace
+
+- **Scope and dependencies:** After A, normalize implicit and explicit configuration once. Route FastAPI, MCP HTTP, stdio and CLI through the existing runtime owners. Use the existing operation-specific resource profiles where possible. Retain the existing browser behavior until C and E take over.
+- **Acceptance:** One serving generation for either configuration. The derived `default` resolves the same vault and index. Verify shared lifecycle admission and shutdown, external-change coverage and read-only mounts with separate writable index storage. With a configured mount unavailable, liveness stays up, healthy workspaces remain usable and affected workspace operations fail closed. An unavailable default fails default readiness, while an unavailable secondary alone leaves default readiness unchanged. On a compatible warm fixture, unchanged notes require zero re-embedding. Record startup time and memory against v1.6.0 to expose regressions.
+- **Compatibility and migration:** Preserve CLI maintenance and inspect modes, default/explicit REST projections including health/readiness, MCP schemas and resource URIs, and the development baseline's batch reads, capture and section editing. Preserve workspace IDs, paths and index bindings. Before startup sync can mutate an incompatible index, stop writers and verify a consistent copy or existing storage snapshot of the database and required sidecars. Keep affected index writes blocked until preservation and the rebuild destination are verified. Qualify an existing-maintenance rebuild from the authorized root and a stopped-service rollback to the preserved index and prior configuration. Record any public difference before switching an entry point.
+- **Security:** Reject unsafe or invalid bindings before activation. Test missing and inaccessible mounts, unmounted placeholders, unsafe or overlapping paths, namespace mismatch, scope denial and cleanup failures on native Windows and Linux/WSL. Verify the expected mount before resuming workspace operations. No replacement vault, substituted scope or expanded authority.
+- **Non-goals and owner decisions:** Managed workspace UI, new defaults, account setup, a new backup subsystem, package changes and version bump. No new owner choice unless a public contract cannot be preserved.
+
+### VB-161C — Local account authentication
+
+- **Scope and dependencies:** After B, add the app-state database and a minimal HTTPS wizard, login and account flows. Use an operator-issued setup proof, server-side sessions, Remember me, logout, password change and local recovery. Verify password-hash cost and concurrency alongside indexing on a representative small host.
+- **Acceptance:** An authorized operator can claim the sole account exactly once, log in, restart, sign out, change the password and recover access. Verify setup races and expiry, ordinary and remembered session limits, revocation after logout/password change/recovery, restored state, stale requests and cross-tab/browser history behavior.
+- **Compatibility and migration:** Keep current and previous machine keys, MCP's local stdio trust and the existing machine-rate-limit contract independent. Upgrade users create the administrator using the same operator-proven wizard. Leave retirement of API-key browser authentication to F, after E demonstrates protected reads and Quick Capture with an administrator session and without the former recurring write grant. Document the HTTPS prerequisite and the backup/restore procedure for app state.
+- **Security:** Require trusted canonical HTTPS, secure cookies, a strict browser route boundary, CSRF, bounded inputs, independent setup/login throttling and no secret-bearing logs. Reauthenticate sensitive account operations. Verify browser cookies cannot authorize REST/MCP machine operations and machine keys cannot claim an account.
+- **Non-goals and owner decisions:** Registration, multi-user roles, SSO, email workflows and a new authentication service. No new owner choice unless an added security dependency needs approval.
+
+### VB-161D — Workspace and feature management
+
+- **Scope and dependencies:** After B and C, add focused Settings and Integrations workflows for listing, importing, attaching and detaching workspaces under operator-exposed roots, changing display names and making authorized policy changes. Detach retires the identity and preserves Markdown. Manage the supported feature controls and fresh-install machine-key provisioning. Activate saved changes through a controlled restart.
+- **Acceptance:** An implicit upgrade imports its current paths and policy. Explicit version-1 JSON imports losslessly. Test that display-name and authorized policy changes preserve identity, root rebinding and retired ID reuse are rejected, and a different vault receives a new ID with no inherited machine access. Show validation results and pending, active or unavailable workspace state. Test interrupted and repeated import, rejected activation, recovery of the previous revision, explicit disables, and safe default behavior across fresh writable, read-only and existing installations.
+- **Compatibility and migration:** Preserve the effective machine authority as a ceiling on upgrades. Retaining access, dismissing the prompt and restarting all keep that ceiling. Require an authenticated, recorded operator decision naming the affected workspaces and operations before expanding it. Check generated and discovered MCP tools as well as dispatch permissions. Retain existing externally managed keys and carry forward effective Compose/catalog settings, including absent values with historical defaults.
+- **Security:** Keep mounts, proxy and filesystem permissions host-owned. Validate root and repository identity at save and activation. Reject symlink/reparse escapes, overlap, state collisions, mixed or conflicting configuration and scopes outside the allowed mounts. A detached default cannot retarget unqualified machine access. App-state loss cannot silently restore old configuration authority or fresh-install defaults.
+- **Non-goals and owner decisions:** Hot reconfiguration, filesystem administration, a generic workspace migration engine, automatic data movement, generic environment editing and per-client RBAC. Each installation's operator approves its imported mount allowlist and any machine-access expansion.
+
+### VB-161E — Web application redesign and feature parity
+
+- **Scope and dependencies:** Base the functional UI on C and D. Design Home, Notes, Search, Inbox, Relationships, Hygiene, Integrations and Settings with one vanilla ES-module shell. Before full implementation, present desktop and mobile prototypes with the sidebar, Home, reader and Quick Capture, including the light and dark direction.
+- **Acceptance:** Home is the landing page. Single-workspace navigation requires no selection. Carry forward Browse, reader, literal and semantic Search, filters and coverage, bounded Query, outgoing links/backlinks, Hygiene, status and integration references. Make Markdown readable and safe. Prove administrator-session protected reads and Quick Capture without a recurring write grant before the browser authentication cutover. Preserve capture IDs and uncertain-save handling. Verify keyboard navigation, focus, 320px reflow, empty and denied states, partial coverage and mobile capture. Retain actual desktop and mobile screenshots for visual review.
+- **Compatibility and migration:** Preserve `/ui/`, proxy-prefix navigation, the `#quick-capture` Web Clipper copy/paste handoff, capture provenance and the existing CLI promotion path. Keep technical diagnostics accessible under Settings and Integrations.
+- **Security:** An active admin session and the normal CSRF, scope, capability, mount and read-only checks authorize ordinary capture. Keep protected responses no-store. Exclude active HTML and automatic remote resources from Markdown, validate navigation targets and clear stale protected views.
+- **Non-goals and owner decisions:** No frontend framework, general note editor, graph editor or new browser promotion workflow. Owner approval of visual prototypes gates full UI implementation.
+
+### VB-161F — Legacy removal and deployment consolidation
+
+- **Scope and dependencies:** After B–E pass their parity gates, including protected reads and Quick Capture on administrator authentication, delete the alternate app/lifespan, raw-owner composition, superseded indexer/watcher wiring, old Dashboard shell and signed API-key browser auth. Move behavioral assertions before deleting implementation-specific tests. Update Docker, Compose, Custom App and in-repository Community package source and operator docs in this slice.
+- **Acceptance:** One runtime, one shell and one browser authentication system remain. Compatibility adapters delegate to existing operations and own no workers or repositories. Verify Compose and candidate image defaults, mount/state permissions and proxy-prefix setup. Check local catalog rendering and migration fixtures for port, Portal/HTTPS guidance, managed storage, read-only vaults, API key fields and existing Additional Environment Variables.
+- **Compatibility and migration:** Keep rollout and rollback instructions for existing single-vault, explicit workspace and Custom App installations. Preserve effective appliance settings and mounts, state and index backups and a verified prior image. Rebase catalog changes on the upstream package and its current schema before qualifying the generated package.
+- **Security:** Run non-root and preserve operator ACLs and mount restrictions. Keep a dedicated trusted HTTPS hostname, explicit forwarded-header trust and safe MCP Host/Origin checks. Liveness remains usable for container checks without issuing browser sessions.
+- **Non-goals and owner decisions:** No v1.7.0 release, production rollout or publication in this slice. Upstream package delivery needs its own authorization and acceptance.
+
+### VB-161G — Migration qualification and v2.0 release preparation
+
+- **Scope and dependencies:** After F and the accepted E prototype gate, run source-bound release qualification, prepare `v2.0.0-rc.1` metadata and document the operator upgrade/recovery sequence. Compare the candidate with the recorded release and development fixtures, then obtain independent review.
+- **Acceptance:** Verify fresh bootstrap, legacy single-vault upgrade, explicit workspace import, active machine-client continuity and denied expansion, read-only installations, account recovery and rollback using disposable data. Qualify native Windows and Linux/WSL and record actual browser screenshots and session behavior behind the proxy. Record application-image qualification by exact digest, a separate disposable Custom App upgrade/rollback rehearsal, and separate installed Community App evidence. Claim installed catalog coverage only after an explicitly authorized disposable test of the generated package on TrueNAS. Record installed digest and lifecycle results, including generated-package upgrade, Edit App persistence, reboot, rollback and app-state volume retention/recovery.
+- **Compatibility and migration:** Prove Markdown preservation, compatible index reuse and preservation of incompatible indexes before sync can change them. Restore the verified old digest/settings without losing Markdown written since upgrade. Recover app state with old sessions revoked. Hold stable aliases until required downstream migration and rollback checks pass and catalog adoption is coordinated.
+- **Security:** Recheck setup claim denial, session replay and revocation, unauthorized machine writes, read-only behavior, proxy and Host/Origin boundaries and absence of secret material from evidence.
+- **Non-goals and owner decisions:** Release preparation does not include stable publication, upstream submission or operator deployment. Any RC distribution, stable promotion or deployment requires explicit authorization, including the disposable installed-catalog test path. An unresolved migration, rollback or downstream acceptance failure holds stable promotion.
 
 ## Retained task contracts
 
