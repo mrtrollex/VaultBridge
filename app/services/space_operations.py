@@ -293,11 +293,13 @@ class SpaceOperations:
         return QualifiedNoteIdentity(binding.space_id, canonical)
 
     @_safe_local_errors
-    def read_note(self, path: QualifiedPath, *, cancel=None) -> QualifiedNoteRead:
+    def read_note(self, path: QualifiedPath, *, cancel=None, max_source_bytes: int | None = None) -> QualifiedNoteRead:
         path = self._path(path)
         binding = self._read(path.space_id, Capability.READ_NOTE)
         with self._admit(cancel):
-            note = self._owners(binding).vault.read_note(path.relative_path)
+            vault = self._owners(binding).vault
+            options = {} if max_source_bytes is None else {"max_source_bytes": max_source_bytes}
+            note = vault.read_note(path.relative_path, **options)
             return QualifiedNoteRead(self._identity(binding, note.path), note)
 
     @_safe_local_errors

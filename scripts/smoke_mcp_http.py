@@ -27,6 +27,7 @@ TOOLS = {
     "knowledge_query",
     "list_notes",
     "read_note",
+    "read_notes",
     "search_notes",
     "related_notes",
     "duplicate_candidates",

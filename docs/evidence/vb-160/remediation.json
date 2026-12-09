@@ -1,0 +1,135 @@
+{
+  "windows": {
+    "focused": {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "-rs",
+        "tests/test_mcp_read_notes.py",
+        "tests/test_mcp_output_schema_compatibility.py",
+        "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+        "tests/test_public_space_composition.py::test_capture_tool_inventory",
+        "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+        "--junitxml=.agent/vb160-remediation-focused-windows.xml"
+      ],
+      "started_at": "2026-12-09T09:14:26.965350+00:00",
+      "ended_at": "2026-12-09T09:14:49.039285+00:00",
+      "elapsed_ns": 22073678300,
+      "environment": {
+        "system": "Windows",
+        "release": "11",
+        "machine": "AMD64",
+        "wsl": false,
+        "python": "3.12.10",
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "pytest_temp_filesystem": "native"
+      },
+      "source_before": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "a96931b68ea2f15f303361458f65e67da215f4defdd1790971dade1ddebd175c",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "source_after": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "a96931b68ea2f15f303361458f65e67da215f4defdd1790971dade1ddebd175c",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "counts": {
+        "tests": 64,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 3,
+        "passed": 61
+      },
+      "skipped": [
+        "tests.test_mcp_read_notes::test_symlink_alias_and_escape_are_unavailable",
+        "tests.test_mcp_read_notes::test_symlink_loop_does_not_abort_batch[stdio]",
+        "tests.test_mcp_read_notes::test_symlink_loop_does_not_abort_batch[2026-07-28]"
+      ],
+      "exit_code": 0,
+      "log_sha256": "982ca7ec67172dccf21f7801b44a34676a5c694e1318418dc17ca036b46dbb27",
+      "xml_sha256": "30118e139f937de6877eac65b5847314beb8bbf36ec345ffcdb2cb1ac0867ae2"
+    },
+    "inputs": {
+      "source": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "a96931b68ea2f15f303361458f65e67da215f4defdd1790971dade1ddebd175c",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "input_count": 672,
+      "inputs_sha256": "d0bed088943edac0594248cc7e3cb0021bb00d5e9eeed3403d0c73dc0776fa77"
+    }
+  },
+  "wsl": {
+    "focused": {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "-rs",
+        "tests/test_mcp_read_notes.py",
+        "tests/test_mcp_output_schema_compatibility.py",
+        "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+        "tests/test_public_space_composition.py::test_capture_tool_inventory",
+        "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+        "--junitxml=.agent/vb160-remediation-focused-wsl.xml"
+      ],
+      "started_at": "2026-12-09T09:14:40.542824+00:00",
+      "ended_at": "2026-12-09T09:14:55.849233+00:00",
+      "elapsed_ns": 15306387398,
+      "environment": {
+        "system": "Linux",
+        "release": "6.18.58.1-microsoft-standard-WSL2",
+        "machine": "x86_64",
+        "wsl": true,
+        "python": "3.12.15",
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "pytest_temp_filesystem": "native"
+      },
+      "source_before": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "db85377b363c00c4e2e71d97a68428b7b27142f668ba21ec9c142de6ae7698d6",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "source_after": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "db85377b363c00c4e2e71d97a68428b7b27142f668ba21ec9c142de6ae7698d6",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "counts": {
+        "tests": 64,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 64
+      },
+      "skipped": [],
+      "exit_code": 0,
+      "log_sha256": "6912117a9293d0e9510efa96bd92c047b1bb7c7e326ced8aad16da59731a4b3d",
+      "xml_sha256": "52fcd01b4f75b9499ec9d8013c5c12d04f37c7615fe937af5884695af28d4e3b"
+    },
+    "inputs": {
+      "source": {
+        "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+        "git_visible_delta_sha256": "db85377b363c00c4e2e71d97a68428b7b27142f668ba21ec9c142de6ae7698d6",
+        "raw_tracked_sha256": "396946979735cea22afdc6c04231256c3860d63dd7789a493af5dba52cd6d747"
+      },
+      "input_count": 672,
+      "inputs_sha256": "d0bed088943edac0594248cc7e3cb0021bb00d5e9eeed3403d0c73dc0776fa77"
+    }
+  },
+  "source_sha256": {
+    "app/services/vault.py": "77906f0c97584206ad0ae27fe639c0dcbda59f03d9aa4f43fe753a810455aedf",
+    "tests/test_mcp_read_notes.py": "fbace736b7b6578274dc24310269e487f8f9d81eee2ee4944e5fc10e56107ba5"
+  },
+  "input_digest_method": "SHA-256 of sorted repository-relative UTF-8 paths, each followed by a NUL and the binary file SHA-256. The focused snapshot precedes the addition of remediation.json and the manifest update."
+}

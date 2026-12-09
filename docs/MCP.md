@@ -10,8 +10,8 @@ VaultBridge can be launched as a local MCP server for MCP-capable clients:
 python -m app.mcp_server
 ```
 
-The stdio transport exposes `list_notes`, `read_note`, `search_notes`, `related_notes`,
-`duplicate_candidates`, `note_links`, `note_backlinks`, `knowledge_hygiene_scan`, and `knowledge_query` (nine read-only
+The stdio transport exposes `list_notes`, `read_note`, `read_notes`, `search_notes`, `related_notes`,
+`duplicate_candidates`, `note_links`, `note_backlinks`, `knowledge_hygiene_scan`, and `knowledge_query` (ten read-only
 tools), plus contained Markdown Resources such as
 `vaultbridge://note/Projects%2FLaunch%20plan.md`. The process reuses `VAULT_PATH`,
 `SEMANTIC_DATA_PATH`, model, size, and rate-limit settings. It does not require `API_KEY`; the local
@@ -37,7 +37,7 @@ args:
   - app.mcp_server
 ```
 
-The same nine read-only tools and contained Markdown Resources can be exposed over Streamable HTTP
+The same ten read-only tools and contained Markdown Resources can be exposed over Streamable HTTP
 at `/mcp` on the existing application port. It is disabled by default. Enable it with
 `MCP_HTTP_ENABLED=true`, keep using `Authorization: Bearer <token>`, and configure
 `MCP_HTTP_ALLOWED_HOSTS` plus `MCP_HTTP_ALLOWED_ORIGINS` for the actual deployment. The defaults
@@ -63,6 +63,24 @@ MCP_HTTP_ALLOWED_ORIGINS=https://vaultbridge.example.test
 
 Do not use wildcard Host or Origin values. Streamable HTTP remains schema-hidden and adds no port,
 service, container, OAuth flow, Prompt, subscription feature, or standalone HTTP+SSE endpoint.
+
+## Read a batch of notes
+
+Use `read_notes` when you already know the canonical paths of up to eight Markdown notes in one
+Knowledge Space. For the default space, omit `space`. Each path must use `/` and fit within 1,024
+UTF-8 bytes. Duplicate paths are invalid.
+
+```json
+{"space":"research","paths":["Projects/Launch plan.md","Projects/Decisions.md"]}
+```
+
+The result carries `space_id` and an ordered `result.notes` array. Each `ok` row has the verified
+`path` and Markdown `content`. A `note_unavailable` or `size_limit` row identifies a failure by input
+position. If the selected space is denied or unavailable, the batch returns a tool error with no
+note data. The same applies if the combined structured and JSON text result would exceed 512 KiB.
+For a batch-size error, split the list or use `read_note` for one individually readable large note.
+Separate calls are also available for notes in different spaces. Each batch counts as one request
+toward the existing transport rate limit.
 
 ## Named Quick Capture
 

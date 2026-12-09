@@ -639,6 +639,8 @@ The five VB-091 tools are `list_notes`, `read_note`, `search_notes`, `related_no
 an absolute host path and is decoded through `VaultService`. VB-106 conditionally adds `create_note`
 and `append_note` when `MCP_WRITE_ENABLED=true`. In named composition, the same setting adds
 `capture_note` under the [VB-159 amendment](docs/adr/0004-mcp-integration.md#vb-159-named-mcp-quick-capture-amendment).
+VB-160 adds `read_notes` for a bounded set of explicit paths in one space through the existing
+note reader. See the [VB-160 amendment](docs/adr/0004-mcp-integration.md#vb-160-batch-note-reading-amendment).
 No Prompts are included.
 
 Streamable HTTP is mounted through the official MCP SDK at fixed `/mcp` only when
@@ -650,7 +652,7 @@ application's direct-peer limiter before SDK dispatch. The adapter reuses the ex
 `create_app()`, so it sees the live index lifecycle and relationship behavior without creating
 another owner. The route remains outside REST OpenAPI.
 
-HTTP uses stateless JSON responses and the same default nine read-only tools and contained Resources. It has
+HTTP uses stateless JSON responses and the same default ten read-only tools and contained Resources. It has
 no MCP operation limiter inside the adapter, preventing double counting with the HTTP boundary. The
 deprecated standalone HTTP+SSE transport, a custom transport, a second MCP service/container, and a
 new port are not implemented.

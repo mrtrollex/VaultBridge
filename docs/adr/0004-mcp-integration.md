@@ -4,6 +4,7 @@
 > and opt-in create/append have since shipped; see [current MCP behavior](../MCP.md).
 > This notice preserves the original phased decision rather than authorizing new operations.
 > The [VB-159 amendment](#vb-159-named-mcp-quick-capture-amendment) extends the named write surface.
+> The [VB-160 amendment](#vb-160-batch-note-reading-amendment) extends the default read surface.
 
 - **Status:** Accepted
 - **Date:** 2026-09-07
@@ -354,6 +355,17 @@ non-replacing commit and new-commit-only index enqueue. The response distinguish
 creation or exact-byte replay from an unknown commit. An unknown commit returns candidate artifact
 identity for manual reconciliation. The adapter performs no write retry. The full contract and
 qualification criteria are in [VB-159](../../BACKLOG.md#vb-159--mcp-quick-capture--p1).
+
+### VB-160 Batch Note Reading amendment
+
+The owner approved adding `read_notes` to the default read-only tool inventory in legacy and
+named stdio and Streamable HTTP. It accepts up to eight distinct canonical Markdown paths in one
+space and uses the same authorization and containment owners as `read_note`. The omitted space
+is `default`. The batch performs sequential reads and preserves request order. The 512 KiB
+serialized tool result limit covers the structured content and JSON text compatibility block.
+An aggregate overflow discards all note data. The existing per-note limit remains in effect.
+The transport rate limit counts one request. Existing single-note, Resource and write surfaces
+retain their contracts. See the [VB-160 contract](../../BACKLOG.md#vb-160--batch-note-reading).
 
 ## Error mapping
 

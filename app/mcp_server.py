@@ -29,6 +29,7 @@ from app.knowledge_hygiene_transport import (
 )
 from app.mcp_capture import CaptureCommitUnknown, CaptureOutput, CaptureRequest, CaptureToolError, execute_capture
 from app.mcp_read_input import HTTP_READ_LIFETIME, INVALID_SCOPED_JSON, StrictScopedLines
+from app.mcp_read_notes import READ_NOTES_PARAMETERS, ReadNotesOutput, execute_read_notes
 from app.read_execution import run_async_read, run_read
 from app.services.adapter_composition import legacy_operations, validate_legacy_operations, validate_private_operations
 from app.services.duplicate_candidates import DuplicateCandidateService
@@ -338,7 +339,7 @@ async def _privacy_error_middleware(
 
 
 def _scoped_read_middleware(adapter):
-    operations = {"list_notes": "list", "read_note": "read", "search_notes": "literal",
+    operations = {"list_notes": "list", "read_note": "read", "read_notes": "read_batch", "search_notes": "literal",
                   "related_notes": "related", "duplicate_candidates": "duplicates",
                   "note_links": "links", "note_backlinks": "backlinks", "knowledge_hygiene_scan": "hygiene",
                   "knowledge_query": "query"}
@@ -366,7 +367,9 @@ def _scoped_read_middleware(adapter):
         name = params.get("name")
         if name in ("create_note", "append_note", "capture_note") and name not in operations:
             return await _privacy_error_middleware(context, call_next)
-        if context.method == "tools/call" and (has_scope(arguments) or name in ("knowledge_query", "capture_note")):
+        if context.method == "tools/call" and (
+            has_scope(arguments) or name in ("knowledge_query", "capture_note", "read_notes")
+        ):
             try:
                 if name not in operations:
                     raise SpaceError("invalid_scope")
@@ -380,6 +383,8 @@ def _scoped_read_middleware(adapter):
                                 raise InvalidReadRequest()
                             if operations[name] == "capture":
                                 return execute_capture(adapter.operations, arguments, cancel=token)
+                            if operations[name] == "read_batch":
+                                return execute_read_notes(adapter.operations, arguments, cancel=token)
                             if operations[name] in {"create", "append"}:
                                 from app.space_write_transport import execute_note_write
 
@@ -395,6 +400,8 @@ def _scoped_read_middleware(adapter):
 
                 with read_lifetime(context) as cancellation:
                     result = await run_read(action, **cancellation)
+                if isinstance(result, CallToolResult):
+                    return result
                 return CallToolResult(content=[TextContent(type="text", text=json.dumps(result))],
                                       structured_content=result)
             except CaptureCommitUnknown as exc:
@@ -993,6 +1000,13 @@ def _read_server(adapter, *, lifespan=None):
     def read_note(path: NotePath) -> ReadNoteResult:
         """Read one contained Markdown note by its vault-relative path."""
         return adapter.read_note(path=path)
+
+    @server.tool(annotations=READ_ONLY_ANNOTATIONS, structured_output=True)
+    def read_notes() -> ReadNotesOutput:
+        """Read up to eight known Markdown notes in one space, in request order."""
+        raise ToolError("internal_error: Operation failed.")  # Raw middleware owns dispatch.
+
+    server._tool_manager.get_tool("read_notes").parameters = READ_NOTES_PARAMETERS
 
     @server.tool(annotations=READ_ONLY_ANNOTATIONS, structured_output=True)
     def search_notes(

@@ -245,6 +245,7 @@ def test_official_client_modern_http_lists_and_calls_read_only_surface(tmp_path)
         "knowledge_query",
         "list_notes",
         "read_note",
+        "read_notes",
         "search_notes",
         "related_notes",
         "duplicate_candidates",

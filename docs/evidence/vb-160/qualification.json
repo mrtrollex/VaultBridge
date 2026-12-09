@@ -1,0 +1,149 @@
+{
+  "windows": {
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "-rs",
+      "tests/test_mcp_read_notes.py",
+      "tests/test_mcp_output_schema_compatibility.py",
+      "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+      "tests/test_public_space_composition.py::test_capture_tool_inventory",
+      "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+      "--junitxml=.agent/vb160-release-check-focused-windows.xml"
+    ],
+    "started_at": "2026-12-09T08:46:47.181537+00:00",
+    "ended_at": "2026-12-09T08:47:07.521158+00:00",
+    "elapsed_ns": 20339755600,
+    "environment": {
+      "system": "Windows",
+      "release": "11",
+      "machine": "AMD64",
+      "wsl": false,
+      "python": "3.12.10",
+      "pytest": "8.4.2",
+      "mcp": "2.3.0",
+      "pytest_temp_filesystem": "native"
+    },
+    "source_before": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "51309ead2a27be5dc7fc3861d3c2794c7b04a2ce491d0e61911f7448b2099add",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "source_after": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "51309ead2a27be5dc7fc3861d3c2794c7b04a2ce491d0e61911f7448b2099add",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "counts": {
+      "tests": 60,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "passed": 59
+    },
+    "skipped": [
+      "tests.test_mcp_read_notes::test_symlink_alias_and_escape_are_unavailable"
+    ],
+    "exit_code": 0,
+    "log_sha256": "8310851e24e030c4d9464fda911af509f89c7cafd4afe6f5f286e2f8f64a393f",
+    "xml_sha256": "a3df7ea893a7143bd89a2bb8d2c5afc4c1bde27833336a00c754f73d267f834b"
+  },
+  "native_wsl": {
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "-rs",
+      "tests/test_mcp_read_notes.py",
+      "tests/test_mcp_output_schema_compatibility.py",
+      "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+      "tests/test_public_space_composition.py::test_capture_tool_inventory",
+      "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+      "--junitxml=.agent/vb160-release-check-focused-wsl.xml"
+    ],
+    "started_at": "2026-12-09T08:39:01.144830+00:00",
+    "ended_at": "2026-12-09T08:39:17.675667+00:00",
+    "elapsed_ns": 16530817778,
+    "environment": {
+      "system": "Linux",
+      "release": "6.18.58.1-microsoft-standard-WSL2",
+      "machine": "x86_64",
+      "wsl": true,
+      "python": "3.12.15",
+      "pytest": "8.4.2",
+      "mcp": "2.3.0",
+      "pytest_temp_filesystem": "native"
+    },
+    "source_before": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "0ade428e1ff318e5e4074f5d95322fa0c6f18e1c731666a4967da3c1f4a54bb3",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "source_after": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "0ade428e1ff318e5e4074f5d95322fa0c6f18e1c731666a4967da3c1f4a54bb3",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "counts": {
+      "tests": 60,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 60
+    },
+    "skipped": [],
+    "exit_code": 0,
+    "log_sha256": "f649930939bd6a98ee218fec1137fe73e1722d1548bfc005312a3a44583e053c",
+    "xml_sha256": "1929ddad6aa8e136edfa1f4311461977e03e8a5515852c5359ba399eada7fe3e"
+  },
+  "windows_input_bytes": {
+    "source": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "51309ead2a27be5dc7fc3861d3c2794c7b04a2ce491d0e61911f7448b2099add",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "input_count": 667,
+    "inputs_sha256": "f3b7a3f4ceff2c9826120b8322cf76d4d97b93257415544eefed573399b6e92b"
+  },
+  "native_wsl_input_bytes": {
+    "source": {
+      "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+      "git_visible_delta_sha256": "0ade428e1ff318e5e4074f5d95322fa0c6f18e1c731666a4967da3c1f4a54bb3",
+      "raw_tracked_sha256": "3789361a9e8bc79c84d7e58e084a9fc7e825f3fdd7586d293d8f3fb0f8830d41"
+    },
+    "input_count": 667,
+    "inputs_sha256": "f3b7a3f4ceff2c9826120b8322cf76d4d97b93257415544eefed573399b6e92b"
+  },
+  "changed_input_sha256": {
+    "ARCHITECTURE.md": "fc399724ad3a5526785e587aab871e45ab6af6af173c45c0fdf5bdf3a65134b5",
+    "BACKLOG.md": "f57c72b0edf60a01ed5c3ebc480778b98c07050c6aa2367b0705d89295ce320f",
+    "app/mcp_read_input.py": "16796b6e7e0cedacc841fb9a986131f712233ec716d0c2573cdc065b3cc8c5b1",
+    "app/mcp_read_notes.py": "b83db45068ad5fbd0d8db530fddedc37e71527c16f8069b558e0729903940831",
+    "app/mcp_server.py": "bd6e22efe11cad6525946519363743aa4a68a0c0c06983abfa87a20c97fd2a29",
+    "app/services/space_operations.py": "c1ace2608fefaec0d672545c29b63daec7bfc95d6b3e9ab43cdef5328e84dc78",
+    "app/services/vault.py": "749dd35dc0608a4a113f97c22c05194bb84a83fa9ecc145a13fcd8e82c92ce89",
+    "docs/KNOWLEDGE_SPACES.md": "ad127920478a44bfcc2e8c23417477350db459902595c4ed98c4f01dc53f99f7",
+    "docs/MCP.md": "1ad198764e476d72fc23988b4faf840ae864573aaa239c3395c78f6b478b8ff6",
+    "docs/adr/0004-mcp-integration.md": "dc1ecb30dd5ff7bdc884117d0bd826d813ce075eb1c8305a9e03b695b6c66fe4",
+    "docs/adr/0009-knowledge-spaces-and-scope-policies.md": "3489af88576a0664e10ab41d4c12b6bdea5cf8fd24513114aaef66e94ee4f66c",
+    "scripts/benchmark_mcp_read_notes.py": "8f989d399a10c4817c7649b04a1aa55b71ed5cdd2527da9ae3c9e1d9030e916b",
+    "scripts/smoke_mcp_http.py": "6288a81bed7bf4999694271637f9658b24fc31462a24a2f2b97cd3df88fb5461",
+    "tests/test_mcp_http.py": "a8e102e4e28a9da85bc8ba54b7f55d1d8e25f40e763f192f343e5a6cc4dd36a5",
+    "tests/test_mcp_output_schema_compatibility.py": "20708d8ebb1afc2a6375a087d9beac2b25c5c58ec1658df8a75f7c8cf1620f60",
+    "tests/test_mcp_read_notes.py": "6b7c371ff01f40dc8f82837103204248a17f7fff28881fe90ba3f8287d7ae7b6",
+    "tests/test_mcp_server.py": "9abb05046cef0f4984367655f5e945918b8b0e594b47bccb8eb5d07443458ced",
+    "tests/test_public_space_composition.py": "201d287f8c19227f184ab91314be1f7a99cba91b8dc78ce76524a2a6f49585e2",
+    "tests/test_release_preparation.py": "47946f3ee3b43042860f9138ccd0bd4350fbde0eb19597c2a079eb45a6834158"
+  },
+  "benchmark_source_difference": {
+    "subsequently_changed_path": "tests/test_release_preparation.py",
+    "reconstructed_benchmark_raw_tracked_sha256": "94c72d8680edd7eec773a32990d35def5af944397e88e185d3aec9263f9f2b01"
+  }
+}
