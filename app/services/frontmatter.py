@@ -417,6 +417,14 @@ def _extract_envelope(markdown: str) -> tuple[str, int] | FrontmatterDiagnostic 
     return FrontmatterDiagnostic(reason="malformed_envelope")
 
 
+def frontmatter_body_offset(markdown: str) -> int | None:
+    """Locate a bounded envelope without interpreting its YAML. None means unsafe to skip."""
+    envelope = _extract_envelope(markdown)
+    if envelope is None:
+        return int(markdown.startswith("\ufeff"))
+    return envelope[1] if isinstance(envelope, tuple) else None
+
+
 def _line_bounds(text: str, start: int) -> tuple[int, int | None]:
     newline = text.find("\n", start)
     if newline < 0:

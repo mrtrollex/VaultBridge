@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "source": {
+    "source": {
+      "head": "a5ad6125452e990bf93ae9c2aa6634d49f48c8d0",
+      "git_visible_delta_sha256": "d4498bf7de0222040ca78aafd7cda9f46a70a047473cdb5ca3dfe867a3abbdb2",
+      "raw_tracked_sha256": "b57b0f594ca503cef1e2f089e9162f844c2bea5e95ecc12933065c3b4eec5425"
+    },
+    "input_count": 677,
+    "inputs_sha256": "3086a8b012ed685342ce68f856010394096d6019d51292a9f3f57e51f159fed2"
+  },
+  "source_scope": "Exact inputs before these three evidence files were added. Input SHA-256 covers sorted repository-relative UTF-8 paths, each followed by a NUL and the binary file SHA-256.",
+  "changed_input_sha256": {
+    "ARCHITECTURE.md": "050a9779cacc38f17eee25728e7880b6bc112905a94cb8ba58d89121d4d40577",
+    "BACKLOG.md": "30d161267b376e57126bbd70e9d34a32737a503db1d676b166c05015e3ba92aa",
+    "PROJECT_STATE.md": "0a4099c8e29dad71ac6e1d9ee28c08ab9ae8b19c5615ec8a8d81c2288890065f",
+    "app/mcp_note_sections.py": "55e9cf82cbb893672ccd4106c4a71e4e8a1f35b4efea23712b1d87f7de003de5",
+    "app/mcp_read_input.py": "8fe3532407be324717dd9bc85ccd0fde50250fbd3058ac965c3b7742d5ba6f70",
+    "app/mcp_server.py": "71d88f492f1403d730f0e7f48a34e583397fe087f971dc1816184bed8fdf668d",
+    "app/services/_markdown_headings.py": "11d80d7f5f7e6d6041e6334e3e8bebdf31db5dca8d93594c88d9314006cc2ae8",
+    "app/services/_note_sections.py": "a50c720ee9387117ec60d9f697b0b547e6b853c5f82552fb0edabcff271bdd9e",
+    "app/services/_space_writes.py": "ec1c596109879e7431b91e7f502385520745510adc8674076c7101b320f77bf4",
+    "app/services/_vault_writes.py": "6be688a5070b990c184fb11643147e39e33553cce60f092ccba7edf6d7bf5a1c",
+    "app/services/frontmatter.py": "f1259206a4dd343b49d8ab1c63af81c2ad84d4733a623b49ffc72d03049bd120",
+    "app/services/knowledge_spaces.py": "3c1a9e0dd3289c9f7f610812ee7860b949286dd629d79c5c0539333ad448e7ec",
+    "app/services/semantic_search.py": "007e3888b2418176fca261f8dcab2e90d0ca2451c3a6697ca010a432a2402d6b",
+    "app/services/space_operations.py": "8336d216d227d6b8d8915589809ad4028723c1cf7047c351a3f4ef0e7091caa6",
+    "app/services/vault.py": "7e07e19fee7b1dbf6c51bec0f88c1b970fa2f579d4674339b353a2faf94ac249",
+    "app/space_read_transport.py": "e095dfe079e7c16a7428f7f23a4f787c124439905c8cac9e20745b1dde55e712",
+    "docs/KNOWLEDGE_SPACES.md": "805888dfde56e327e1db229a86d5c0842ae687f2e01705bd68f781a47554926b",
+    "docs/MCP.md": "74770ef28dd432c94db4da0649b6ce33d777330b9e47582ef5f7d550b9aaf072",
+    "docs/adr/0004-mcp-integration.md": "937cfafb4f038ca791b5a6f5445b957f40f6545d3ed1a1e88f62f8b8d1701cad",
+    "scripts/smoke_mcp_http.py": "453dc6b252a86f8a52f6a6d2e0f1567a31d07b4f2f40fb30d7b7a9e41c54a011",
+    "tests/test_mcp_http.py": "e4455acc61933d358c37db2fd706de6ca1681ff3c871e096209e41a0cb5e2a92",
+    "tests/test_mcp_note_sections.py": "69e961a71e6c363b28c163d1fee72f978a887153219d427021d6748d083406a0",
+    "tests/test_mcp_output_schema_compatibility.py": "7ec3aafb17c5f53699b8afa3419abd26b52cd01e5f142cafe6f9da0a7c3ca770",
+    "tests/test_mcp_server.py": "bbc82e498b5135edc1a0f8f53fad100d839a1b2cc7b2d1d696fb317cef6ecb92",
+    "tests/test_public_space_composition.py": "806f5c3193019d5e4de920ea109677960eb1747dce3a0c9fc960e21064740f56",
+    "tests/test_release_preparation.py": "c73a5c7b07eedefd96cd08146771866af0c183d08924face76dcf404e0007eaa"
+  },
+  "focused_runs": {
+    "windows": {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "-rs",
+        "tests/test_mcp_note_sections.py",
+        "tests/test_mcp_output_schema_compatibility.py",
+        "tests/test_public_space_composition.py::test_capture_tool_inventory",
+        "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+        "tests/test_mcp_server.py::test_write_enabled_surface_adds_exact_write_tools_with_annotations",
+        "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+        "tests/test_mcp_read_notes.py",
+        "tests/test_semantic_search_service.py::test_headings_inside_fenced_code_do_not_create_sections",
+        "tests/test_semantic_search_service.py::test_full_and_targeted_sync_use_heading_aware_chunker",
+        "--basetemp=.agent/vb033-focused-windows-temp",
+        "--junitxml=.agent/vb033-focused-windows.xml"
+      ],
+      "environment": {
+        "system": "Windows",
+        "release": "11",
+        "machine": "AMD64",
+        "wsl": false,
+        "python": "3.12.10",
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "filesystem": "native Windows"
+      },
+      "started_at": "2026-12-09T14:01:09.308841+00:00",
+      "ended_at": "2026-12-09T14:01:41.898300+00:00",
+      "elapsed_ns": 32589312400,
+      "source_before": {
+        "source": {
+          "head": "a5ad6125452e990bf93ae9c2aa6634d49f48c8d0",
+          "git_visible_delta_sha256": "d4498bf7de0222040ca78aafd7cda9f46a70a047473cdb5ca3dfe867a3abbdb2",
+          "raw_tracked_sha256": "b57b0f594ca503cef1e2f089e9162f844c2bea5e95ecc12933065c3b4eec5425"
+        },
+        "input_count": 677,
+        "inputs_sha256": "3086a8b012ed685342ce68f856010394096d6019d51292a9f3f57e51f159fed2"
+      },
+      "source_after": {
+        "source": {
+          "head": "a5ad6125452e990bf93ae9c2aa6634d49f48c8d0",
+          "git_visible_delta_sha256": "d4498bf7de0222040ca78aafd7cda9f46a70a047473cdb5ca3dfe867a3abbdb2",
+          "raw_tracked_sha256": "b57b0f594ca503cef1e2f089e9162f844c2bea5e95ecc12933065c3b4eec5425"
+        },
+        "input_count": 677,
+        "inputs_sha256": "3086a8b012ed685342ce68f856010394096d6019d51292a9f3f57e51f159fed2"
+      },
+      "counts": {
+        "tests": 133,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 3,
+        "passed": 130
+      },
+      "skipped": [
+        "tests.test_mcp_read_notes::test_symlink_alias_and_escape_are_unavailable",
+        "tests.test_mcp_read_notes::test_symlink_loop_does_not_abort_batch[stdio]",
+        "tests.test_mcp_read_notes::test_symlink_loop_does_not_abort_batch[2026-07-28]"
+      ],
+      "exit_code": 0,
+      "log_sha256": "445289ed3e19aa9f5c9fff76c7355a8c8fcba8b9825b8e2d0d690d43095ca226",
+      "xml_sha256": "5191dfc8ea44b2d2b9c7e71fdc0f37d280179461596602e773e5c708732bb26b"
+    },
+    "wsl": {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "-rs",
+        "tests/test_mcp_note_sections.py",
+        "tests/test_mcp_output_schema_compatibility.py",
+        "tests/test_public_space_composition.py::test_capture_tool_inventory",
+        "tests/test_mcp_server.py::test_tool_schemas_keep_adr_defaults_and_bounds",
+        "tests/test_mcp_server.py::test_write_enabled_surface_adds_exact_write_tools_with_annotations",
+        "tests/test_release_preparation.py::test_project_state_current_mcp_and_dashboard_contract",
+        "tests/test_mcp_read_notes.py",
+        "tests/test_semantic_search_service.py::test_headings_inside_fenced_code_do_not_create_sections",
+        "tests/test_semantic_search_service.py::test_full_and_targeted_sync_use_heading_aware_chunker",
+        "--basetemp=.agent/vb033-focused-wsl-temp",
+        "--junitxml=.agent/vb033-focused-wsl.xml"
+      ],
+      "environment": {
+        "system": "Linux",
+        "release": "6.18.58.1-microsoft-standard-WSL2",
+        "machine": "x86_64",
+        "wsl": true,
+        "python": "3.12.15",
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "filesystem": "ext2/ext3"
+      },
+      "started_at": "2026-12-09T14:01:11.749295+00:00",
+      "ended_at": "2026-12-09T14:01:35.165124+00:00",
+      "elapsed_ns": 23415796834,
+      "source_before": {
+        "source": {
+          "head": "a5ad6125452e990bf93ae9c2aa6634d49f48c8d0",
+          "git_visible_delta_sha256": "d4498bf7de0222040ca78aafd7cda9f46a70a047473cdb5ca3dfe867a3abbdb2",
+          "raw_tracked_sha256": "b57b0f594ca503cef1e2f089e9162f844c2bea5e95ecc12933065c3b4eec5425"
+        },
+        "input_count": 677,
+        "inputs_sha256": "3086a8b012ed685342ce68f856010394096d6019d51292a9f3f57e51f159fed2"
+      },
+      "source_after": {
+        "source": {
+          "head": "a5ad6125452e990bf93ae9c2aa6634d49f48c8d0",
+          "git_visible_delta_sha256": "d4498bf7de0222040ca78aafd7cda9f46a70a047473cdb5ca3dfe867a3abbdb2",
+          "raw_tracked_sha256": "b57b0f594ca503cef1e2f089e9162f844c2bea5e95ecc12933065c3b4eec5425"
+        },
+        "input_count": 677,
+        "inputs_sha256": "3086a8b012ed685342ce68f856010394096d6019d51292a9f3f57e51f159fed2"
+      },
+      "counts": {
+        "tests": 133,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 133
+      },
+      "skipped": [],
+      "exit_code": 0,
+      "log_sha256": "ac98431216c270b9b2dfade3ec7bdac120f90667588085a53bddfe83027eb941",
+      "xml_sha256": "24a306b013bc041c707879d03f274b208365d2c588dd98bac536ac93e93ae849"
+    }
+  }
+}

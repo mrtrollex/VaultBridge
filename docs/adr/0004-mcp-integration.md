@@ -5,6 +5,7 @@
 > This notice preserves the original phased decision rather than authorizing new operations.
 > The [VB-159 amendment](#vb-159-named-mcp-quick-capture-amendment) extends the named write surface.
 > The [VB-160 amendment](#vb-160-batch-note-reading-amendment) extends the default read surface.
+> The [VB-032 amendment](#vb-032-safe-note-editing-amendment) defines the VB-033 implementation contract.
 
 - **Status:** Accepted
 - **Date:** 2026-09-07
@@ -274,9 +275,9 @@ post-write semantic refresh behavior. HTTP loopback from stdio is rejected as th
 would require the API server and API key, add a network failure path, and turn the adapter into a
 client of another adapter.
 
-No MCP tool will expose arbitrary overwrite, delete, section update, upsert, rename, backlink
-mutation, filesystem enumeration beyond Markdown notes, index sync/rebuild, or raw SQLite access.
-VB-032 and VB-033 remain deferred and cannot be bypassed through MCP.
+The original write scope excluded arbitrary overwrite, delete, section update, upsert, rename,
+backlink mutation, filesystem enumeration beyond Markdown notes, index sync/rebuild, and raw SQLite
+access. The VB-032 amendment authorizes only the section update defined there for VB-033.
 
 ## Resources
 
@@ -366,6 +367,113 @@ serialized tool result limit covers the structured content and JSON text compati
 An aggregate overflow discards all note data. The existing per-note limit remains in effect.
 The transport rate limit counts one request. Existing single-note, Resource and write surfaces
 retain their contracts. See the [VB-160 contract](../../BACKLOG.md#vb-160--batch-note-reading).
+
+### VB-032 Safe Note Editing amendment
+
+VB-033 adds one MCP operation, `update_note_section`, for replacing the immediate body of an
+explicitly selected heading in an existing Markdown note. The client should show the selected note,
+heading and proposed replacement for confirmation. Server validation applies to every call.
+
+#### Read and request contract
+
+Use the existing MCP `read_note` with `include_content_sha256: true` to obtain the complete
+Markdown and `content_sha256` together. The server computes the lowercase hexadecimal SHA-256
+of the exact on-disk bytes from the same authorized, bounded, verified snapshot that supplies
+`content`. Keep the existing newline normalization for the returned text and the existing per-note
+size limit. The opt-in read requires the exact canonical path accepted by the update. An ordinary
+read (flag omitted or false) keeps its existing payload. Both the legacy
+result and the named scoped result support the flag. Batch reads, Resources and search keep their
+current schemas. They can help find notes, but their results do not supply write preconditions.
+The full single-note text provides the heading label and Markdown level. No section reader or
+server-issued section ID is needed. A client that cannot identify one supported heading from the
+read should leave the note unchanged.
+
+The update takes `path`, `heading`, `heading_level` (integer 1–6), `replacement_markdown` and
+`expected_content_sha256` (exactly 64 lowercase hexadecimal characters). Use the existing MCP
+single-note path limit (1–700 characters), the qualified path limit (1,024 UTF-8 bytes),
+the canonical vault-relative Markdown spelling and
+a nonempty single-line heading label bounded by the note-size limit. Limit the replacement to
+the existing MCP append input limit (800,000 characters) and the configured note-byte limit.
+Named mode also accepts the existing singular `space` selector.
+Omission selects `default`. The client must use the same path and space as the read. The server
+rejects unknown fields, scope aliases and multi-space selectors. Follow the established MCP result
+envelopes for omitted and explicit scope. A success returns the canonical `path`, `status`
+(`updated` or `unchanged`) and resulting `content_sha256`. Errors contain stable codes and safe
+messages without the submitted content or current hash. Invalid inputs and unsafe paths use the
+existing error families. A stale hash uses `note_conflict`. An absent, duplicate or unsupported
+heading, or a mutation outside the rules below, uses `validation_error`.
+
+#### Section boundaries and supported Markdown
+
+- Match the case-sensitive literal label produced by the existing ATX heading parser and the exact
+  level. Require exactly one match across the note body. The identity excludes slugs, fuzzy matches,
+  position and hierarchy. A repeated label at a different level can be distinguished by the level.
+- Keep the heading line intact. Replace bytes after its terminator through the byte before the next
+  top-level ATX heading of any level, or through EOF. Child headings and their contents remain
+  intact. The replaceable span includes its own blank lines. An empty span can receive a body.
+- Reuse the ATX line recognition and fence tracking used for indexing, and the existing frontmatter
+  envelope detection. Scan physical lines with byte spans. Skip UTF-8 BOM, frontmatter and headings
+  inside fenced code when matching. Chunk grouping, coalescing and search metadata are unsuitable
+  for locating write boundaries. Reuse parsing primitives without changing index behavior.
+- Limit the first version to top-level ATX sections in UTF-8 notes. Refuse an unterminated
+  frontmatter envelope, unclosed or ambiguous fence, heading without a line terminator, or
+  constructs that make the boundaries unclear. Conservatively reject Setext candidates and
+  multiline HTML or Obsidian comments outside fences instead of extending the parser. Container
+  headings inside lists and block quotes cannot be selected. Refuse a span when the scanner cannot
+  distinguish a top-level heading from a container.
+- Accept nonblank Markdown body text, including ordinary paragraphs, lists and closed fenced
+  code. Refuse headings outside fences, Setext candidates, unclosed fences and block constructs
+  that could change the interpretation of preserved text. Apply the same structural checks to
+  the assembled candidate before committing and require the same heading lines in the same order.
+  The operation cannot clear a body, add or delete headings, change frontmatter or edit several spans.
+- Use the heading line's LF or CRLF for inserted lines. Refuse bare CR and conflicting newline
+  styles within the heading and selected span. Preserve mixed LF/CRLF elsewhere byte for byte.
+  Normalize incoming LF and CRLF to that style. Add a final terminator if one is needed before
+  the next heading or to preserve a terminated EOF. For an unterminated EOF, remove trailing
+  line terminators from the replacement. Keep the BOM and every byte outside the selected span,
+  and apply the existing note-size limit to both the source and assembled result.
+
+#### Authorization, replacement and indexing
+
+Expose and execute the update only with `MCP_WRITE_ENABLED=true` on stdio and Streamable HTTP.
+Legacy single-vault mode uses its implicit default binding. Named mode requires read and write
+policy plus explicit `read_note` and `update_note_section` capabilities on the selected binding.
+Grant section updates independently of append. Preserve existing configuration and grants,
+including the ability to list all supported capabilities. Use the existing schema, raw argument
+validation, authorization, admission and cancellation owners. Denied calls must fail before
+vault access. Preserve current authentication, limits, and existing tool behavior.
+
+`VaultService` owns the edit. Under the existing cross-process per-vault write coordination,
+read the live, contained regular file and compare the raw hash before resolving a span. Reuse
+verified path and raw-read primitives. Reject path aliases, symlinks and reparse points. If the
+hash matches and the assembled bytes are identical, return `unchanged` without replacing or
+enqueueing. Otherwise stage the complete byte splice exclusively in the pinned destination
+directory, flush and sync it, and verify the staging identity and the target identity and exact
+preimage again immediately before atomic replacement. Treat an observed target change at recheck
+as a conflict. Honor cancellation before commit dispatch and finish classifying the result once
+dispatched.
+
+Reuse capture's containment, staging and verification primitives where applicable. Capture's
+non-overwriting hard-link publication and promotion's in-place append do not implement
+replacement. VB-033 needs one guarded same-directory replacement step, descriptor-relative on
+POSIX and using pinned parents and verified file identities on Windows. Windows handle sharing
+must permit the guarded replacement itself. The capture handles that deny rename cannot be reused
+unchanged for that step. Verify the committed identity and bytes, and synchronize the directory
+where supported, before reporting success.
+If safe replacement is unavailable, fail closed. Linux refuses guarded replacement on 9p mounts,
+including Docker Desktop's Windows-backed mount, before staging. A native Linux filesystem can
+support the operation in a container. There is no in-place rewrite or delete-and-create fallback.
+Coordination serializes VaultBridge writes against one another. The final preimage check
+detects observable external edits up to that check. Ordinary filesystem replacement cannot
+provide an atomic compare-and-swap against editors that ignore the lock in the final check-to-replace
+window. Any uncertain post-dispatch outcome returns `commit_unknown`. The client must re-read and
+reconcile before another edit. The server does not retry the replacement.
+
+After a confirmed changed commit, use the existing targeted enqueue for the exact authorized
+space and canonical path. Queue failure leaves the successful Markdown result intact and normal
+synchronization can repair the index. A conflict, rejection, unchanged result or unknown commit
+does not enqueue through this operation. Existing REST, Action, CLI and Dashboard surfaces stay
+as shipped. VB-033 adds no patch language, storage, revision history, dependencies or editor UI.
 
 ## Error mapping
 
@@ -592,8 +700,7 @@ Tradeoffs and limitations:
 - any stdio write mode, which requires exclusive ownership or cross-process coordination;
 - Resource catalogue pagination, subscriptions, and change notifications;
 - MCP Prompts;
-- any section update, upsert, delete, backlink mutation, index maintenance, or other new domain
-  capability.
+- upsert, delete, backlink mutation, index maintenance, and editing beyond the VB-032 amendment.
 
 ## VB-091 implementation contract
 

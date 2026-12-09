@@ -22,6 +22,8 @@ from app.services._vault_writes import (
     coordinated_write,
     open_root_directory,
     open_windows_staged_file,
+    replace_windows_staged_file,
+    require_posix_section_replacement,
     windows_pinned_path,
 )
 
@@ -188,6 +190,14 @@ class NoteConflictError(VaultServiceError):
     """A note cannot be created because different content already exists."""
 
 
+class SectionWriteError(VaultServiceError):
+    """Privacy-safe result of a refused or inconclusive section write."""
+
+    def __init__(self, category: str):
+        super().__init__(category)
+        self.category = category
+
+
 @dataclass(frozen=True)
 class NoteWriteResult:
     path: str
@@ -198,6 +208,14 @@ class NoteWriteResult:
 class NoteReadResult:
     path: str
     content: str
+    content_sha256: str | None = None
+
+
+@dataclass(frozen=True)
+class SectionWriteResult:
+    path: str
+    status: Literal["updated", "unchanged"]
+    content_sha256: str
 
 
 @dataclass(frozen=True)
@@ -1118,6 +1136,7 @@ class VaultService:
 
     def read_verified_markdown_snapshot(
         self, path: str, *, fact: BoundedMarkdownPathFact | None = None, max_source_bytes: int | None = None,
+        include_content_sha256: bool = False,
     ) -> NoteReadResult:
         """Read one canonical note through pinned, read-only handles with race checks."""
         if fact is None:
@@ -1193,7 +1212,8 @@ class VaultService:
                         raise NoteUnavailableError("note_unavailable")
                 elif not self.verify_bounded_markdown_path(fact):
                     raise NoteUnavailableError("note_unavailable")
-                return NoteReadResult(path, data.decode("utf-8"))
+                digest = hashlib.sha256(data).hexdigest() if include_content_sha256 else None
+                return NoteReadResult(path, data.decode("utf-8"), digest)
         except (OSError, UnsafeWritePathError) as exc:
             raise NoteUnavailableError("note_unavailable") from exc
 
@@ -1458,14 +1478,14 @@ class VaultService:
             raise AtomicCaptureError(category) from None
 
     @contextmanager
-    def _promotion_parent(self, raw: str, *, missing_ok: bool = False):
+    def _promotion_parent(self, raw: str, *, missing_ok: bool = False, section: bool = False):
         """Pin one exactly spelled, existing path without following symlinks."""
         if type(raw) is not str or not raw or "\\" in raw or raw != raw.strip():
             raise PromotionWriteError("unsafe_destination")
         parts = PurePosixPath(raw).parts
         if (not parts or any(part in (".", "..", "") for part in parts)
                 or raw != "/".join(parts) or PureWindowsPath(raw).drive
-                or not raw.endswith(".md") or raw.startswith("/")):
+                or not (raw.lower() if section else raw).endswith(".md") or raw.startswith("/")):
             raise PromotionWriteError("unsafe_destination")
         with ExitStack() as stack:
             parent = self.vault_root
@@ -1517,7 +1537,7 @@ class VaultService:
             verify()
             yield parent, fd, name, entries, verify
 
-    def _promotion_read_open(self, parent, fd, name, verify):
+    def _promotion_read_open(self, parent, fd, name, verify, *, stable=False):
         with ExitStack() as stack:
             if fd is None:
                 stack.enter_context(windows_pinned_path(
@@ -1535,13 +1555,17 @@ class VaultService:
             if not stat.S_ISREG(identity.st_mode):
                 raise PromotionWriteError("unsafe_destination")
             data = stream.read(self.max_note_bytes + 1)
+            if stable and (self._bounded_identity(identity) != self._bounded_identity(os.fstat(stream.fileno()))
+                           or len(data) <= self.max_note_bytes and len(data) != identity.st_size):
+                raise PromotionWriteError("destination_changed")
         verify()
         if len(data) > self.max_note_bytes:
             raise PromotionWriteError("size_limit")
-        try:
-            data.decode("utf-8")
-        except UnicodeError:
-            raise PromotionWriteError("unsafe_destination") from None
+        if not stable:
+            try:
+                data.decode("utf-8")
+            except UnicodeError:
+                raise PromotionWriteError("unsafe_destination") from None
         return data, identity
 
     def _promotion_recovery_bytes(
@@ -1761,7 +1785,141 @@ class VaultService:
         opening, closing = marker_prefixes
         return data.count(opening) == data.count(closing) == data.count(block) == 1
 
-    def read_note(self, path: str, *, max_source_bytes: int | None = None) -> NoteReadResult:
+    def update_note_section(self, *, path: str, heading: str, heading_level: int,
+                            replacement_markdown: str, expected_content_sha256: str,
+                            cancel=None) -> SectionWriteResult:
+        from app.services._note_sections import InvalidNoteSection, replace_section
+
+        self._validate_section_path(path)
+        if (len(heading.encode("utf-8")) > self.max_note_bytes
+                or len(replacement_markdown.encode("utf-8")) > self.max_note_bytes):
+            raise SectionWriteError("validation_error")
+        dispatched = staging = False
+        try:
+            with coordinated_write(self.vault_root), self._promotion_parent(path, section=True) as location:
+                parent, directory, name, entries, verify = location
+                if cancel is not None:
+                    cancel.check()
+                existing, target = self._promotion_read_open(parent, directory, name, verify, stable=True)
+                if hashlib.sha256(existing).hexdigest() != expected_content_sha256:
+                    raise NoteConflictError("Note changed")
+                candidate = replace_section(existing, heading, heading_level, replacement_markdown)
+                if len(candidate) > self.max_note_bytes:
+                    raise SectionWriteError("validation_error")
+                if candidate == existing:
+                    if cancel is not None:
+                        cancel.check()
+                    return SectionWriteResult(path, "unchanged", expected_content_sha256)
+
+                staging = True
+                if directory is not None:
+                    require_posix_section_replacement(directory)
+                temporary = ".vaultbridge-" + uuid.uuid4().hex + ".tmp"
+                staged_path = parent / temporary if directory is None else temporary
+                options = {} if directory is None else {"dir_fd": directory}
+                factory, arguments, open_options = (
+                    (open_windows_staged_file, (staged_path,), {"replaceable": True}) if directory is None
+                    else (os.open, (temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600),
+                          options)
+                )
+                stage = None
+                try:
+                    with self._scoped_resources.descriptor(factory, *arguments, **open_options) as lease:
+                        stream = self._scoped_resources.wrap_stream(lease, "wb")
+                        fd = stream.fileno()
+                        stage = os.fstat(fd)
+                        stream.write(candidate)
+                        stream.flush()
+                        if directory is not None:
+                            os.fchmod(fd, stat.S_IMODE(target.st_mode) & 0o777)
+                        os.fsync(fd)
+                        stage = os.fstat(fd)
+                        try:
+                            if not entries():
+                                raise NoteConflictError("Note changed")
+                            live, identity = self._promotion_read_open(parent, directory, name, verify, stable=True)
+                        except (FileNotFoundError, UnsafeWritePathError, PromotionWriteError):
+                            raise NoteConflictError("Note changed") from None
+                        except OSError as exc:
+                            if exc.errno in {errno.ELOOP, errno.ENOTDIR, errno.EISDIR}:
+                                raise NoteConflictError("Note changed") from None
+                            raise
+                        if live != existing or self._bounded_identity(identity) != self._bounded_identity(target):
+                            raise NoteConflictError("Note changed")
+                        observed = os.stat(staged_path, follow_symlinks=False, **options)
+                        if (not stat.S_ISREG(observed.st_mode)
+                                or self._bounded_identity(observed) != self._bounded_identity(stage)):
+                            raise SectionWriteError("write_unavailable")
+                        if cancel is not None:
+                            cancel.check()
+                        dispatched = True
+                        if directory is None:
+                            replace_windows_staged_file(fd, parent / name)
+                        else:
+                            os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                    actual, committed = self._promotion_read_open(parent, directory, name, verify, stable=True)
+                    if (actual != candidate
+                            or self._bounded_identity(committed) != self._bounded_identity(stage)):
+                        raise SectionWriteError("commit_unknown")
+                    if directory is not None:
+                        try:
+                            os.fsync(directory)
+                        except OSError as exc:
+                            if exc.errno not in {errno.EINVAL, errno.ENOTSUP}:
+                                raise
+                    return SectionWriteResult(path, "updated", hashlib.sha256(candidate).hexdigest())
+                finally:
+                    if stage is not None:
+                        with suppress(OSError):
+                            info = os.stat(staged_path, follow_symlinks=False, **options)
+                            if (info.st_dev, info.st_ino) == (stage.st_dev, stage.st_ino):
+                                os.unlink(staged_path, **options)
+        except Exception as exc:
+            if dispatched:
+                raise SectionWriteError("commit_unknown") from None
+            if isinstance(exc, (InvalidNoteSection, UnicodeError)):
+                raise SectionWriteError("validation_error") from None
+            if isinstance(exc, PromotionWriteError):
+                if exc.category == "destination_changed":
+                    raise NoteConflictError("Note changed") from None
+                if exc.category == "destination_missing":
+                    raise NoteNotFoundError("Note not found") from None
+                if exc.category == "unsafe_destination":
+                    raise VaultValidationError("Unsafe path") from None
+                raise SectionWriteError("validation_error") from None
+            if isinstance(exc, FileNotFoundError) and not staging:
+                raise NoteNotFoundError("Note not found") from None
+            if isinstance(exc, UnsafeWritePathError) or (
+                isinstance(exc, OSError) and exc.errno in {errno.ELOOP, errno.ENOTDIR, errno.EISDIR}
+            ):
+                raise VaultValidationError("Unsafe path") from None
+            if isinstance(exc, OSError):
+                raise SectionWriteError("write_unavailable") from None
+            raise
+
+    @staticmethod
+    def _validate_section_path(path: str) -> None:
+        if (not path or path != path.strip() or "\\" in path or ":" in path
+                or not path.lower().endswith(".md")
+                or any(not part or part in {".", ".."} or part.endswith((" ", "."))
+                       or PureWindowsPath(part).is_reserved() for part in path.split("/"))
+                or any(ord(char) < 32 or ord(char) == 127 for char in path)):
+            raise VaultValidationError("Unsafe path")
+
+    def read_note(self, path: str, *, max_source_bytes: int | None = None,
+                  include_content_sha256: bool = False) -> NoteReadResult:
+        if include_content_sha256:
+            self._validate_section_path(path)
+            outcome = self.verify_existing_markdown_path_result(path, exact_spelling=True)
+            if outcome.resolution == "missing":
+                raise NoteNotFoundError("Note not found")
+            if outcome.resolved_path != path:
+                raise VaultValidationError("Unsafe path")
+            snapshot = self.read_verified_markdown_snapshot(
+                path, max_source_bytes=max_source_bytes, include_content_sha256=True,
+            )
+            return NoteReadResult(path, snapshot.content.replace("\r\n", "\n").replace("\r", "\n"),
+                                  snapshot.content_sha256)
         if max_source_bytes is not None:
             return self._read_owned_note(path, max_source_bytes=max_source_bytes)
         if _PRIVATE_NOTE_READS.get():

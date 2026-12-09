@@ -130,8 +130,9 @@ HTTP MCP is disabled, no SDK server/session manager is constructed for it.
 
 Both transports expose the read tools, including [`read_notes`](MCP.md#read-a-batch-of-notes).
 Each batch is limited to one space and uses the existing `read_note` capability.
-`MCP_WRITE_ENABLED=true`
-adds `create_note`, `append_note` and [`capture_note`](MCP.md#named-quick-capture) in named mode.
+`MCP_WRITE_ENABLED=true` adds `create_note`, `append_note`,
+[`update_note_section`](MCP.md#edit-a-note-section) and [`capture_note`](MCP.md#named-quick-capture)
+in named mode. Section editing requires its own `update_note_section` and `read_note` capabilities.
 Each write requires the selected space's read/write policy and operation capability. Capture
 requires one explicit `space`. The old `vaultbridge://note/{path}` resource remains default-only.
 Explicit results that include resource links use `vaultbridge://space/{space_id}/note/{path}`, with the entire canonical
