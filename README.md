@@ -22,6 +22,9 @@ index provide semantic retrieval. Your vault stays usable without VaultBridge.
 [TrueNAS Community App](README_TRUENAS.md#preferred-installation-truenas-community-app).
 [Detailed setup and operations](docs/DOCKER.md) cover configuration, permissions and recovery.
 
+**Product website:** [VaultBridge on GitHub Pages](https://mrtrollex.github.io/VaultBridge/)
+is pending its first manual deployment. See the [local preview instructions](website/README.md).
+
 ## Quick start
 
 This Linux/macOS shell example runs the published stable image in legacy single-vault mode.

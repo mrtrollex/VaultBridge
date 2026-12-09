@@ -11,6 +11,7 @@ __pycache__
 *.py[cod]
 tests
 docs
+website
 
 # Local vault, semantic state, model cache, and generated artifacts.
 vault
