@@ -1,9 +1,23 @@
 """Strict explicit write wire shapes; policy and mutation stay in the domain."""
 
+from urllib.parse import urlsplit
+
 from pydantic import ValidationError
 
 from app.services.knowledge_spaces import WriteScope
 from app.space_read_transport import InvalidReadRequest, selection
+
+
+def is_capture_source_url(value):
+    if type(value) is not str or any(char.isspace() or ord(char) < 32 or char in "\\\x7f" for char in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+            and parsed.username is None and (port is None or port > 0))
 
 
 def parse_note_write(operation, data):

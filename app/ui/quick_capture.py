@@ -2,7 +2,6 @@
 
 import logging
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -17,6 +16,7 @@ from app.core.ui_session import (
 )
 from app.services.knowledge_spaces import SpaceError, SpaceId, WriteScope
 from app.space_read_transport import InvalidReadRequest, public_error, strict_json
+from app.space_write_transport import is_capture_source_url
 
 CAPTURE_PATH = "/ui/capture"
 # Allows even escaped JSON for the domain's bounded UTF-8 fields.
@@ -30,18 +30,6 @@ _logger = logging.getLogger(__name__)
 
 def capture_enabled(request):
     return request.app.state.settings.dashboard_quick_capture_enabled and request.url.scheme == "https"
-
-
-def _is_source_url(value):
-    if type(value) is not str or any(char.isspace() or ord(char) < 32 or char in "\\\x7f" for char in value):
-        return False
-    try:
-        parsed = urlsplit(value)
-        port = parsed.port
-    except ValueError:
-        return False
-    return (parsed.scheme in {"http", "https"} and bool(parsed.hostname)
-            and parsed.username is None and (port is None or port > 0))
 
 
 async def _request_data(request):
@@ -60,7 +48,7 @@ async def _request_data(request):
     content = data.get("content", "")
     if type(title) is not str or not title.strip() or type(content) is not str:
         raise HTTPException(422, "invalid_request")
-    if "source" in data and not _is_source_url(data["source"]):
+    if "source" in data and not is_capture_source_url(data["source"]):
         raise HTTPException(422, "invalid_request")
     if not content.strip():
         if "source" not in data:

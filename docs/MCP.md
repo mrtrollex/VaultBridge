@@ -46,9 +46,9 @@ clients when its Host is allowed. The HTTP transport accepts the current `API_KE
 `API_KEY_PREVIOUS`, and shares the normal process-local peer rate limit and live application
 services/index lifecycle.
 
-Set `MCP_WRITE_ENABLED=true` to add exactly `create_note` and `append_note` to either transport
-(eleven tools total).
-They reuse the protected REST write behavior: create never overwrites, append supports an optional
+Set `MCP_WRITE_ENABLED=true` to add `create_note` and `append_note` to either transport. Named
+composition also adds `capture_note`. Create and append reuse the protected REST write behavior.
+Create never overwrites, append supports an optional
 dedupe key, and only committed changes queue targeted semantic refresh. In legacy mode, stdio owns
 and shuts down a targeted index worker only with writes enabled; it starts no unnecessary full sync. For remote
 read/write MCP, use all four explicit settings and terminate TLS at a trusted reverse proxy or use a
@@ -63,3 +63,18 @@ MCP_HTTP_ALLOWED_ORIGINS=https://vaultbridge.example.test
 
 Do not use wildcard Host or Origin values. Streamable HTTP remains schema-hidden and adds no port,
 service, container, OAuth flow, Prompt, subscription feature, or standalone HTTP+SSE endpoint.
+
+## Named Quick Capture
+
+Have the MCP client confirm the selected Markdown and destination with the user. Call `capture_note`
+with `space`, `capture_id` (a client-generated lowercase UUIDv4), `title`, and Markdown `content`.
+Optional `source` is an attribution-only HTTP(S) URL and `tags` is a string array. The server requires
+read, write and Capture permission for the selected space and saves a v2 inbox artifact.
+
+The response contains the space ID and a result with the capture ID, canonical vault-relative path,
+write status and index state. `index_unavailable` can accompany a confirmed save. On `commit_unknown`,
+the error contains the candidate `space_id`, `capture_id` and `path`. If the response is lost, use
+the submitted space and `Inbox/Captures/<capture_id>.md` to check the artifact before attempting
+another save. The UUID identifies the candidate artifact. An exact-byte replay may report
+`already_applied`, and a same-path byte mismatch reports `conflict`. The server assigns the capture
+timestamp, so resending the same arguments does not guarantee an exact-byte replay.

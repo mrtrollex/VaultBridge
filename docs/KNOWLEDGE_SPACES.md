@@ -128,10 +128,10 @@ stateless. Preserve the existing `MCP_HTTP_ALLOWED_HOSTS` and `MCP_HTTP_ALLOWED_
 current/previous Bearer credentials on every request and supported protocol negotiation. When
 HTTP MCP is disabled, no SDK server/session manager is constructed for it.
 
-Both transports expose the existing read tools and `knowledge_query`. `MCP_WRITE_ENABLED=false`
-omits `create_note` and `append_note`; enabling registration still requires the selected space's
-read/write policy and operation capability. Tools accept the same singular/plural scope fields
-and qualified outcomes as REST. The old `vaultbridge://note/{path}` resource remains default-only.
+Both transports expose the existing read tools and `knowledge_query`. `MCP_WRITE_ENABLED=true`
+adds `create_note`, `append_note` and [`capture_note`](MCP.md#named-quick-capture) in named mode.
+Each write requires the selected space's read/write policy and operation capability. Capture
+requires one explicit `space`. The old `vaultbridge://note/{path}` resource remains default-only.
 Explicit results use `vaultbridge://space/{space_id}/note/{path}`, with the entire canonical
 UTF-8 relative path encoded as one URI component, including `%2F` for slash. A resource locator
 grants no permission; invalid/unknown/denied/missing/unavailable resources share a static error.

@@ -27,6 +27,7 @@ from app.knowledge_hygiene_transport import (
     KnowledgeHygieneScanResponse,
     serialize_hygiene_result,
 )
+from app.mcp_capture import CaptureCommitUnknown, CaptureOutput, CaptureRequest, CaptureToolError, execute_capture
 from app.mcp_read_input import HTTP_READ_LIFETIME, INVALID_SCOPED_JSON, StrictScopedLines
 from app.read_execution import run_async_read, run_read
 from app.services.adapter_composition import legacy_operations, validate_legacy_operations, validate_private_operations
@@ -59,6 +60,7 @@ from app.space_read_transport import (
     InvalidReadRequest,
     MCPNoteMatchOutput,
     MCPSemanticMatchOutput,
+    OneSpaceOutput,
     ScopedReadOutput,
     execute_scoped,
     has_scope,
@@ -106,7 +108,7 @@ CREATE_NOTE_ANNOTATIONS = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
-APPEND_NOTE_ANNOTATIONS = ToolAnnotations(
+NON_IDEMPOTENT_WRITE_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=False,
     destructiveHint=False,
     idempotentHint=False,
@@ -263,7 +265,8 @@ def note_resource_uri(path: str) -> str:
 def _safe_tool_error(text: str) -> str:
     for code in ("invalid_scope", "invalid_request", "scope_not_allowed", "capability_unavailable",
                  "invalid_path", "note_not_found", "note_conflict", "size_limit", "space_unavailable",
-                 "semantic_unavailable", "operation_cancelled", "internal_error"):
+                 "semantic_unavailable", "operation_cancelled", "internal_error", "conflict",
+                 "unsafe_destination", "write_unavailable", "commit_unknown"):
         if re.fullmatch(r"(?:Error executing tool [a-z_]+: )?" + code + r": Operation failed\.", text):
             return f"{code}: Operation failed."
     messages = {
@@ -341,6 +344,8 @@ def _scoped_read_middleware(adapter):
                   "knowledge_query": "query"}
     if adapter is not None and adapter.settings.mcp_write_enabled:
         operations.update(create_note="create", append_note="append")
+    if adapter is not None and adapter.capture_enabled:
+        operations["capture_note"] = "capture"
 
     @contextmanager
     def read_lifetime(context):
@@ -358,11 +363,10 @@ def _scoped_read_middleware(adapter):
             raise MCPError(code=INVALID_PARAMS,
                            message="note_resource_unavailable: Note resource is invalid or unavailable.")
         arguments = params.get("arguments", {})
-        if (params.get("name") in {"create_note", "append_note"}
-                and not adapter.settings.mcp_write_enabled):
+        name = params.get("name")
+        if name in ("create_note", "append_note", "capture_note") and name not in operations:
             return await _privacy_error_middleware(context, call_next)
-        if context.method == "tools/call" and (has_scope(arguments) or params.get("name") == "knowledge_query"):
-            name = params.get("name")
+        if context.method == "tools/call" and (has_scope(arguments) or name in ("knowledge_query", "capture_note")):
             try:
                 if name not in operations:
                     raise SpaceError("invalid_scope")
@@ -374,12 +378,16 @@ def _scoped_read_middleware(adapter):
                         try:
                             if type(arguments) is not dict or INVALID_SCOPED_JSON in arguments:
                                 raise InvalidReadRequest()
+                            if operations[name] == "capture":
+                                return execute_capture(adapter.operations, arguments, cancel=token)
                             if operations[name] in {"create", "append"}:
                                 from app.space_write_transport import execute_note_write
 
                                 return execute_note_write(adapter.operations, operations[name], arguments, cancel=token)
                             return execute_scoped(adapter.operations, operations[name], arguments,
                                                   resource_uris=True, cancel=token)
+                        except CaptureToolError:
+                            raise
                         except Exception as exc:
                             code, _, _ = public_error(exc)
                             raise ToolError(f"{code}: Operation failed.") from None
@@ -389,6 +397,11 @@ def _scoped_read_middleware(adapter):
                     result = await run_read(action, **cancellation)
                 return CallToolResult(content=[TextContent(type="text", text=json.dumps(result))],
                                       structured_content=result)
+            except CaptureCommitUnknown as exc:
+                return CallToolResult(is_error=True, structured_content=exc.identity, content=[TextContent(
+                    type="text",
+                    text="commit_unknown: Check the selected space and candidate path before another save.",
+                )])
             except Exception as exc:
                 code = str(exc).split(":", 1)[0] if isinstance(exc, ToolError) else public_error(exc)[0]
                 return CallToolResult(
@@ -432,6 +445,10 @@ class VaultBridgeMCPAdapter:
         self.semantic_indexer = semantic_indexer
         self.transport = transport
         self.operation_rate_limiter = operation_rate_limiter
+
+    @property
+    def capture_enabled(self) -> bool:
+        return self.settings.mcp_write_enabled and self.settings.knowledge_spaces_json is not None
 
     def _execute(self, operation: str, action: Callable[[], T], *, result_count: Callable[[T], int]) -> T:
         request_id = uuid4().hex
@@ -955,6 +972,18 @@ def _read_server(adapter, *, lifespan=None):
         """Run a bounded policy-authorized Knowledge Query over selected spaces."""
         raise ToolError("internal_error: Operation failed.")  # Raw middleware owns dispatch.
 
+    if adapter.capture_enabled:
+        @server.tool(annotations=NON_IDEMPOTENT_WRITE_ANNOTATIONS, structured_output=True)
+        def capture_note() -> OneSpaceOutput[CaptureOutput]:
+            """After user confirmation, save selected Markdown in one explicit space.
+
+            Generate a capture UUID before calling. If the response is missing or uncertain,
+            check Inbox/Captures/<capture_id>.md in that space before attempting another save.
+            """
+            raise ToolError("internal_error: Operation failed.")  # Raw middleware owns dispatch.
+
+        server._tool_manager.get_tool("capture_note").parameters = CaptureRequest.model_json_schema()
+
     @server.tool(annotations=READ_ONLY_ANNOTATIONS, structured_output=True)
     def list_notes(folder: Folder = "", limit: ListLimit = 50) -> ListNotesResult:
         """List contained Markdown notes in a vault-relative folder."""
@@ -1023,7 +1052,7 @@ def _read_server(adapter, *, lifespan=None):
             """Create a contained Markdown note without overwriting an existing note."""
             return adapter.create_note(title=title, folder=folder, content=content, tags=tags)
 
-        @server.tool(annotations=APPEND_NOTE_ANNOTATIONS, structured_output=True)
+        @server.tool(annotations=NON_IDEMPOTENT_WRITE_ANNOTATIONS, structured_output=True)
         def append_note(
             path: NotePath,
             content: AppendContent,
@@ -1071,7 +1100,6 @@ def _read_server(adapter, *, lifespan=None):
     from app.space_read_transport import (
         MCPNoteMatchOutput,
         MCPSemanticMatchOutput,
-        OneSpaceOutput,
         ScopedReadOutput,
         schema_union,
         scoped_request_schema,

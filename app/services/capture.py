@@ -16,7 +16,8 @@ _REQUIRED = frozenset({"content", "state", "capture_id", "captured_at"})
 _OPTIONAL = ("title", "source", "tags", "capture_type")
 _FIXED = frozenset({"capture_id", "capture_state", "captured_at", *_OPTIONAL})
 _FIELDS = _REQUIRED | set(_OPTIONAL) | {"metadata"}
-_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\Z")
+CAPTURE_ID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+_ID = re.compile(CAPTURE_ID_PATTERN)
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|\+00:00)\Z")
 
 
@@ -47,6 +48,30 @@ def _text(value, bound):
     return value
 
 
+def capture_content(value):
+    content = _text(value, 65_536)
+    if not content.strip():
+        raise CaptureValidationError()
+    return content
+
+
+def capture_text_metadata(request):
+    metadata = {}
+    for field, bound in (("title", 256), ("source", 2048), ("tags", 1024), ("capture_type", 64)):
+        if field not in request:
+            continue
+        value = request[field]
+        if field == "tags":
+            if type(value) not in (list, tuple):
+                raise CaptureValidationError()
+            if len(value) > 16:
+                raise CaptureValidationError("size_limit")
+            metadata[field] = [_text(tag, bound) for tag in value]
+        else:
+            metadata[field] = _text(value, bound)
+    return metadata
+
+
 class CaptureService:
     """Compose intake facts, delegate atomic Markdown creation, then enqueue indexing."""
 
@@ -57,9 +82,7 @@ class CaptureService:
     def _compose(self, request, *, _space_id=None):
         if not isinstance(request, Mapping) or not _REQUIRED <= request.keys() or request.keys() - _FIELDS:
             raise CaptureValidationError()
-        content = _text(request["content"], 65_536)
-        if not content.strip():
-            raise CaptureValidationError()
+        content = capture_content(request["content"])
         state, capture_id, timestamp = (request[field] for field in ("state", "capture_id", "captured_at"))
         if any(type(value) is not str for value in (state, capture_id, timestamp)):
             raise CaptureValidationError()
@@ -72,18 +95,7 @@ class CaptureService:
         metadata = {"capture_id": capture_id, "capture_state": state, "captured_at": timestamp[:19] + "Z"}
         if _space_id is not None:
             metadata.update(capture_provenance_version=2, capture_space_id=_space_id.value)
-        for field, bound in (("title", 256), ("source", 2048), ("tags", 1024), ("capture_type", 64)):
-            if field not in request:
-                continue
-            value = request[field]
-            if field == "tags":
-                if type(value) not in (list, tuple):
-                    raise CaptureValidationError()
-                if len(value) > 16:
-                    raise CaptureValidationError("size_limit")
-                metadata[field] = [_text(tag, bound) for tag in value]
-            else:
-                metadata[field] = _text(value, bound)
+        metadata.update(capture_text_metadata(request))
         extra = request.get("metadata", {})
         if not isinstance(extra, Mapping):
             raise CaptureValidationError()

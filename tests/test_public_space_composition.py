@@ -8,6 +8,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from io import BytesIO, StringIO
 from pathlib import Path
 
@@ -21,11 +22,13 @@ from app.core.ui_session import create_ui_session_token
 from app.main import create_app
 from app.mcp_http import create_mcp_http_transport
 from app.mcp_server import create_mcp_server
+from app.services.frontmatter import FrontmatterParser
 from app.services.knowledge_hygiene import KnowledgeHygieneRequest
 from app.services.knowledge_spaces import Capability, Dialect, SpaceError, SpaceId, SpaceRegistry
 from app.services.scoped_budget import CancellationToken
 from app.services.semantic_scheduler import SharedSemanticScheduler
 from app.services.shared_filesystem_watcher import SharedFilesystemWatcher
+from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import RuntimeSpaceIndexLifecycle
 from app.services.vault import AtomicCaptureError, VaultService
 from tests.test_policy_read_adapters import AUTH
@@ -291,6 +294,177 @@ def test_actual_production_stdio_runtime_and_write_gate(settings, write):
         "default", "research"}
     assert responses[3]["result"].get("isError", False) is not write
     assert not list(settings.vault_path.parent.glob("*-data"))
+
+
+def capture_arguments(**changes):
+    return {"space": "research", "capture_id": CAPTURE_ID, "title": "Conversation note",
+            "content": "# Selected Markdown\n\nCafé", "source": "https://example.test/article",
+            "tags": ["research", "reference"]} | changes
+
+
+def capture_frames(settings, transport, bodies):
+    if transport == "stdio":
+        return stdio(settings, bodies)
+    with TestClient(create_app(settings=settings)) as client:
+        return [http(client, body, version=transport).json() for body in bodies]
+
+
+@pytest.mark.parametrize("transport", ["stdio", "2026-07-28", "2025-11-25"])
+@pytest.mark.parametrize("named,writes", [(False, False), (False, True), (True, False), (True, True)])
+def test_capture_tool_inventory(settings, transport, named, writes):
+    configured = Settings(**{**settings.model_dump(),
+        "knowledge_spaces_json": settings.knowledge_spaces_json if named else None,
+        "mcp_http_enabled": True, "mcp_write_enabled": writes,
+    })
+    version = "2026-07-28" if transport == "stdio" else transport
+    listing = json.loads(frame(version=version))
+    listing["method"] = "tools/list"
+    del listing["params"]["name"], listing["params"]["arguments"]
+    response, called = capture_frames(configured, transport, [
+        json.dumps(listing).encode(), frame("capture_note", capture_arguments(), version=version),
+    ])
+    tools = {item["name"]: item for item in response["result"]["tools"]}
+    expected = {"list_notes", "read_note", "search_notes", "related_notes", "duplicate_candidates",
+                "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query"}
+    if writes:
+        expected.update({"create_note", "append_note"})
+    if named and writes:
+        expected.add("capture_note")
+        capture = tools["capture_note"]
+        assert set(capture["inputSchema"]["required"]) == {"space", "capture_id", "title", "content"}
+        assert capture["inputSchema"]["additionalProperties"] is False
+        assert not capture["annotations"]["readOnlyHint"] and not capture["annotations"]["idempotentHint"]
+        assert not called["result"].get("isError", False)
+    else:
+        assert called.get("result", {}).get("isError") or "error" in called
+        assert not list(settings.vault_path.parent.rglob("Captures"))
+    assert set(tools) == expected
+
+
+@pytest.mark.parametrize("transport", ["stdio", "2026-07-28", "2025-11-25"])
+def test_capture_success_conflict_and_rejection(settings, transport):
+    configured = settings.model_copy(update={"mcp_http_enabled": True, "mcp_write_enabled": True})
+    version = "2026-07-28" if transport == "stdio" else transport
+    data = capture_arguments()
+    missing_space = {key: value for key, value in data.items() if key != "space"}
+    payloads = [data, data | {"space": "default"}, data | {"content": "Other bytes"},
+                data | {"space": "unknown"}, missing_space, data | {"source": "https://user@example.test"},
+                data | {"content": "é" * 32_769}, data | {"tags": ["tag"] * 17},
+                data | {"capture_id": "../invalid"}, data | {"state": "draft"},
+                data | {"content": "\ud800"}]
+    bodies = [frame("capture_note", value, version=version) for value in payloads]
+    bodies.append(bodies[0].replace(b'"space": "research"', b'"space":"default","space":"research"'))
+    bodies.append(bodies[4].replace(b'"title":', b'"title":"duplicate","title":'))
+    results = [packet["result"] for packet in capture_frames(configured, transport, bodies)]
+    for sid, response in zip(("research", "default"), results[:2], strict=True):
+        assert response["structuredContent"] == {"space_id": sid, "result": {
+            "capture_id": CAPTURE_ID, "path": SOURCE, "status": "created", "index_state": "index_unavailable",
+        }}
+        target = settings.vault_path.parent / sid / SOURCE
+        markdown = target.read_text(encoding="utf-8")
+        parsed = FrontmatterParser.parse(markdown)
+        assert parsed.metadata["capture_space_id"] == sid
+        assert parsed.metadata["capture_provenance_version"] == 2
+        assert parsed.metadata["capture_state"] == "inbox"
+        assert parsed.metadata["source"] == data["source"] and parsed.metadata["tags"] == tuple(data["tags"])
+        assert markdown[parsed.body_offset:] == "\n" + data["content"]
+    codes = ["conflict", "scope_not_allowed", "invalid_request", "invalid_request", "size_limit", "size_limit",
+             "invalid_request", "invalid_request", "invalid_request", "invalid_request", "invalid_request"]
+    for response, code in zip(results[2:], codes, strict=True):
+        assert response["isError"] and "structuredContent" not in response
+        assert response["content"][0]["text"] == f"{code}: Operation failed."
+
+
+@pytest.mark.parametrize("version", ["2026-07-28", "2025-11-25"])
+def test_capture_http_unknown_returns_candidate_identity(settings, monkeypatch, version):
+    settings = settings.model_copy(update={"mcp_http_enabled": True, "mcp_write_enabled": True})
+    original = VaultService.create_capture_if_absent
+    calls = []
+
+    def uncertain(owner, **arguments):
+        calls.append(arguments["capture_id"])
+        original(owner, **arguments)
+        raise AtomicCaptureError("commit_unknown")
+
+    monkeypatch.setattr(VaultService, "create_capture_if_absent", uncertain)
+    with TestClient(create_app(settings=settings)) as client:
+        response = http(client, frame("capture_note", capture_arguments(), version=version), version=version)
+    result = response.json()["result"]
+    assert result["isError"] and result["content"][0]["text"].startswith("commit_unknown:")
+    assert result["structuredContent"] == {"space_id": "research", "capture_id": CAPTURE_ID, "path": SOURCE}
+    assert calls == [CAPTURE_ID]
+    assert (settings.vault_path.parent / "research" / SOURCE).exists()
+
+
+def test_capture_http_replay_and_qualified_index_failures(settings, backend, monkeypatch):
+    settings = policy(settings, indexing="enabled").model_copy(update={
+        "mcp_http_enabled": True, "mcp_write_enabled": True,
+    })
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            assert tz is UTC
+            return datetime(2026, 12, 8, tzinfo=UTC)
+
+    paths = []
+
+    def enqueue(_owner, path):
+        paths.append(path)
+        outcome = (True, False, RuntimeError("Private indexing failure"))[len(paths) - 1]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr("app.mcp_capture.datetime", Clock)
+    monkeypatch.setattr(RuntimeSpaceIndexLifecycle, "enqueue", enqueue)
+    ids = [CAPTURE_ID, "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
+    with TestClient(create_app(settings=settings)) as client:
+        results = [http(client, frame("capture_note", capture_arguments(capture_id=capture_id))).json()["result"]
+                   for capture_id in (ids[0], ids[0], *ids[1:])]
+    assert all(not result.get("isError", False) for result in results)
+    evidence = [result["structuredContent"]["result"] for result in results]
+    assert [row["status"] for row in evidence] == ["created", "already_applied", "created", "created"]
+    assert [row["index_state"] for row in evidence] == ["index_pending", *["index_unavailable"] * 3]
+    assert [(path.space_id.value, path.relative_path) for path in paths] == [
+        ("research", f"Inbox/Captures/{capture_id}.md") for capture_id in ids]
+
+
+@pytest.mark.parametrize("denial", ["write", "read", "capability", "unknown"])
+def test_capture_http_authorization_before_owner(settings, monkeypatch, denial):
+    settings = settings.model_copy(update={"mcp_http_enabled": True, "mcp_write_enabled": True})
+    if denial == "write":
+        settings = policy(settings, write="deny")
+    elif denial == "read":
+        settings = policy(settings, read="deny", write="deny")
+    elif denial == "capability":
+        settings = policy(settings, capabilities=[cap.value for cap in Capability if cap != Capability.CAPTURE])
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("denied capture reached owner access")
+
+    with TestClient(create_app(settings=settings)) as client:
+        monkeypatch.setattr(SpaceOperations, "_owners", forbidden)
+        data = capture_arguments(space="unknown" if denial == "unknown" else "research")
+        result = http(client, frame("capture_note", data)).json()["result"]
+    code = "capability_unavailable" if denial == "capability" else "scope_not_allowed"
+    assert result["isError"] and result["content"][0]["text"] == f"{code}: Operation failed."
+
+
+@pytest.mark.parametrize("code", ["size_limit", "unsafe_destination"])
+def test_capture_http_preserves_domain_rejections(settings, code):
+    settings = settings.model_copy(update={
+        "mcp_http_enabled": True, "mcp_write_enabled": True,
+        "max_note_bytes": 200 if code == "size_limit" else settings.max_note_bytes,
+    })
+    target = settings.vault_path.parent / "research" / SOURCE
+    if code == "unsafe_destination":
+        target.mkdir(parents=True)
+    data = capture_arguments(content="Body" * 100)
+    with TestClient(create_app(settings=settings)) as client:
+        result = http(client, frame("capture_note", data)).json()["result"]
+    assert result["isError"] and result["content"][0]["text"] == f"{code}: Operation failed."
+    assert not target.is_file()
 
 
 @pytest.mark.parametrize("command", [["search", "Independent", "--space", "research", "--json"],
