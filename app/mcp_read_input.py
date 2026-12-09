@@ -35,7 +35,7 @@ def _rejection_message(message):
     name = next((name for name in (
         "read_note", "list_notes", "search_notes", "related_notes", "duplicate_candidates",
         "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query",
-        "create_note", "append_note",
+        "create_note", "append_note", "capture_note",
     ) if name == original_params.get("name")), "read_note")
     method = "resources/read" if message.get("method") == "resources/read" else "tools/call"
     uri = original_params.get("uri")
@@ -101,7 +101,7 @@ def normalize_scoped_message(raw):
             # that the original envelope omitted selection.
             duplicate = duplicate or key in result
             scoped = scoped or key in SCOPE_FIELDS
-            scoped = scoped or (key == "name" and value == "knowledge_query")
+            scoped = scoped or (key == "name" and value in ("knowledge_query", "capture_note"))
             scoped = scoped or (key == "uri" and isinstance(value, str) and value.startswith("vaultbridge://space/"))
             resource = resource or (key == "method" and value == "resources/read")
             result[key] = value

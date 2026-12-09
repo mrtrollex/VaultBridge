@@ -33,9 +33,18 @@ def test_output_object_unions_survive_actual_sdk_discovery(tmp_path, settings, m
             return tools
 
     tools = asyncio.run(inspect())
-    assert len(tools) == (11 if writes else 9)
-    assert {"create_note", "append_note"}.issubset({tool.name for tool in tools}) is writes
+    capture_enabled = named and writes
+    names = {tool.name for tool in tools}
+    assert len(tools) == 9 + (2 if writes else 0) + capture_enabled
+    assert {"create_note", "append_note"}.issubset(names) is writes
+    assert ("capture_note" in names) is capture_enabled
     for tool in tools:
         assert tool.output_schema["type"] == "object", tool.name
-        assert len(tool.output_schema["anyOf"]) == 2, tool.name
-        assert all(branch["type"] == "object" for branch in tool.output_schema["anyOf"])
+        if tool.name == "capture_note":
+            assert set(tool.output_schema["required"]) == {"space_id", "result"}
+            assert set(tool.output_schema["$defs"]["CaptureOutput"]["required"]) == {
+                "capture_id", "path", "status", "index_state",
+            }
+        else:
+            assert len(tool.output_schema["anyOf"]) == 2, tool.name
+            assert all(branch["type"] == "object" for branch in tool.output_schema["anyOf"])

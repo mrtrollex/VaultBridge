@@ -637,7 +637,9 @@ The five VB-091 tools are `list_notes`, `read_note`, `search_notes`, `related_no
 `semantic_search` alias. Note content will also be readable as `text/markdown` through the contained
 `vaultbridge://note/{percent-encoded-vault-relative-path}` Resource template. The URI never exposes
 an absolute host path and is decoded through `VaultService`. VB-106 conditionally adds `create_note`
-and `append_note` when `MCP_WRITE_ENABLED=true`; no Prompts are included.
+and `append_note` when `MCP_WRITE_ENABLED=true`. In named composition, the same setting adds
+`capture_note` under the [VB-159 amendment](docs/adr/0004-mcp-integration.md#vb-159-named-mcp-quick-capture-amendment).
+No Prompts are included.
 
 Streamable HTTP is mounted through the official MCP SDK at fixed `/mcp` only when
 `MCP_HTTP_ENABLED=true`. The SDK owns protocol framing and DNS-rebinding protection through typed

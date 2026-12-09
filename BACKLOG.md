@@ -14,7 +14,7 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-07 to add the VB-158 design. This navigation does not alter any task's
+Updated 2026-12-08 to add the VB-159 preflight. This navigation does not alter any task's
 acceptance criteria or infer missing operator validation from code or release publication.
 The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
 [PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
@@ -23,6 +23,7 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 | --- | --- |
 | Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
 | Ready for implementation | [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1) builds on named Dashboard Quick Capture. |
+| In implementation | [VB-159 MCP Quick Capture](#vb-159--mcp-quick-capture--p1) adds one owner-approved tool in write-enabled named MCP. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
 | Deferred | VB-156D Knowledge Query and Relationships UI. VB-032 design/ADR and VB-033 section update endpoint. |
@@ -374,6 +375,87 @@ preview, and failure back to manual paste. Google's
 requires permission to edit the video's captions. That API therefore covers creator-authorized
 access. Evaluate permission and credential costs, quotas, privacy, representative missing/private
 and auto-generated caption cases, and who will maintain compatibility before scheduling work.
+
+### VB-159 — MCP Quick Capture — P1
+
+**Status:** Owner-approved on 2026-12-08. The
+[ADR 0004 amendment](docs/adr/0004-mcp-integration.md#vb-159-named-mcp-quick-capture-amendment)
+adds `capture_note` alongside `create_note` and `append_note` in **named composition only**, using
+the existing `MCP_WRITE_ENABLED=true` opt-in. This intentionally expands what that setting exposes
+for existing named deployments. The default read-only surface and the legacy write-enabled
+inventory retain their current contracts.
+
+**Goal:** Save one user-selected excerpt or note from an AI conversation to one explicitly chosen
+Knowledge Space as portable Markdown. The MCP client should obtain the user's confirmation of the
+destination and content before calling. Server authorization remains independent of client behavior.
+
+#### Contract
+
+- Register one tool, `capture_note`, for named stdio and named Streamable HTTP when MCP writes
+  are enabled. HTTP continues to require `MCP_HTTP_ENABLED` and the existing `/mcp` Bearer,
+  Host/Origin and peer rate-limit checks. Stdio uses the existing local process trust and operation
+  limiter. The Dashboard capture grant and CLI profiles keep their current contracts.
+- Accept a strict object with required `space`, `capture_id`, `title` and `content` strings and
+  optional `source` (HTTP(S) URL) and `tags` (string array). `space` is one configured ID, including
+  explicit `default` where authorized. The client generates a lowercase UUIDv4 `capture_id` per
+  intended save, as Dashboard Quick Capture does, so it can identify the candidate path even if
+  the response is lost. The server supplies UTC capture time and `inbox` state. Reject unknown
+  fields, explicit nulls, invalid UTF-8, duplicate members, non-finite values and invalid selection.
+  Classify `capture_note` in the existing strict MCP ingress before SDK parsing, including requests
+  with missing `space`, and require the exact validated shape before policy dispatch.
+- Require nonblank title and Markdown content. Apply existing capture limits (256 UTF-8 bytes
+  for title, 65,536 for content, 2,048 for source, at most 16 tags of at most 1,024 bytes each),
+  frontmatter limits and the configured final note limit. Reuse the Dashboard URL validation rules
+  for attribution, including rejection of credential-bearing URLs. Preserve the submitted Markdown
+  and tag order. URLs are stored as metadata and never fetched. Reuse capture validators where
+  possible and retain strict type and size handling without coercion or truncation.
+- Use `SpaceOperations.scoped_capture(WriteScope(...))` on the existing runtime. The resolver
+  checks read, write and `capture` capability before admission or owner work. The existing Capture
+  and Vault services own v2 provenance, canonical `Inbox/Captures/<capture_id>.md`, atomic
+  create-if-absent and collision handling. The existing scheduler receives only a new committed
+  capture's qualified path. Reuse the explicit MCP write cancellation and drain path. Named HTTP
+  borrows its parent runtime and named stdio uses its existing runtime and writer constraints.
+- Return a structured confirmed result of `{space_id, result: {capture_id, path, status, index_state}}`.
+  `path` is canonical, vault-relative and uses `/`. Preserve `created` versus exact-byte
+  `already_applied` and `index_pending` versus `index_unavailable`. Queue rejection, failure or
+  disabled indexing leaves the capture confirmed. Keep the existing scoped MCP safe error format
+  and indistinguishable unknown/denied scope errors. Preserve `conflict`, `unsafe_destination`,
+  `write_unavailable` and `commit_unknown` as distinct outcomes. A received `commit_unknown` is an
+  MCP tool error with structured `{space_id, capture_id, path}` evidence for the candidate artifact.
+  On an uncertain or missing response, the client reconciles that identity before any further
+  attempt. The UUID is a reconciliation identifier, with no promise of request-level
+  idempotency because the server supplies the timestamp. Never retry a write or generate a
+  replacement UUID on the client's behalf.
+
+#### Acceptance criteria
+
+- Assert exact tool inventories with writes off and on for legacy and named composition, through
+  real stdio and both supported Streamable HTTP protocol paths. Direct calls when the tool is
+  unavailable must perform zero policy, owner and queue work. Preserve existing tool schemas,
+  Resources, authentication, rate limiting, HTTP opt-in and read-only startup behavior.
+- Reject missing, malformed or ambiguous inputs at the MCP boundary. Cover scope and payload
+  duplicates before SDK parsing, invalid UTF-8, surplus arguments, blank fields, size limits and
+  invalid source URLs. Verify denied, unknown, read-only and capture-disabled spaces do no owner
+  or scheduler work and expose no registry membership or private data. Reuse the existing
+  MCP write-adapter and Dashboard Capture regressions.
+- Verify a real capture in an explicitly selected nondefault space and in explicit `default`.
+  Check one contained Markdown artifact with v2 provenance, the supplied content and metadata,
+  and matching canonical response identity. Cover mismatched and exact-byte collisions without
+  replacement, unsafe destinations, final note size, and one qualified enqueue per new commit.
+  Check disabled indexing, queue refusal and queue failure preserve confirmed saves.
+- Prove cancellation before mutation prevents the write and disconnect or cancellation during
+  a commit drains through the existing admission path. A confirmed commit or `commit_unknown`
+  survives late cancellation in the operation, and no response is required after disconnect.
+  Inject an uncertain commit and assert a distinct safe error while connected, no fallback write
+  or silent retry, and no enqueue based on an unconfirmed commit. Check errors and logs exclude
+  capture content, source, tags, credentials and host paths.
+- After approval, use the normal task and finish workflow, update the owning MCP docs for the
+  approved inventory, and require fresh review. Exercise the focused transport and real capture
+  cases on native Windows and Linux/WSL under the repository validation contract.
+
+**Out of scope:** Legacy MCP capture, new authentication or settings, new REST routes, new
+services or dependencies, automatic capture, promotion, deduplication, AI processing, write retries,
+new discovery tools, and unrelated release evidence or documentation corrections.
 
 ## Foundation
 
@@ -1908,6 +1990,9 @@ services, REST/MCP/dashboard changes, graph visualization, and note mutation.
   threshold, API, storage, model, chunking, or index behavior changed.
 
 ### VB-106 — MCP write parity and first-class TrueNAS MCP configuration — P1
+
+The original inventory below remains the legacy MCP contract. The owner-approved
+[VB-159 amendment](#vb-159--mcp-quick-capture--p1) adds one tool in write-enabled named composition.
 
 **Status:** Implemented on 2026-09-23 and published in `v1.3.0`. The then-inspected upstream TrueNAS package
 `1.0.2` selects image `1.3.0`, but delivery of the first-class MCP form fields remains separate.
@@ -4484,8 +4569,9 @@ reports retain their original pending-review exclusions; they do not claim relea
 3. One startup registry generation, one authoritative resolver, and `SpaceOperations` own all
    dispatch. Domain owners retain containment, ranking, writes and provenance. Adapters validate
    transport shapes only; credentials authenticate the deployment, not a tenant or per-user grant.
-4. Capture/promotion remain CLI-only. Extend their existing commands with explicit one-space
-   selection and v2 facts; do not add REST/MCP/dashboard capture or promotion in VB-152.
+4. Capture/promotion remained CLI-only in VB-152, with explicit one-space selection and v2 facts.
+   VB-157 later adds named Dashboard Capture and [VB-159](#vb-159--mcp-quick-capture--p1) adds
+   write-enabled named MCP Capture. Promotion remains CLI-only.
 5. Defer named Dashboard interaction to a separate later contract. In named mode fence the entire
    Dashboard/session surface, rather than leave a single-vault UI attached to raw owners.
 6. Do not enumerate the registry or expose labels. Callers obtain configured IDs from their

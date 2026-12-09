@@ -20,6 +20,7 @@ from app.api.private_reads import create_private_read_app
 from app.cli import _run_write_cli, main, run_capture, run_promote_apply, run_promote_review
 from app.core.config import Settings
 from app.main import create_app
+from app.mcp_capture import execute_capture
 from app.mcp_read_input import normalize_scoped_message
 from app.mcp_server import create_private_read_server
 from app.services.frontmatter import FrontmatterParser
@@ -223,7 +224,7 @@ def test_root_replacement_before_write(settings, runtime, operation):
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_write_tool_gate_only_two_tools(settings, runtime, enabled):
+def test_named_write_tool_gate(settings, runtime, enabled):
     configured = settings.model_copy(update={"mcp_write_enabled": enabled})
     server = create_private_read_server(settings=configured, operations=runtime.operations)
     async def listing():
@@ -231,7 +232,8 @@ def test_write_tool_gate_only_two_tools(settings, runtime, enabled):
             return await client.list_tools()
     tools = asyncio.run(listing()).tools
     names = {tool.name for tool in tools}
-    assert ({"create_note", "append_note"} <= names) is enabled
+    write_names = {"create_note", "append_note", "capture_note"}
+    assert names & write_names == (write_names if enabled else set())
     assert not names & {"capture", "promote", "delete_note", "move_note"}
     if enabled:
         for entry in tools:
@@ -442,6 +444,19 @@ def test_cancel_before_owner_and_after_commit(runtime, monkeypatch, operation):
     assert result["result"]["status"] in {"created", "appended"}
 
 
+def test_capture_cancelled_before_mutation(runtime, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("cancelled capture reached mutation")
+
+    monkeypatch.setattr(VaultService, "create_capture_if_absent", forbidden)
+    token = CancellationToken()
+    token.cancel()
+    with pytest.raises(SpaceError, match="operation_cancelled"):
+        execute_capture(runtime.operations, {"space": "research", "capture_id": CAPTURE_ID,
+                        "title": "Capture", "content": "Body"}, cancel=token)
+    assert not (root(runtime) / SOURCE).exists()
+
+
 def test_ambiguous_capture_and_late_cancel_evidence(runtime, settings, monkeypatch):
     original = VaultService.create_capture_if_absent
     def uncertain(owner, **arguments):
@@ -529,13 +544,16 @@ def test_frozen_operation_ids_and_schema_alternatives(settings, runtime):
     public.state.space_runtime.shutdown()
 
 
-@pytest.mark.parametrize("operation", ["create", "append"])
+@pytest.mark.parametrize("operation", ["create", "append", "capture"])
 @pytest.mark.parametrize("version", ["2026-07-28", "2025-11-25"])
 def test_http_explicit_write_disconnect_drains_commit(settings, runtime, monkeypatch, operation, version):
     entered, release, cancelled = threading.Event(), threading.Event(), threading.Event()
     if operation == "append":
         (root(runtime) / "Notes/Target.md").write_bytes(b"Original")
-    original = getattr(VaultService, operation + "_note")
+    mutation = "create_capture_if_absent" if operation == "capture" else operation + "_note"
+    arguments = ({"space": "research", "capture_id": CAPTURE_ID, "title": "Capture", "content": "Body"}
+                 if operation == "capture" else body(operation, space="research"))
+    original = getattr(VaultService, mutation)
     cancel = CancellationToken.cancel
     def blocked(owner, **arguments):
         result = original(owner, **arguments)
@@ -545,14 +563,14 @@ def test_http_explicit_write_disconnect_drains_commit(settings, runtime, monkeyp
     def signal(token):
         cancelled.set()
         cancel(token)
-    monkeypatch.setattr(VaultService, operation + "_note", blocked)
+    monkeypatch.setattr(VaultService, mutation, blocked)
     monkeypatch.setattr(CancellationToken, "cancel", signal)
     server, app = transport_for(settings, runtime)
     async def invoke():
         async with server.session_manager.run():
             closed, sent = asyncio.Event(), []
             task = asyncio.create_task(http_request(app,
-                rpc(operation, body(operation, space="research"), version),
+                rpc(operation, arguments, version),
                 version=version, disconnected=closed, sent=sent))
             try:
                 assert await asyncio.to_thread(entered.wait, 5)
@@ -568,7 +586,7 @@ def test_http_explicit_write_disconnect_drains_commit(settings, runtime, monkeyp
                     pass
             assert sent == [] and runtime.admission._active_thread is None
     asyncio.run(invoke())
-    assert (root(runtime) / "Notes/Target.md").exists()
+    assert (root(runtime) / (SOURCE if operation == "capture" else "Notes/Target.md")).exists()
 
 
 @pytest.mark.parametrize("operation", ["create", "append"])

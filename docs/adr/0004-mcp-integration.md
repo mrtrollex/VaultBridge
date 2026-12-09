@@ -3,6 +3,7 @@
 > Implementation context (2026-11-19): The initial five-tool/read-only phase below is historical. HTTP transport, additional read tools
 > and opt-in create/append have since shipped; see [current MCP behavior](../MCP.md).
 > This notice preserves the original phased decision rather than authorizing new operations.
+> The [VB-159 amendment](#vb-159-named-mcp-quick-capture-amendment) extends the named write surface.
 
 - **Status:** Accepted
 - **Date:** 2026-09-07
@@ -338,6 +339,21 @@ When write tools are separately approved, they must preserve all current rules:
   on client UI behavior.
 
 No write tool is registered in VB-091, so there is no hidden write-enable setting in that task.
+
+### VB-159 named MCP Quick Capture amendment
+
+The owner accepted this amendment on 2026-12-08. `MCP_WRITE_ENABLED=true` exposes one additional
+tool, `capture_note`, in named stdio and named Streamable HTTP. This intentionally expands the
+named write opt-in. The default read-only and legacy tool inventories retain their contracts.
+
+For this tool, the Markdown write uses `SpaceOperations.scoped_capture` and its existing
+Capture and Vault services. The same credential and transport boundaries apply, and an explicit
+single space must authorize read, write and `capture` before admission. The client confirms the
+content and destination and generates the capture UUID. Capture retains the v2 inbox artifact,
+non-replacing commit and new-commit-only index enqueue. The response distinguishes confirmed
+creation or exact-byte replay from an unknown commit. An unknown commit returns candidate artifact
+identity for manual reconciliation. The adapter performs no write retry. The full contract and
+qualification criteria are in [VB-159](../../BACKLOG.md#vb-159--mcp-quick-capture--p1).
 
 ## Error mapping
 
