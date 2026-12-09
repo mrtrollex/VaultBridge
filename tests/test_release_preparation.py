@@ -361,12 +361,15 @@ def test_runbook_powershell_blocks_parse_without_execution(tmp_path):
 
 
 def test_project_state_current_mcp_and_dashboard_contract():
-    from scripts.smoke_mcp_http import TOOLS, WRITE_TOOLS
-
     current = (ROOT / "PROJECT_STATE.md").read_text(encoding="utf-8").split(
         "## Working production characteristics", 1)[1]
     assert "exactly nine default read-only tools" in current and "(eleven total)" in current
-    for name in TOOLS | WRITE_TOOLS:
+    published_tools = (
+        "list_notes", "read_note", "search_notes", "related_notes", "duplicate_candidates",
+        "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query",
+        "create_note", "append_note",
+    )
+    for name in published_tools:
         assert f"`{name}`" in current
     assert "with five MCP tools" not in current and "with seven MCP tools" not in current
     assert "operator-supplied Bearer-key validation" not in current

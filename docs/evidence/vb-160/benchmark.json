@@ -1,0 +1,316 @@
+{
+  "source": {
+    "head": "3ac98f145c09d5b57ba48f691c54d0b3ce8a3f90",
+    "git_visible_delta_sha256": "0ecbf896bdd59e1aee8e1fbf08c4265e9629d1e90522bec3e76213ddc28a4365",
+    "raw_tracked_sha256": "94c72d8680edd7eec773a32990d35def5af944397e88e185d3aec9263f9f2b01"
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.10",
+  "mcp": "2.3.0",
+  "profile": "legacy-default",
+  "protocol": "2026-07-28",
+  "warmup_sets": 10,
+  "measured_sets": 50,
+  "results": [
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 9312,
+      "p50_ms": 1.945,
+      "p95_ms": 2.301
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 9073,
+      "p50_ms": 5.223,
+      "p95_ms": 6.203
+    },
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 37248,
+      "p50_ms": 7.752,
+      "p95_ms": 8.791
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 4,
+      "calls": 1,
+      "result_bytes": 35710,
+      "p50_ms": 18.069,
+      "p95_ms": 21.536
+    },
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 74496,
+      "p50_ms": 15.51,
+      "p95_ms": 18.98
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 8,
+      "calls": 1,
+      "result_bytes": 71226,
+      "p50_ms": 34.346,
+      "p95_ms": 44.882
+    },
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 35569,
+      "p50_ms": 2.206,
+      "p95_ms": 3.003
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 35328,
+      "p50_ms": 5.842,
+      "p95_ms": 7.99
+    },
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 142276,
+      "p50_ms": 8.622,
+      "p95_ms": 9.641
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 4,
+      "calls": 1,
+      "result_bytes": 140730,
+      "p50_ms": 19.179,
+      "p95_ms": 21.696
+    },
+    {
+      "transport": "stdio",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 284552,
+      "p50_ms": 17.042,
+      "p95_ms": 19.326
+    },
+    {
+      "transport": "stdio",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 8,
+      "calls": 1,
+      "result_bytes": 281266,
+      "p50_ms": 43.883,
+      "p95_ms": 51.213
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 9312,
+      "p50_ms": 8.134,
+      "p95_ms": 9.588
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 9073,
+      "p50_ms": 8.076,
+      "p95_ms": 9.446
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 4096,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 9312,
+      "p50_ms": 8.428,
+      "p95_ms": 9.63
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 37248,
+      "p50_ms": 29.447,
+      "p95_ms": 37.348
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 4,
+      "calls": 1,
+      "result_bytes": 35710,
+      "p50_ms": 20.425,
+      "p95_ms": 26.364
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 4096,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 37248,
+      "p50_ms": 29.143,
+      "p95_ms": 48.656
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 4096,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 74496,
+      "p50_ms": 65.844,
+      "p95_ms": 123.837
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 4096,
+      "notes": 8,
+      "calls": 1,
+      "result_bytes": 71226,
+      "p50_ms": 41.263,
+      "p95_ms": 56.67
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 4096,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 74496,
+      "p50_ms": 64.044,
+      "p95_ms": 129.827
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 35569,
+      "p50_ms": 8.861,
+      "p95_ms": 10.643
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 35328,
+      "p50_ms": 9.406,
+      "p95_ms": 11.73
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 16384,
+      "notes": 1,
+      "calls": 1,
+      "result_bytes": 35569,
+      "p50_ms": 9.164,
+      "p95_ms": 12.351
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 142276,
+      "p50_ms": 31.141,
+      "p95_ms": 40.994
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 4,
+      "calls": 1,
+      "result_bytes": 140730,
+      "p50_ms": 21.031,
+      "p95_ms": 26.117
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 16384,
+      "notes": 4,
+      "calls": 4,
+      "result_bytes": 142276,
+      "p50_ms": 30.297,
+      "p95_ms": 74.981
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "sequential",
+      "note_bytes": 16384,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 284552,
+      "p50_ms": 67.005,
+      "p95_ms": 114.414
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "batch",
+      "note_bytes": 16384,
+      "notes": 8,
+      "calls": 1,
+      "result_bytes": 281266,
+      "p50_ms": 45.076,
+      "p95_ms": 52.013
+    },
+    {
+      "transport": "loopback-http",
+      "mode": "concurrent",
+      "note_bytes": 16384,
+      "notes": 8,
+      "calls": 8,
+      "result_bytes": 284552,
+      "p50_ms": 63.149,
+      "p95_ms": 116.575
+    }
+  ]
+}

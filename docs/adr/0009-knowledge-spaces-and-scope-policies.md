@@ -205,6 +205,9 @@ Authorize selected spaces before containment, existence tests, reads, candidate 
 inspection. A result must derive only from selected readable spaces:
 
 - `read_note` reads one qualified note; missing-note detail is available only after space permission.
+- VB-160's MCP `read_notes` applies that same permission to each of up to eight paths in one
+  selected space. Omission selects only `default`. The result qualifies its paths with one
+  `space_id`; scope denial occurs before any note work and contributes no rows.
 - List/search/query operate only through selected owners; limits and counts apply only to their
   authorized candidate universe. There are no global private-space totals.
 - Outgoing relationships and backlinks are local to the selected source/target space. Internal

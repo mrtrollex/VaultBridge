@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-160/README.md",
+      "sha256": "a51397a249fd0aa4c9e21dbabdc3a3ddc0462a2675462b60ef567c5e858d6afc",
+      "references": [
+        "docs/evidence/vb-160/qualification.json",
+        "docs/evidence/vb-160/benchmark.json",
+        "docs/evidence/vb-160/review-remediation.md",
+        "docs/evidence/vb-160/remediation.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb-160/qualification.json",
+      "sha256": "f4046828152a7456f598b83f524b96efe8e1f04779911aead95a387787906d32"
+    },
+    {
+      "path": "docs/evidence/vb-160/benchmark.json",
+      "sha256": "f0dcd8643bfb110d7d5caa9bcb6a0301b8d8f96b0fa6eb34af8e6ddf4c8646b8"
+    },
+    {
+      "path": "docs/evidence/vb-160/review-remediation.md",
+      "sha256": "cbd4a77b39f2cdcf3195b3cc42cf6f8cdd464848568d20051994dfd250a68119"
+    },
+    {
+      "path": "docs/evidence/vb-160/remediation.json",
+      "sha256": "6541baa37867fd9a28c45dafc18806ce2e3fe04399a5dbc97e529f6a26868213"
+    }
+  ]
+}

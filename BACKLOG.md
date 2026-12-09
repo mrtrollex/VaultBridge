@@ -14,7 +14,7 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-08 to add the VB-159 preflight. This navigation does not alter any task's
+Updated 2026-12-09 to add the VB-160 preflight. This navigation does not alter any task's
 acceptance criteria or infer missing operator validation from code or release publication.
 The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
 [PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
@@ -24,6 +24,7 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 | Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
 | Ready for implementation | [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1) builds on named Dashboard Quick Capture. |
 | In implementation | [VB-159 MCP Quick Capture](#vb-159--mcp-quick-capture--p1) adds one owner-approved tool in write-enabled named MCP. |
+| In implementation | [VB-160 Batch Note Reading](#vb-160--batch-note-reading) adds one owner-approved, bounded, read-only MCP tool for explicitly selected notes. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
 | Deferred | VB-156D Knowledge Query and Relationships UI. VB-032 design/ADR and VB-033 section update endpoint. |
@@ -456,6 +457,147 @@ destination and content before calling. Server authorization remains independent
 **Out of scope:** Legacy MCP capture, new authentication or settings, new REST routes, new
 services or dependencies, automatic capture, promotion, deduplication, AI processing, write retries,
 new discovery tools, and unrelated release evidence or documentation corrections.
+
+### VB-160 — Batch Note Reading
+
+**Status:** Preflight complete on 2026-12-09. The owner approved implementation and the default
+read-only inventory expansion in both compositions. Independent review is pending.
+
+**Goal:** Retrieve a short set of known Markdown notes from one Knowledge Space in a single
+MCP tool call. Use the existing single-note read path for each item.
+
+#### Preflight decision
+
+The current omitted `read_note` adapter uses the default-only compatibility read. Explicit
+`space` uses `SpaceOperations.read_note` with a qualified path. Both delegate containment,
+Markdown validation and the configured single-note limit to `VaultService.read_note`.
+`SpaceOperations.read_note` already authorizes the space and `READ_NOTE` before admission
+and owner access. A serial loop over that method can serve the batch in both compositions
+without a new domain operation, permission, storage format or concurrency mechanism.
+[MCP integration ADR](docs/adr/0004-mcp-integration.md#tool-surface),
+[Knowledge Spaces ADR](docs/adr/0009-knowledge-spaces-and-scope-policies.md),
+[runtime cleanup ADR](docs/adr/0010-safety-first-e6-cleanup-outcomes.md).
+
+Clients can already issue independent `read_note` calls, and some hosts can request several
+tools in one model turn. For example, the Responses API supports multiple MCP calls in one
+API request, with a remote request for each tool invocation. MCP removed JSON-RPC batching in
+revision 2025-06-18. A dedicated batch gives clients one invocation, one ordered result and
+one aggregate size bound even when the host schedules calls sequentially. Independent calls
+remain useful for notes in different spaces, over-budget batches and isolated retries.
+Parallel client calls may already reduce elapsed time, so lower latency is an open measurement.
+[Responses API MCP calls](https://developers.openai.com/api/docs/guides/tools-connectors-mcp#step-2-calling-tools),
+[MCP 2025-06-18 changelog](https://modelcontextprotocol.io/specification/2025-06-18/changelog).
+
+#### Accepted contract
+
+- Add one tool, `read_notes`, with the existing read-only annotations in legacy and named
+  stdio and Streamable HTTP, with writes off or on. This intentionally grows the default
+  read-only inventory from nine to ten. Preserve the existing HTTP opt-in, transport auth,
+  rate-limit boundaries, tool schemas, Resources and write gates. Existing request limiting
+  charges one batch invocation per applicable limiter. That permits up to eight note-read
+  attempts per admitted call, a deliberate tradeoff for a small fixed bound.
+- Accept only `{"paths":["Notes/Plan.md","Notes/Decisions.md"],"space":"research"}` and the
+  same shape with `space` omitted. Omission selects only `default` in both compositions.
+  An explicit `space` uses the existing singular ID grammar and authorization, including
+  explicit `default`. Reject null, plural, wildcard, nested and conflicting selections
+  with `invalid_scope`. Reject other unknown arguments with `invalid_request`. Classify
+  `read_notes` by tool name at the existing strict raw MCP ingress even without `space`.
+  Reject duplicate JSON members, invalid Unicode and non-finite numbers before SDK
+  coercion or dispatch, using the existing sanitized ingress rejection.
+- Require a JSON array of 1–8 strings. Each must be 1–1,024 UTF-8 bytes and use canonical
+  vault-relative Markdown spelling with literal `/` separators and a case-insensitive
+  `.md` suffix. Reject absolute or drive paths, backslashes, colons, control characters,
+  surrounding whitespace, empty segments and `.` or `..` segments. Paths are literal
+  filenames with no URI decoding, glob expansion, or title/alias lookup. Reject exact
+  duplicate inputs with `invalid_request`. Use the same error for array and path
+  syntax failures. Validate the entire array before policy,
+  admission or filesystem work. The eight-entry ceiling keeps each invocation small, and
+  the path byte bound matches qualified single-note input.
+- Use `SpaceOperations.read_note` with the same selected space for each item, in request
+  order, through the existing MCP read execution and cancellation boundary. Let each
+  single read authorize and enter its existing admission and resource owner. Check
+  cancellation before each read and before publishing the response, and let an in-flight
+  read drain on disconnect or shutdown through the existing owner. The first authorization
+  failure aborts before any owner lookup, root probe or file read. Unknown and denied
+  spaces both return `scope_not_allowed`. Missing `READ_NOTE` returns
+  `capability_unavailable`. No default retry, other-space lookup, indexing or folder discovery.
+- Return structured `{space_id, result: {notes: [...]}}` plus the existing JSON text
+  compatibility representation. Return one row per input position in request order.
+  Success is `{status: "ok", path, content}` with the service-verified canonical path
+  (forward slashes) and the existing read service's Markdown content. Compare the
+  verified identity to the requested spelling exactly before returning content. If
+  they differ, return `{status: "note_unavailable"}` for that position. This also handles
+  contained symlink aliases or alternate case spellings without collapsing valid
+  case-distinct files on case-sensitive filesystems. Independent reads do not promise
+  a point-in-time snapshot.
+- Use `{status: "note_unavailable"}` for expected note-level missing or invalid/unsafe
+  paths after authorization. Use `{status: "size_limit"}` when the current per-note
+  `MAX_NOTE_BYTES` check reports an oversized note. These rows carry no path, content
+  or message, and the tool returns a normal structured result even if all rows fail
+  this way. When the single-read boundary reports operational unavailability, including
+  I/O or decoding failures it cannot distinguish safely from a failed space binding,
+  abort the batch with `space_unavailable`. Cancellation, rate limiting and unexpected
+  errors also abort using the existing safe tool error mapping. Whole-call errors
+  contain no rows, selected IDs, requested paths, roots, credentials, content or raw
+  exception text. Logs use existing sanitized operation fields.
+- Cap the aggregate serialized MCP tool result at **512 KiB (524,288 bytes), inclusive**.
+  Count the compact ASCII-escaped JSON encoding of the success result object with
+  `structuredContent` and its matching JSON text block in `content`. Serialize the
+  embedded JSON with the same compact ASCII-escaped rules. This budget includes both
+  copies, JSON escaping, paths, status rows and the result envelope. It excludes
+  JSON-RPC routing, transport framing and HTTP headers. Enforce it while accumulating
+  rows and ensure the actual tool result serialized by each transport also fits before
+  publishing. On overflow, stop reading and return a whole-call
+  `size_limit` tool error with no note data. The client can split the batch or fall
+  back to `read_note` for an individually readable note that cannot fit. This cap
+  bounds the response independently of the configured per-note limit. Keep both
+  batch constants fixed in the initial release.
+
+#### Implementation acceptance
+
+- Assert the exact inventory addition across legacy/named and writes off/on through real
+  stdio and the supported Streamable HTTP protocol paths. Cover discovery schema,
+  read-only annotations, structured/text agreement and the existing single-note and
+  Resource contracts. Update the owning MCP inventory documentation and smoke assertions
+  with the runtime change.
+- Cover default and explicit selection, same-path notes in two spaces, and a denied
+  default with another permitted space available. Assert zero policy, admission and
+  owner work for malformed input, including a bad last path, duplicate keys before
+  coercion, duplicate paths and count/UTF-8 boundaries. Assert zero admission and owner
+  work for unknown, denied or capability-disabled selections.
+- Verify canonical nested paths and Markdown parity, ordered mixed and all-row failures,
+  per-note size limits, foreign paths and symlink containment, and exact spelling on
+  Windows and native Linux/WSL. Exercise strings with multibyte characters and JSON
+  escapes, the exact aggregate limit and one byte over. Assert no data or later reads
+  on overflow or batch-wide failure, and no new reads after cancellation. Reuse existing
+  transport and runtime regressions for authorization, disconnect, admission and cleanup.
+- Run the repository task and finish workflow and obtain fresh review for implementation.
+  Keep the benchmark results with implementation evidence before making performance claims.
+
+#### Reproducible benchmark for implementation
+
+Use the existing MCP SDK client and test fixtures with a disposable vault of eight
+deterministically generated 4 KiB UTF-8 Markdown files and a second set of eight 16 KiB
+files named `fixture-01.md` through `fixture-08.md` in separate size directories. Fill
+each with a distinct numbered Markdown heading followed by repeated ASCII body text
+trimmed to the exact byte size. Use a legacy default-only disposable server with an
+initialized real stdio client and loopback Streamable HTTP on the same machine. For
+each transport and file size, compare the same ordered set of the first 1, 4 and 8
+paths via sequential `read_note` calls versus one `read_notes` call. For HTTP also run
+independent calls issued concurrently by the client with at most eight in flight.
+Use the same server build, scope, synthetic data and rate-limit configuration for each
+pair, with a benchmark-only allowance high enough to avoid throttling. Verify all
+returned path/content pairs match. Exclude startup and discovery, use 10 warm-up and
+50 measured sets per mode with rotating mode order, and time from request dispatch
+to the final decoded result using a monotonic clock. Record transport/protocol, profile,
+platform, revision, invocation count, bytes received, p50 and p95 per complete set.
+A single-item control shows the overhead of the batch wrapper. This preflight contains
+no batch measurements.
+
+**Out of scope:** Changes to `read_note`, cross-space batches, new REST/CLI/Dashboard
+surfaces, Resources, settings, dependencies, storage or infrastructure, automatic
+retrieval, summarization, context generation, folder traversal, parallel server reads
+and Knowledge Context Export.
 
 ## Foundation
 

@@ -210,6 +210,7 @@ def test_sdk_v2_server_advertises_exact_read_only_surface_and_no_prompts(tmp_pat
         "knowledge_query",
         "list_notes",
         "read_note",
+        "read_notes",
         "search_notes",
         "related_notes",
         "duplicate_candidates",
@@ -243,6 +244,7 @@ def test_write_enabled_surface_adds_exact_write_tools_with_annotations(tmp_path)
         "knowledge_query",
         "list_notes",
         "read_note",
+        "read_notes",
         "search_notes",
         "related_notes",
         "duplicate_candidates",
@@ -388,7 +390,8 @@ def test_tool_schemas_keep_adr_defaults_and_bounds(tmp_path):
     tools = run_client(server, lambda client: client.list_tools()).tools
     # Omitted-scope schemas are the first complete alternative. Explicit reads
     # intentionally have different bounds; the frozen legacy branch is intact.
-    by_name = {tool.name: tool.input_schema["anyOf"][0] for tool in tools if tool.name != "knowledge_query"}
+    by_name = {tool.name: tool.input_schema["anyOf"][0] for tool in tools
+               if tool.name not in {"knowledge_query", "read_notes"}}
 
     assert by_name["list_notes"]["properties"]["limit"] | {} == {
         "default": 50,
@@ -919,6 +922,7 @@ def test_official_client_stdio_round_trip_and_clean_eof_shutdown(tmp_path):
         "knowledge_query",
         "list_notes",
         "read_note",
+        "read_notes",
         "search_notes",
         "related_notes",
         "duplicate_candidates",

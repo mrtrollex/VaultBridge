@@ -324,7 +324,7 @@ def test_capture_tool_inventory(settings, transport, named, writes):
         json.dumps(listing).encode(), frame("capture_note", capture_arguments(), version=version),
     ])
     tools = {item["name"]: item for item in response["result"]["tools"]}
-    expected = {"list_notes", "read_note", "search_notes", "related_notes", "duplicate_candidates",
+    expected = {"list_notes", "read_note", "read_notes", "search_notes", "related_notes", "duplicate_candidates",
                 "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query"}
     if writes:
         expected.update({"create_note", "append_note"})

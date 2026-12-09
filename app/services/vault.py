@@ -176,6 +176,10 @@ class NoteTooLargeError(VaultServiceError):
     """A note exceeds the configured size limit."""
 
 
+class NoteReadBudgetExceeded(VaultServiceError):
+    """A read would exceed the caller's source byte budget."""
+
+
 class NoteUnavailableError(VaultServiceError):
     """A verified read could not establish stable note bytes."""
 
@@ -1113,7 +1117,7 @@ class VaultService:
                 yield from walk(self.vault_root, "", root_fd)
 
     def read_verified_markdown_snapshot(
-        self, path: str, *, fact: BoundedMarkdownPathFact | None = None,
+        self, path: str, *, fact: BoundedMarkdownPathFact | None = None, max_source_bytes: int | None = None,
     ) -> NoteReadResult:
         """Read one canonical note through pinned, read-only handles with race checks."""
         if fact is None:
@@ -1165,10 +1169,21 @@ class VaultService:
                         raise NoteUnavailableError("note_unavailable")
                     if fact is not None and self._bounded_identity(before) != fact.file_identity:
                         raise NoteUnavailableError("note_unavailable")
-                    data = stream.read(self.max_note_bytes + 1)
+                    read_limit = self.max_note_bytes
+                    if max_source_bytes is not None:
+                        if before.st_size > self.max_note_bytes:
+                            raise NoteTooLargeError("Note is too large")
+                        if before.st_size > max_source_bytes:
+                            raise NoteReadBudgetExceeded()
+                        read_limit = min(read_limit, max_source_bytes)
+                    data = stream.read(read_limit + 1)
                     after = os.fstat(stream.fileno())
                 if len(data) > self.max_note_bytes:
                     raise NoteTooLargeError("Note is too large")
+                if max_source_bytes is not None and len(data) > max_source_bytes:
+                    if after.st_size > self.max_note_bytes:
+                        raise NoteTooLargeError("Note is too large")
+                    raise NoteReadBudgetExceeded()
                 if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
                     after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
                 ) or len(data) != after.st_size:
@@ -1746,22 +1761,38 @@ class VaultService:
         opening, closing = marker_prefixes
         return data.count(opening) == data.count(closing) == data.count(block) == 1
 
-    def read_note(self, path: str) -> NoteReadResult:
+    def read_note(self, path: str, *, max_source_bytes: int | None = None) -> NoteReadResult:
+        if max_source_bytes is not None:
+            return self._read_owned_note(path, max_source_bytes=max_source_bytes)
         if _PRIVATE_NOTE_READS.get():
             return self._read_owned_note(path)
         note_path = self.resolve_path(path)
         self._ensure_markdown(note_path)
         return NoteReadResult(path=self._relative_path(note_path), content=self._read_text(note_path))
 
-    def _read_owned_note(self, path: str) -> NoteReadResult:
+    def _read_owned_note(self, path: str, *, max_source_bytes: int | None = None) -> NoteReadResult:
         """Qualified read through this vault's retained descriptor/stream owner."""
-        note_path = self.resolve_path(path)
+        try:
+            note_path = self.resolve_path(path)
+        except RuntimeError as exc:
+            # Python 3.12 pathlib reports ELOOP as RuntimeError. The bounded
+            # read treats this unsafe path as an item failure.
+            if (max_source_bytes is None or type(exc) is not RuntimeError
+                    or not str(exc).startswith("Symlink loop from ")):
+                raise
+            raise VaultValidationError("Unsafe path") from None
         self._ensure_markdown(note_path)
         if not note_path.exists() or not note_path.is_file():
             raise NoteNotFoundError("Note not found")
         relative = self._relative_path(note_path)
+        canonical = relative.replace("\\", "/")
         try:
-            result = self.read_verified_markdown_snapshot(relative.replace("\\", "/"))
+            if max_source_bytes is None:
+                result = self.read_verified_markdown_snapshot(canonical)
+            else:
+                if canonical != path:
+                    raise VaultValidationError("Note path is not canonical")
+                result = self.read_verified_markdown_snapshot(canonical, max_source_bytes=max_source_bytes)
         except NoteUnavailableError as error:
             raise OSError("Note unavailable") from error
         # Preserve Path.read_text's universal-newline semantics for qualified
