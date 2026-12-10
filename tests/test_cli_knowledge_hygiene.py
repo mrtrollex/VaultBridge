@@ -16,7 +16,7 @@ from app.repositories.semantic import SemanticRepository
 from app.services import knowledge_hygiene as d
 from app.services.semantic_search import FastEmbedder, SemanticSearchService
 from app.services.vault import VaultService
-from tests.test_api import auth
+from tests.test_api import auth, client_for
 from tests.test_api_knowledge_hygiene import PRIVATE, ROUTE, injected_client, result_fixture, wire_json
 from tests.test_cli import service_for, settings_for
 from tests.test_mcp_knowledge_hygiene import invoke, server_for
@@ -133,7 +133,7 @@ def test_failure_boundary(tmp_path, monkeypatch, capsys, failure, code, message)
 def test_internal_failures_stay_private(tmp_path, monkeypatch, capsys, stage):
     failure = Mock(side_effect=RuntimeError(PRIVATE))
     if stage == "construction":
-        monkeypatch.setattr(cli, "semantic_search_service_from_settings", failure)
+        monkeypatch.setattr(cli, "compose_persisted_space_reads", failure)
     else:
         injected_runner(monkeypatch)
         monkeypatch.setattr(cli, "serialize_hygiene_result", failure)
@@ -234,7 +234,7 @@ def test_real_cli_is_read_only_including_construction(tmp_path, monkeypatch, cap
         monkeypatch.setattr(SemanticRepository, name, forbidden)
     monkeypatch.setattr(FastEmbedder, "embed", forbidden)
     monkeypatch.setattr(FastEmbedder, "resolve_embedding_fingerprint", forbidden)
-    monkeypatch.setattr(cli, "BackgroundSemanticIndexer", forbidden)
+    monkeypatch.setattr("app.services.semantic_scheduler.SharedSemanticScheduler.start", forbidden)
     before = snapshot(tmp_path)
     code = cli.main(["hygiene", "scan", "--json", "--duplicate-source-limit", "1",
                      "--semantic-candidates", "--inspect-derived-index"], settings=settings)
@@ -259,8 +259,7 @@ def snapshot(root):
 
 
 def test_real_domain_cli_transport_parity(tmp_path, monkeypatch, capsys):
-    rest, _ = injected_client(tmp_path)
-    rest.app.dependency_overrides.clear()
+    rest = client_for(tmp_path)
     state = rest.app.state
     (state.settings.vault_path / "a.md").write_text("---\naliases: [private, private]\n---\n[[missing]]")
     request = d.KnowledgeHygieneRequest(duplicate_source_limit=1, semantic_candidates=True, inspect_derived_index=True)

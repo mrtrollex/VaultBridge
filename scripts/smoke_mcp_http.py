@@ -196,6 +196,8 @@ def start_container(
         "--env",
         "SEMANTIC_WATCH_ENABLED=false",
         "--env",
+        "STORAGE_IDENTITY_FILE=/tmp/verified-smoke-storage.json",
+        "--env",
         f"MCP_HTTP_ENABLED={'true' if enabled else 'false'}",
         "--env",
         f"MCP_WRITE_ENABLED={'true' if writes else 'false'}",
@@ -212,7 +214,12 @@ def start_container(
         f"{vault.resolve()}:/vault:rw",
         "--volume",
         f"{data.resolve()}:/data:rw",
+        "--entrypoint", "sh",
         image,
+        "-c",
+        # Keep the identity private while preserving Docker's umask for host-side note reads.
+        "(umask 077 && python -m app.core.storage_identity --mounted /vault --mounted /data "
+        "> \"$STORAGE_IDENTITY_FILE\") && exec uvicorn app.main:app --host 0.0.0.0 --port 8000",
     ]
     run(*args)
     return published_url(name)

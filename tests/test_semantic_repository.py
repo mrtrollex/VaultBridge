@@ -5,6 +5,11 @@ import numpy as np
 import pytest
 
 from app.repositories.semantic import SemanticRepository, StoredChunk, StoredNote
+from app.repositories.semantic_binding import (
+    ExpectedIndexBinding,
+    IndexBindingUnavailableError,
+    StorageDirectoryIdentity,
+)
 
 INDEX_SIGNATURE = "v1|example/model|300|50"
 
@@ -256,6 +261,61 @@ def test_repository_invalidates_data_when_index_signature_changes(tmp_path):
     with repository.transaction() as session:
         assert session.load_notes() == {}
     assert repository.get_metadata("last_successful_sync") is None
+
+
+def test_protected_startup_preserves_incompatible_index_and_reuses_compatible_index(tmp_path):
+    root = tmp_path / "vault"
+    root.mkdir()
+    data = tmp_path / "index"
+    baseline = SemanticRepository(data / "semantic-index.sqlite3")
+    baseline.prepare_index(INDEX_SIGNATURE)
+    with baseline.transaction() as session:
+        session.replace_note(stored_note(), [stored_chunk()])
+    before = baseline.db_path.read_bytes()
+
+    def reopen():
+        return SemanticRepository(
+            baseline.db_path, _default_binding=ExpectedIndexBinding._for_default(root),
+            _storage_directory=StorageDirectoryIdentity(data), _preserve_existing=True,
+        )
+
+    candidate = reopen()
+    with pytest.raises(IndexBindingUnavailableError):
+        candidate.approve_index_writes("incompatible")
+    with pytest.raises(IndexBindingUnavailableError):
+        candidate.set_metadata("index_state", "error")
+    with pytest.raises(IndexBindingUnavailableError):
+        candidate.reset_index("incompatible", "uninitialized")
+    candidate.finish_stopped_storage()
+    assert baseline.db_path.read_bytes() == before
+    assert list(data.iterdir()) == [baseline.db_path]
+
+    candidate = reopen()
+    candidate.approve_index_writes(INDEX_SIGNATURE)
+    assert candidate.prepare_index(INDEX_SIGNATURE).signature_changed is False
+    assert candidate.load_chunks_read_only() == [stored_chunk()]
+    candidate.finish_stopped_storage()
+
+
+def test_protected_startup_leaves_stopped_sidecars_untouched(tmp_path):
+    root = tmp_path / "vault"
+    root.mkdir()
+    storage = StorageDirectoryIdentity(tmp_path / "index")
+    db = storage.path / "semantic-index.sqlite3"
+    SemanticRepository(db).prepare_index(INDEX_SIGNATURE)
+    wal = db.with_name(f"{db.name}-wal")
+    wal.write_bytes(b"operator-owned recovery material")
+    before = {path.name: path.read_bytes() for path in storage.path.iterdir()}
+    repository = SemanticRepository(
+        db, _default_binding=ExpectedIndexBinding._for_default(root), _storage_directory=storage,
+        _preserve_existing=True,
+    )
+
+    with pytest.raises(IndexBindingUnavailableError):
+        repository.approve_index_writes(INDEX_SIGNATURE)
+    assert repository.read_status().storage_error
+    repository.finish_stopped_storage()
+    assert {path.name: path.read_bytes() for path in storage.path.iterdir()} == before
 
 
 def test_repository_never_adopts_existing_rows_with_missing_signature(tmp_path):

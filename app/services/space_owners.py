@@ -12,6 +12,7 @@ from types import MappingProxyType
 
 from app.core.config import Settings
 from app.core.resource_cleanup import SQLiteConnections
+from app.core.storage_identity import StorageUnavailableError
 from app.repositories.semantic import ImmutableIndexInspectionUnavailableError, SemanticRepository
 from app.repositories.semantic_binding import ExpectedIndexBinding
 from app.services.capture import CaptureService
@@ -44,13 +45,14 @@ class _NoSemanticExecution:
 
 
 class _ImmutableRepository:
-    __slots__ = ("_path", "_named", "_directories", "_binding", "_readers")
+    __slots__ = ("_path", "_named", "_directories", "_binding", "_readers", "_storage_check")
 
-    def __init__(self, path, *, named, binding=None):
+    def __init__(self, path, *, named, binding=None, storage_check=None):
         self._readers = SQLiteConnections()
         self._path = path
         self._named = named
         self._binding = binding
+        self._storage_check = storage_check
         self._directories = None
         if named:
             # Capture only existing directory identities. Missing suffixes may be
@@ -83,6 +85,11 @@ class _ImmutableRepository:
             return None
 
     def _validated_target(self, *, probe=lambda: None):
+        if self._storage_check is not None:
+            try:
+                self._storage_check()
+            except StorageUnavailableError:
+                raise ImmutableIndexInspectionUnavailableError from None
         if self._directories is None:
             raise ImmutableIndexInspectionUnavailableError
         # Validate ancestors first, so probing a child cannot traverse a redirect.
@@ -163,12 +170,14 @@ class ImmutableSpaceInspection(_PrivateImmutable):
 
     __slots__ = ("_inspect", "_cleanup")
 
-    def __init__(self, definition: KnowledgeSpaceDefinition, settings: Settings, *, _runtime=False):
+    def __init__(self, definition: KnowledgeSpaceDefinition, settings: Settings, *,
+                 _runtime=False, _storage_check=None):
         inspector = SemanticSearchService(
             vault_root=definition.root_binding,
             repository=_ImmutableRepository(
                 definition.semantic_data_binding / "semantic-index.sqlite3",
                 named=settings.knowledge_spaces_json is not None,
+                storage_check=_storage_check,
                 binding=(ExpectedIndexBinding(definition.space_id.value, definition.root_binding)
                          if definition.space_id.value != "default" else
                          (ExpectedIndexBinding._for_default(definition.root_binding)

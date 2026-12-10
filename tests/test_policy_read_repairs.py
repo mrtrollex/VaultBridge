@@ -420,7 +420,7 @@ def test_named_root_loss_cli_projection_and_public_fence(settings, runtime, monk
             pytest.fail("fenced public CLI reached a filesystem owner")
 
         monkeypatch.setattr(VaultService, "root_binding_identity", fail)
-        assert main(["search", "Independent"], settings=settings) == 2
+        assert main(["search", "Independent"], settings=settings) == 1
     finally:
         removed.rename(root)
 

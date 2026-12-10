@@ -219,6 +219,8 @@ def test_native_departure_categories_reconcile_authorized_sqlite(tmp_path, monke
                 "arrived/deep/deeper/one.md", "arrived/two.md",
             }
         native_write_after_dispatch(r, "default", "still.md", monkeypatch)
+        # A later marker on the same watch fences the note's modification events.
+        native_write_after_dispatch(r, "default", "still-ordered.txt", monkeypatch)
         r.advance(20)
         r.delivered()
         r.scheduler.wait(15)

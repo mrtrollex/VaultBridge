@@ -13,13 +13,14 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import PurePath
 
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from app.core.logging import log_event
-from app.repositories.semantic_binding import ordinary_identity
+from app.repositories.semantic_binding import IndexBindingUnavailableError, ordinary_identity
 from app.services.filesystem_watcher import (
     _OBSERVER_JOIN_TIMEOUT_SECONDS,
     FilesystemEventInterpreter,
@@ -107,16 +108,21 @@ class SharedFilesystemWatcher:
                 raise RuntimeError("Shared filesystem watcher was already started or stopped")
             self._attempted = True
             try:
-                for binding in self._bindings.values():
+                planned = {str(binding._owners.vault.vault_root): binding for binding in self._bindings.values()}
+                for binding in tuple(self._bindings.values()):
+                    if self._omit_unavailable(binding):
+                        continue
                     root = binding._owners.vault.vault_root
-                    # Default owners have no named E1 ExpectedIndexBinding.
-                    # Reuse E1's ordinary-directory/ancestor identity checks.
-                    if self._scheduler._entry(binding).repository._expected_binding is None:
-                        self._root_directories[binding.space_id] = tuple(
-                            (parent, ordinary_identity(parent, directory=True))
-                            for parent in reversed((root, *root.parents))
-                        )
-                    self._validate_binding(binding)
+                    try:
+                        if self._scheduler._entry(binding).repository._expected_binding is None:
+                            self._root_directories[binding.space_id] = tuple(
+                                (parent, ordinary_identity(parent, directory=True))
+                                for parent in reversed((root, *root.parents))
+                            )
+                        self._validate_binding(binding)
+                    except (OSError, IndexBindingUnavailableError, SpaceError) as error:
+                        if not self._omit_unavailable(binding, error):
+                            raise
                 if not self._bindings:
                     return
                 self._scheduler._attach_watcher(self._token)
@@ -153,14 +159,23 @@ class SharedFilesystemWatcher:
                             entry = self._scheduler._owners[sid]
                             health_revisions[sid] = (entry.monitoring_revision,
                                                      entry.monitoring_failure_revision, entry.coverage_revision)
-                for sid, binding in sorted(self._bindings.items()):
+                for _, binding in sorted(self._bindings.items()):
                     handler = _BoundEventHandler(self, binding)
                     self._handlers.append(handler)
-                    watch = self._observer.schedule(handler, str(binding._owners.vault.vault_root), recursive=True)
+                    try:
+                        watch = self._observer.schedule(handler, str(binding._owners.vault.vault_root), recursive=True)
+                    except (OSError, IndexBindingUnavailableError, SpaceError) as error:
+                        if not self._omit_unavailable(binding, error):
+                            raise
+                        continue
                     self._watches.append((watch, binding))
                 # Registration is injectable and may have raced a root change.
-                for binding in self._bindings.values():
-                    self._validate_binding(binding)
+                for binding in tuple(self._bindings.values()):
+                    try:
+                        self._validate_binding(binding)
+                    except (OSError, IndexBindingUnavailableError, SpaceError) as error:
+                        if not self._omit_unavailable(binding, error):
+                            raise
                 with self._scheduler._condition:
                     if not active():
                         raise RuntimeError("Shared filesystem native arming was cancelled")
@@ -173,43 +188,58 @@ class SharedFilesystemWatcher:
                     # Retain even a failed emitter that watchdog removes from
                     # its set when on_thread_start raises during allocation.
                     self._producers = tuple(self._observer.emitters)
-                self._observer.start()
+                self._start_observer(planned)
                 if self._ingress is not None:
                     for watch, binding in self._watches:
+                        if binding.space_id not in self._bindings:
+                            continue
                         try:
                             wait_native_watch_ready(self._observer, watch, active)
-                        except TimeoutError:
+                        except TimeoutError as error:
+                            if self._omit_during_arming(watch, binding, active, error):
+                                continue
                             self._ingress_failure(watch, "NativeArmingTimeout")
                             raise
-                        except RuntimeError:
+                        except RuntimeError as error:
                             if not self._thread.is_alive():
                                 raise RuntimeError("Shared filesystem dispatcher did not start") from None
                             if not self._observer.is_alive():
                                 self._ingress_failure(None, "NativeObserverUnavailable")
                                 raise RuntimeError("Shared filesystem observer did not start") from None
+                            if self._omit_during_arming(watch, binding, active, error):
+                                continue
+                            raise
+                        except (OSError, SpaceError) as error:
+                            if self._omit_during_arming(watch, binding, active, error):
+                                continue
                             raise
                         if not native_watch_alive(self._observer, watch):
+                            if self._omit_during_arming(watch, binding, active):
+                                continue
                             self._ingress_failure(watch, "NativeProducerUnavailable")
                             raise RuntimeError("Shared filesystem producer did not start")
                         try:
                             self._validate_binding(binding)  # Root identity AFTER native acknowledgment.
-                        except Exception as error:
+                        except (OSError, IndexBindingUnavailableError, SpaceError) as error:
+                            if self._omit_during_arming(watch, binding, active, error):
+                                continue
                             self._ingress_failure(watch, type(error).__name__)
                             raise
+                    for watch, binding in self._watches:
+                        if binding.space_id not in self._bindings:
+                            continue
+                        if not native_watch_alive(self._observer, watch):
+                            if self._omit_during_arming(watch, binding, active):
+                                continue
+                            self._ingress_failure(watch, "NativeProducerUnavailable")
+                            raise RuntimeError("Shared filesystem producer did not start")
                     with self._scheduler._condition:
                         if not self._thread.is_alive() or not self._accepting or not active():
                             raise RuntimeError("Shared filesystem dispatcher did not start")
                         if not self._observer.is_alive():
                             self._ingress_failure(None, "NativeObserverUnavailable")
                             raise RuntimeError("Shared filesystem observer did not start")
-                        # Existing cleanup references also identify completed
-                        # startup for periodic liveness checks. Before this,
-                        # recursive registration/native arming can still be busy.
-                        self._producers = tuple(self._observer.emitters)
-                        for watch, binding in self._watches:
-                            if not native_watch_alive(self._observer, watch):
-                                self._ingress_failure(watch, "NativeProducerUnavailable")
-                                raise RuntimeError("Shared filesystem producer did not start")
+                        for binding in self._bindings.values():
                             self._scheduler._watcher_reconstructed(
                                 self._token, binding, health_revisions[binding.space_id],
                             )
@@ -219,6 +249,80 @@ class SharedFilesystemWatcher:
                 except BaseException:
                     pass  # Native generation remains owned; preserve startup's failure.
                 raise
+
+    def _omit_unavailable(self, binding, error=None):
+        guard = binding._owners._check_storage
+        if (guard is None or self._stopping
+                or isinstance(error, SpaceError) and error.category != "unavailable_space"
+                or not guard.omit_when_unavailable()):
+            return False
+        with self._scheduler._condition:
+            self._bindings.pop(binding.space_id, None)
+            self._scheduler._watcher_failed(binding, "StorageUnavailableError", token=self._token)
+        return True
+
+    def _start_observer(self, planned):
+        # Keep watchdog's process startup and failed-start teardown. In the
+        # verified profile isolate only the exact emitter with a lost binding.
+        wrapped = []
+        try:
+            if self._scheduler._registry._storage_checks is not None:
+                for producer in self._producers:
+                    binding = planned.get(producer.watch.path)
+                    if binding is not None:
+                        wrapped.append((producer, vars(producer).get("start")))
+                        producer.start = partial(self._start_producer, producer, binding, producer.start)
+            self._observer.start()
+        finally:
+            for producer, original in wrapped:
+                if original is None:
+                    del producer.start
+                else:
+                    producer.start = original
+
+    def _start_producer(self, producer, binding, start):
+        if binding.space_id not in self._bindings:
+            return  # A partially registered watch has not opened native resources.
+        try:
+            start()
+        except (OSError, IndexBindingUnavailableError, SpaceError) as error:
+            if not self._omit_unavailable(binding, error):
+                raise
+            producer.stop()
+            self._finish_producer(producer)
+
+    def _omit_during_arming(self, watch, binding, active, error=None):
+        if (not active() or not self._thread.is_alive() or not self._observer.is_alive()
+                or not self._omit_unavailable(binding, error)):
+            return False
+        producer = next(p for p in self._producers if p.watch is watch)
+        # Leave the stopped watch registered until shutdown. Watchdog may have
+        # queued events for it, and dispatch assumes their handler slot exists.
+        producer.stop()
+        self._finish_producer(producer)
+        return True
+
+    @staticmethod
+    def _finish_producer(producer):
+        if producer.ident is not None:
+            producer.join(timeout=_OBSERVER_JOIN_TIMEOUT_SECONDS)
+        native_read = getattr(producer, "_native_read", None)
+        if native_read is not None and not producer.is_alive():
+            # watchdog may have removed a failed-start emitter. Retry its handles.
+            producer.stop()
+        reader = getattr(producer, "_inotify", None)
+        if reader is not None and reader.ident is not None:
+            reader.join(timeout=_OBSERVER_JOIN_TIMEOUT_SECONDS)
+        if reader is not None and not reader.is_alive():
+            reader.close()  # Retry cleanup, including partial startup's queue.
+        if (producer.is_alive() or (reader is not None and reader.is_alive())
+                or getattr(producer, "_whandle", None) is not None
+                or getattr(producer, "cleanup_pending", False)
+                or (native_read is not None
+                    and (native_read.pending or native_read.event is not None
+                         or getattr(native_read, "cleanup_pending", False)))
+                or (reader is not None and not reader._inotify._resources_closed)):
+            raise RuntimeError("Shared filesystem producer cleanup is incomplete")
 
     def stop_admission(self) -> None:
         with self._scheduler._condition:
@@ -255,26 +359,7 @@ class SharedFilesystemWatcher:
                     if observer.is_alive():
                         raise RuntimeError("Shared filesystem observer did not stop")
                     for producer in self._producers:
-                        if producer.ident is not None:
-                            producer.join(timeout=_OBSERVER_JOIN_TIMEOUT_SECONDS)
-                        native_read = getattr(producer, "_native_read", None)
-                        if native_read is not None and not producer.is_alive():
-                            # watchdog may have removed a failed-start emitter.
-                            # Its retained native handles still require retry.
-                            producer.stop()
-                        reader = getattr(producer, "_inotify", None)
-                        if reader is not None and reader.ident is not None:
-                            reader.join(timeout=_OBSERVER_JOIN_TIMEOUT_SECONDS)
-                        if reader is not None and not reader.is_alive():
-                            reader.close()  # Retry cleanup, including partial startup's queue.
-                        if (producer.is_alive() or (reader is not None and reader.is_alive())
-                                or getattr(producer, "_whandle", None) is not None
-                                or getattr(producer, "cleanup_pending", False)
-                                or (native_read is not None
-                                    and (native_read.pending or native_read.event is not None
-                                         or getattr(native_read, "cleanup_pending", False)))
-                                or (reader is not None and not reader._inotify._resources_closed)):
-                            raise RuntimeError("Shared filesystem producer cleanup is incomplete")
+                        self._finish_producer(producer)
                     observer.unschedule_all()
                     self._observer = None
                     self._handlers.clear()
@@ -307,7 +392,10 @@ class SharedFilesystemWatcher:
 
     def _affected_bindings(self, watch):
         binding = next((binding for registered, binding in self._watches if registered is watch), None)
-        return (binding,) if binding is not None else self._bindings.values()
+        with self._scheduler._condition:
+            if binding is None:
+                return tuple(self._bindings.values())
+            return (binding,) if binding.space_id in self._bindings else ()
 
     def _ingress_failure(self, watch, error_type):
         for binding in self._affected_bindings(watch):
@@ -333,11 +421,15 @@ class SharedFilesystemWatcher:
         self._scheduler._validate_owner(entry)
 
     def _check_roots(self):
-        for sid, binding in self._bindings.items():
+        with self._scheduler._condition:
+            bindings = tuple(self._bindings.items())
+        for sid, binding in bindings:
             with self._scheduler._condition:
                 if (self._stopping or self._scheduler._closed
                         or self._scheduler._watcher_token is not self._token):
                     return
+                if sid not in self._bindings:
+                    continue
                 entry = self._scheduler._owners[sid]
                 if (entry.monitoring_error_type is not None
                         and not self._scheduler._can_reconcile_coverage(entry)):

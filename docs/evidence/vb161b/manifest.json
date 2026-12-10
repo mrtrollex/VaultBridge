@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb161b/README.md",
+      "sha256": "608c363721597e9e348eb247356200991e7c8338a21b50c0d83300807160b83a",
+      "references": [
+        "docs/evidence/vb161b/benchmark-windows.json",
+        "docs/evidence/vb161b/qualification-windows.json",
+        "docs/evidence/vb161b/qualification-wsl.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb161b/benchmark-windows.json",
+      "sha256": "8631b92a0546359465210f9da0252c1ab8a7680fc80106d055af7cff735a6087"
+    },
+    {
+      "path": "docs/evidence/vb161b/qualification-windows.json",
+      "sha256": "c35c3be8ab83a72e6c01e34700ac69a06d0ec8e9db7b8d56ada1bfb7853a95b6"
+    },
+    {
+      "path": "docs/evidence/vb161b/qualification-wsl.json",
+      "sha256": "e23bd7498f5f543381e3953a91e530b589713dba38c5ca89063cd20266bb43b7"
+    },
+    {
+      "path": "docs/evidence/vb161b/review-remediation.md",
+      "sha256": "656b5412875917397e9f9496f9e71fbf03a9ea32ffd365e841589b737137d38c",
+      "references": [
+        "docs/evidence/vb161b/remediation-windows.json",
+        "docs/evidence/vb161b/remediation-wsl.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb161b/remediation-windows.json",
+      "sha256": "6b83e145b32beef18aad40e6d3ae574e636e1d02e80a26cb430541fc08184b1f"
+    },
+    {
+      "path": "docs/evidence/vb161b/remediation-wsl.json",
+      "sha256": "ba065351063f1256c5b8887b19ea73cc66dad92506adcecce7e1cb8d31daea78"
+    },
+    {
+      "path": "docs/evidence/vb161b/cache-remediation.md",
+      "sha256": "87ad2116a6641453473c7661ca1f00d5d1b6f3f7d7bc8ebbb432170cd0196e25",
+      "references": [
+        "docs/evidence/vb161b/cache-remediation-windows.json",
+        "docs/evidence/vb161b/cache-remediation-wsl.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb161b/cache-remediation-windows.json",
+      "sha256": "cc5dc0b6cbc4b44606b8f06e29432939ca23b16a95540f6c6b41037fd57a4dd8"
+    },
+    {
+      "path": "docs/evidence/vb161b/cache-remediation-wsl.json",
+      "sha256": "f273ece9452c58c7c6be5ddf9c17901a69df16f4d773ef38f02c66378fdb3259"
+    }
+  ]
+}

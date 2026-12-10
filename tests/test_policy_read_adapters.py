@@ -25,6 +25,7 @@ from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import compose_space_runtime
 from app.services.vault import VaultService
 from app.space_read_transport import parse_resource_uri, scoped_resource_uri
+from tests.storage_confirmation import confirmed_settings
 from tests.test_space_runtime import backend as backend_fixture
 from tests.test_space_runtime import binding, configuration
 
@@ -36,9 +37,10 @@ def local_backend(monkeypatch):
 
 @pytest.fixture
 def settings(tmp_path):
-    return configuration(tmp_path).model_copy(
+    configured = configuration(tmp_path).model_copy(
         update={"api_key": SecretStr("slice-a-test-key"), "rate_limit_enabled": False}
     )
+    return confirmed_settings(configured, tmp_path / "storage.json")
 
 
 @pytest.fixture
@@ -241,7 +243,7 @@ def test_missing_persisted_state_never_prepares(settings, backend):
                            json_output=True, output=stream) == 1
     assert json.loads(stream.getvalue()) == {"category": "semantic_unavailable"}
     assert backend.instances == []
-    assert not list(settings.vault_path.parent.glob("*-data"))
+    assert all(not list(directory.iterdir()) for directory in settings.vault_path.parent.glob("*-data"))
 
 
 def test_named_health_ui_cookie_fences(settings, runtime, monkeypatch):
@@ -359,7 +361,7 @@ def test_actual_private_stdio_process(settings):
             uri = result.structured_content["items"][0]["resource_uri"]
             assert (await client.read_resource(uri)).contents[0].mime_type == "text/markdown"
     asyncio.run(asyncio.wait_for(invoke(), 20))
-    assert not list(settings.vault_path.parent.glob("*-data"))
+    assert all(not list(directory.iterdir()) for directory in settings.vault_path.parent.glob("*-data"))
 
 
 def test_actual_stdio_rejects_duplicate_scoped_json_keys(settings):
@@ -641,7 +643,7 @@ def test_scoped_openapi_preserves_routes_and_describes_scope(settings, runtime):
 def test_public_cli_explicit_default_and_unscoped_json(settings, capsys):
     from app.cli import main
     from app.core.config import Settings
-    legacy = Settings(**settings.model_dump())
+    legacy = Settings(**settings.model_dump(), storage_identity_file=settings.storage_identity_file)
     assert main(["search", "Independent", "--json"], settings=legacy) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["query"] == "Independent" and result["results"][0]["path"] == "same.md"

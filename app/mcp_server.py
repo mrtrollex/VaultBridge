@@ -46,6 +46,7 @@ from app.services.note_writes import (
     clean_note_tags,
     clean_note_title,
 )
+from app.services.persisted_space_reads import compose_persisted_space_reads
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.relationships import RelationshipService
 from app.services.semantic_search import (
@@ -881,17 +882,22 @@ def create_mcp_server(
     space_operations: SpaceOperations | None = None,
 ) -> MCPServer:
     app_settings = settings if settings is not None else Settings.from_env()
-    if app_settings.knowledge_spaces_json is not None:
-        if any(owner is not None for owner in (
-            vault_service, semantic_search_service, duplicate_candidate_service,
-            relationship_service, knowledge_hygiene_service, semantic_indexer,
-        )) or transport not in {"stdio", "streamable-http"} or (
+    injected = any(owner is not None for owner in (
+        vault_service, semantic_search_service, duplicate_candidate_service,
+        relationship_service, knowledge_hygiene_service, semantic_indexer,
+    ))
+    if app_settings.knowledge_spaces_json is not None or not injected:
+        if injected or transport not in {"stdio", "streamable-http"} or (
             (space_operations is None) != (transport == "stdio")
         ):
             raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
         runtime = None
         if space_operations is None:
-            runtime = compose_space_runtime(app_settings)
+            if app_settings.knowledge_spaces_json is None and not app_settings.mcp_write_enabled:
+                runtime = compose_persisted_space_reads(app_settings, verify_storage=True, compatibility=True)
+            else:
+                profile = "on_demand" if app_settings.knowledge_spaces_json is None else "serving"
+                runtime = compose_space_runtime(app_settings, verify_storage=True, profile=profile)
             space_operations = runtime.operations
         validate_private_operations(space_operations, settings=app_settings)
         limiter = rate_limiter
@@ -1216,83 +1222,8 @@ def _read_server(adapter, *, lifespan=None):
 
 def main() -> int:
     configure_application_logging()
-    semantic_indexer: BackgroundSemanticIndexer | None = None
     try:
         settings = Settings.from_env()
-        if settings.knowledge_spaces_json is not None:
-            return _run_named_stdio(settings)
-        vault_service = VaultService(
-            vault_root=settings.vault_path,
-            max_note_bytes=settings.max_note_bytes,
-        )
-        if not vault_service.vault_available():
-            raise RuntimeError("vault unavailable")
-        semantic_service = semantic_search_service_from_settings(settings)
-        if settings.mcp_write_enabled:
-            semantic_indexer = BackgroundSemanticIndexer(
-                semantic_service.sync,
-                semantic_service.sync_paths,
-            )
-        server = create_mcp_server(
-            settings=settings,
-            vault_service=vault_service,
-            semantic_search_service=semantic_service,
-            semantic_indexer=semantic_indexer,
-        )
-    except Exception as exc:
-        if semantic_indexer is not None:
-            semantic_indexer.shutdown()
-        log_event(
-            logger,
-            logging.ERROR,
-            "mcp_startup_failed",
-            "VaultBridge MCP stdio startup failed",
-            transport="stdio",
-            error_type=type(exc).__name__,
-        )
-        return 2
-
-    log_event(
-        logger,
-        logging.INFO,
-        "mcp_server_started",
-        "VaultBridge MCP stdio server started",
-        transport="stdio",
-    )
-    try:
-        server.run()
-    except KeyboardInterrupt:
-        pass
-    except Exception as exc:
-        log_event(
-            logger,
-            logging.ERROR,
-            "mcp_server_failed",
-            "VaultBridge MCP stdio server failed",
-            transport="stdio",
-            error_type=type(exc).__name__,
-        )
-        return 1
-    finally:
-        operations = getattr(server, "_vaultbridge_operations", None)
-        if operations is not None and operations._admission is not None:
-            operations._admission.begin_shutdown()
-            operations._admission.drain()
-        if semantic_indexer is not None:
-            semantic_indexer.shutdown()
-        log_event(
-            logger,
-            logging.INFO,
-            "mcp_server_stopped",
-            "VaultBridge MCP stdio server stopped",
-            transport="stdio",
-        )
-    return 0
-
-
-def _run_named_stdio(settings):
-    """The SDK lifespan starts/drains the sole runtime, including clean stdin EOF."""
-    try:
         server = create_mcp_server(settings=settings)
     except Exception:
         log_event(logger, logging.ERROR, "mcp_startup_failed", "VaultBridge MCP stdio startup failed",

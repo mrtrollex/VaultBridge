@@ -270,7 +270,10 @@ def test_public_transports_read_same_bytes_and_edit_exact_space(settings, transp
     default.write_bytes(plain_lf if named else original)
     (settings.vault_path / "lf.md").write_bytes(plain_lf)
     selected.write_bytes(original)
+    if not named:
+        settings = policy(settings, "default", indexing="enabled")
     configured = Settings(**(settings.model_dump() | {"mcp_write_enabled": True, "mcp_http_enabled": True,
+        "storage_identity_file": settings.storage_identity_file,
         "knowledge_spaces_json": settings.knowledge_spaces_json if named else None}))
     scope = {"space": "research"} if named else {}
     version = "2026-07-28" if transport == "stdio" else transport

@@ -1,0 +1,51 @@
+{
+  "checkout_head": "d1747cd34266e7924a61a1309aebf7936874bbdb",
+  "application_and_test_sources": {
+    "files": 220,
+    "sha256": "cef3729c91c6b80dad77317e29c83a575eeaee975666f7e9d2b7e8bacc3912f2"
+  },
+  "platform": "Windows",
+  "release": "11",
+  "filesystem": "native Windows",
+  "tools": {
+    "python": "3.12.10",
+    "pytest": "8.4.2",
+    "mcp": "2.3.0",
+    "fastembed": "0.8.0",
+    "watchdog": "6.0.0"
+  },
+  "started_utc": "2026-12-10T15:34:59.980353+00:00",
+  "completed_utc": "2026-12-10T15:38:01.001878+00:00",
+  "command": [
+    "python",
+    "-m",
+    "pytest",
+    "-o",
+    "addopts=",
+    "-q",
+    "-ra",
+    "tests/test_vb161b_runtime.py",
+    "tests/test_api_knowledge_hygiene.py",
+    "tests/test_cli_knowledge_hygiene.py",
+    "tests/test_mcp_knowledge_hygiene.py",
+    "tests/test_public_space_composition.py",
+    "tests/test_space_runtime.py",
+    "tests/test_space_runtime_cleanup.py",
+    "tests/test_semantic_resources.py",
+    "tests/test_shared_filesystem_watcher.py",
+    "tests/test_shared_watcher_transition_repairs.py",
+    "tests/test_shared_watcher_native_disposal_repairs.py",
+    "tests/test_shared_watcher_lifecycle_repairs.py",
+    "tests/test_shared_watcher_windows_departures.py",
+    "--basetemp=<native scratch>/pytest",
+    "--junitxml=<native scratch>/result.xml"
+  ],
+  "pytest": {
+    "tests": 682,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 51,
+    "passed": 631
+  },
+  "native_mount_probe": null
+}

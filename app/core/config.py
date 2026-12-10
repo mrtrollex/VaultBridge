@@ -31,6 +31,7 @@ class Settings(BaseModel):
         "API_KEY_PREVIOUS",
         "VAULT_PATH",
         "KNOWLEDGE_SPACES_JSON",
+        "STORAGE_IDENTITY_FILE",
         "MAX_NOTE_BYTES",
         "SEMANTIC_DATA_PATH",
         "SEMANTIC_MODEL",
@@ -66,6 +67,7 @@ class Settings(BaseModel):
         exclude=True,
     )
     _knowledge_space_definitions: tuple[KnowledgeSpaceDefinition, ...] | None = PrivateAttr(default=None)
+    storage_identity_file: Path | None = Field(default=None, alias="STORAGE_IDENTITY_FILE", repr=False, exclude=True)
     max_note_bytes: int = Field(default=1_000_000, alias="MAX_NOTE_BYTES", gt=0)
     semantic_data_path: Path = Field(
         default=Path("/vault/.obsidian-chatgpt-data"),
@@ -139,7 +141,7 @@ class Settings(BaseModel):
     @field_validator("vault_path")
     @classmethod
     def resolve_vault_path(cls, value: Path) -> Path:
-        return value.resolve()
+        return value.absolute()
 
     @field_validator("semantic_model")
     @classmethod

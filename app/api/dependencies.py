@@ -12,7 +12,6 @@ from app.core.ui_session import (
 )
 from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.indexer import BackgroundSemanticIndexer
-from app.services.knowledge_hygiene import KnowledgeHygieneService
 from app.services.knowledge_spaces import SpaceError
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.relationships import RelationshipService
@@ -53,12 +52,6 @@ def get_duplicate_candidate_service(request: Request) -> DuplicateCandidateServi
 def get_relationship_service(request: Request) -> RelationshipService:
     _require_legacy_owner(request)
     return request.app.state.relationship_service
-
-
-def get_knowledge_hygiene_service(request: Request) -> KnowledgeHygieneService:
-    if request.app.state.settings.knowledge_spaces_json is not None:
-        return None
-    return request.app.state.knowledge_hygiene_service
 
 
 def get_rate_limiter(request: Request) -> FixedWindowRateLimiter:

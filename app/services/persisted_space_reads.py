@@ -16,7 +16,7 @@ from app.services import semantic_resources
 from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.knowledge_hygiene import KnowledgeHygieneService
 from app.services.knowledge_query import KnowledgeQueryService
-from app.services.knowledge_spaces import SpaceOwners, SpacePolicyResolver, SpaceRegistry
+from app.services.knowledge_spaces import SpaceError, SpaceOwners, SpacePolicyResolver, SpaceRegistry
 from app.services.promotion import PromotionService
 from app.services.relationships import RelationshipService
 from app.services.semantic_resources import SharedEmbeddingResource
@@ -30,6 +30,8 @@ from app.services.vault import VaultService
 class _PersistedEmbeddingResource(SharedEmbeddingResource):
     def _get_backend(self):
         if self._backend is None:
+            if self._cache_guard is not None:
+                self._cache_guard()
             self._backend = semantic_resources.FastEmbedder(
                 self.model_name, self.cache_dir, batch_size=self._batch_size,
                 enable_cpu_mem_arena=self._cpu_mem_arena, _read_only=True,
@@ -130,52 +132,69 @@ class _CompatibilitySemantic:
 
 
 def compose_persisted_space_reads(settings, *, operation=None, scope=None, request=None, compatibility=False,
-                                  promotion_review=False):
+                                  promotion_review=False, verify_storage=False, registry=None):
     """Stopped-service reads, with complete policy preflight before owner construction."""
-    registry = SpaceRegistry.from_settings(settings)
+    registry = registry or SpaceRegistry.from_settings(settings, verify_storage=verify_storage)
+    selection = None
     if operation is not None:
         operations = SpaceOperations(SpacePolicyResolver(registry))
         if compatibility:
             from app.services._space_compatibility import authorize
 
-            authorize(operations, operation, {"request": request})
+            selection = (authorize(operations, operation, {"request": request}).space_id,)
         else:
-            operations.authorize_read_requirements(operation, scope, request=request)
-    default = next(d for d in registry._definitions if d.space_id.value == "default")
+            selection = operations.authorize_read_requirements(operation, scope, request=request)
+    checks = registry._storage_checks
+    available = tuple(d for d in registry._definitions if checks is None or d.space_id in checks)
+    selected = available
+    if checks is not None and selection is not None:
+        selected = tuple(d for d in available if d.space_id in selection)
+        if not selected:
+            raise SpaceError("unavailable_space")
+    cache_binding = next((d for d in available if d.policy.indexing == "enabled"), None)
+    if checks is None:
+        cache_binding = next(d for d in registry._definitions if d.space_id.value == "default")
     resource = (_PersistedEmbeddingResource(settings.model_copy(update={
-        "semantic_data_path": default.semantic_data_binding,
-    })) if any(d.policy.indexing == "enabled" for d in registry._definitions) else None)
+        "semantic_data_path": cache_binding.semantic_data_binding,
+    }), _cache_guard=checks[cache_binding.space_id][1] if checks is not None else None)
+        if cache_binding is not None and any(d.policy.indexing == "enabled" for d in available) else None)
     owners = {}
     try:
-        for definition in registry._definitions:
+        for definition in selected:
+            root_check, data_check = checks[definition.space_id] if checks is not None else (None, None)
             vault = VaultService(vault_root=definition.root_binding, max_note_bytes=settings.max_note_bytes)
             relationships = RelationshipService(vault)
-            semantic = ImmutableSpaceInspection(definition, settings, _runtime=True)
+            semantic = ImmutableSpaceInspection(definition, settings, _runtime=True, _storage_check=data_check)
             if definition.policy.indexing == "enabled":
                 semantic = SemanticSearchService(
                     vault_root=definition.root_binding,
                     repository=_PersistedRepository(
                         definition.semantic_data_binding / "semantic-index.sqlite3", named=True,
-                        binding=(ExpectedIndexBinding._for_default(definition.root_binding)
+                        binding=(ExpectedIndexBinding._for_default(definition.root_binding, check_mount=root_check)
                                  if definition.space_id.value == "default" else
-                                 ExpectedIndexBinding(definition.space_id.value, definition.root_binding)),
+                                 ExpectedIndexBinding(definition.space_id.value, definition.root_binding,
+                                                      _check_mount=root_check)),
+                        storage_check=data_check,
                     ),
                     shared_resource=resource, model_name=settings.semantic_model,
                     max_note_bytes=settings.max_note_bytes, chunk_chars=settings.semantic_chunk_chars,
                     chunk_overlap=settings.semantic_chunk_overlap,
                 )
+            compatibility_semantic = (_CompatibilitySemantic(semantic)
+                                      if definition.policy.indexing == "enabled" else semantic)
             duplicates = DuplicateCandidateService(vault_service=vault,
-                semantic_search_service=_CompatibilitySemantic(semantic) if promotion_review else semantic)
+                semantic_search_service=compatibility_semantic if compatibility or promotion_review else semantic)
             owners[definition.space_id] = SpaceOwners(
                 definition=definition, root_identity=vault.root_binding_identity(), vault=vault,
                 relationships=relationships, semantic=semantic, scheduler=None, capture=None,
                 promotion=PromotionService(vault, candidates=duplicates) if promotion_review else None,
                 duplicates=duplicates,
                 query=KnowledgeQueryService(vault_service=vault, relationship_service=relationships,
-                    semantic_search_service=_CompatibilitySemantic(semantic) if compatibility else semantic),
+                    semantic_search_service=compatibility_semantic if compatibility else semantic),
                 hygiene=KnowledgeHygieneService(vault_service=vault, relationship_service=relationships,
                                                 duplicate_candidate_service=duplicates,
                                                 semantic_search_service=semantic),
+                check_storage=root_check,
             )
         object.__setattr__(registry, "_owners", MappingProxyType(owners))
         return SpaceRuntime(registry, resource, None, None)

@@ -7,6 +7,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from app.api.dependencies import get_semantic_indexer, get_semantic_search_service, get_vault_service
+from app.services.knowledge_spaces import DEFAULT_SPACE_ID, SpaceError
 
 router = APIRouter()
 
@@ -58,7 +59,8 @@ def readiness(
     response: Response,
     request: Request,
 ) -> ReadinessResponse:
-    if request.app.state.settings.knowledge_spaces_json is not None:
+    if (getattr(request.app.state, "space_runtime", None) is not None
+            or request.app.state.settings.knowledge_spaces_json is not None):
         operations = request.app.state.space_operations
         ready = (operations._admission is not None and operations._admission.running
                  and operations.probe_default_readiness())
@@ -84,6 +86,9 @@ def health(
     if request.app.state.settings.knowledge_spaces_json is not None:
         admission = request.app.state.space_operations._admission
         return NamedHealthResponse(ok=admission is not None and admission.running)
+    runtime = getattr(request.app.state, "space_runtime", None)
+    if runtime is not None:
+        return _default_health(runtime)
     semantic_search_service = get_semantic_search_service(request)
     semantic_indexer = get_semantic_indexer(request)
     vault_service = get_vault_service(request)
@@ -101,6 +106,28 @@ def health(
         vault_notes=vault_service.count_notes(),
         last_successful_sync=semantic_status.last_successful_sync,
     )
+
+
+def _default_health(runtime) -> HealthResponse:
+    try:
+        with runtime.operations._admit():
+            owners = runtime.operations._owners(runtime.registry._binding(DEFAULT_SPACE_ID))
+            status = owners.semantic.health_status()
+            indexer = owners.scheduler.status()
+            return HealthResponse(
+                ok=True, vault_exists=owners.vault.vault_exists(),
+                semantic_index_ready=status.state.value == "ready", semantic_index_state=status.state.value,
+                semantic_search_available=status.search_available, semantic_indexer_running=indexer.running,
+                full_sync_required=indexer.requires_full_sync, indexed_notes=status.indexed_notes,
+                semantic_chunks=status.semantic_chunks, vault_notes=owners.vault.count_notes(),
+                last_successful_sync=status.last_successful_sync,
+            )
+    except (OSError, SpaceError):
+        return HealthResponse(
+            ok=True, vault_exists=False, semantic_index_ready=False, semantic_index_state="uninitialized",
+            semantic_search_available=False, semantic_indexer_running=False, full_sync_required=True,
+            indexed_notes=0, semantic_chunks=0, vault_notes=0, last_successful_sync=None,
+        )
 
 
 @router.get("/privacy", response_class=PlainTextResponse, include_in_schema=False)

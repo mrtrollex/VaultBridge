@@ -94,9 +94,6 @@ def read(operations, operation, arguments, *, cancel):
         if operation == "backlinks":
             return owners.relationships.backlinks(arguments["path"])
         if operation == "hygiene":
-            service = arguments.get("_legacy_service")
-            if service is not None and owners._root_identity is None:
-                return service.scan(arguments["request"])
             return owners.hygiene.scan(arguments["request"])
         return owners.query.query(arguments["request"])
 

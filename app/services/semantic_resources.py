@@ -20,6 +20,15 @@ from app.services.semantic_search import (
 )
 
 
+def _prepare_model_cache(directory, guard):
+    if guard is None:
+        directory.mkdir(parents=True, exist_ok=True)
+    else:
+        guard()
+    with tempfile.TemporaryFile(dir=directory):
+        pass
+
+
 def _backend_result(call):
     """Do not export backend tracebacks, including chained model-owning frames."""
     try:
@@ -53,9 +62,10 @@ class SharedEmbeddingResource:
     The composing process owns close(); individual semantic owners do not close it.
     """
 
-    def __init__(self, settings: Settings, *, _cache_guard=None) -> None:
+    def __init__(self, settings: Settings, *, _cache_guard=None, _choose_cache=None) -> None:
         self.model_name = settings.semantic_model
         self._cache_guard = _cache_guard
+        self._choose_cache = _choose_cache
         self.cache_dir = settings.semantic_data_path / "models"
         self._batch_size = settings.semantic_embed_batch_size
         self._cpu_mem_arena = settings.semantic_onnx_cpu_mem_arena
@@ -187,14 +197,13 @@ class SharedEmbeddingResource:
             self._release_generation()
 
     def _get_backend(self) -> FastEmbedder:
-        # Called only while leased. Cache failure never chooses another location.
+        # Called only while leased. Verified composition selects an available cache.
         if self._backend is None:
             try:
-                if self._cache_guard is not None:
-                    self._cache_guard()
-                self.cache_dir.mkdir(parents=True, exist_ok=True)
-                with tempfile.TemporaryFile(dir=self.cache_dir):
-                    pass
+                if self._choose_cache is not None:
+                    self.cache_dir, self._cache_guard = self._choose_cache()
+                else:
+                    _prepare_model_cache(self.cache_dir, self._cache_guard)
             except OSError:
                 raise SemanticIndexOperationError("Shared model cache is unavailable") from None
             self._backend = FastEmbedder(

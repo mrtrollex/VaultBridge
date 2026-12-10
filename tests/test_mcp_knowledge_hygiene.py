@@ -15,7 +15,7 @@ from mcp.client.streamable_http import streamable_http_client
 from app.knowledge_hygiene_transport import KnowledgeHygieneScanRequest, KnowledgeHygieneScanResponse
 from app.mcp_server import _privacy_error_middleware, create_mcp_server
 from app.services import knowledge_hygiene as d
-from tests.test_api import auth
+from tests.test_api import auth, client_for
 from tests.test_api_knowledge_hygiene import PRIVATE, ROUTE, injected_client, result_fixture, wire_json
 from tests.test_mcp_http import application_for
 from tests.test_mcp_http import auth as http_auth
@@ -207,8 +207,7 @@ def test_malformed_argument_objects_stop_before_sdk_and_service(arguments):
 
 def test_real_rest_mcp_parity(tmp_path):
     (tmp_path / "a.md").write_text("---\naliases: [private, private]\n---\n[[missing]]")
-    rest, _service = injected_client(tmp_path)
-    rest.app.dependency_overrides.clear()
+    rest = client_for(tmp_path)
     state = rest.app.state
     mcp = create_mcp_server(
         settings=state.settings, vault_service=state.vault_service,

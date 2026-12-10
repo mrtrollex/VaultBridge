@@ -398,6 +398,8 @@ def serve(app, cert=None, key=None):
 @contextmanager
 def named_server(root, prefix, *, denied=(), plain=False, termination=False, trust_proxy=True, prepare=None,
                  quick_capture=False):
+    from tests.storage_confirmation import confirmed_settings
+
     records = []
     for sid in ("default", "research"):
         vault = root / sid
@@ -425,6 +427,7 @@ def named_server(root, prefix, *, denied=(), plain=False, termination=False, tru
         DASHBOARD_QUICK_CAPTURE_ENABLED=quick_capture,
         SEMANTIC_WATCH_ENABLED=False,
     )
+    settings = confirmed_settings(settings, root / "storage.json")
     app = create_app(settings=settings)
     barrier = Barrier()
     inventory = []

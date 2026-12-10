@@ -31,6 +31,7 @@ from app.services.shared_filesystem_watcher import SharedFilesystemWatcher
 from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import RuntimeSpaceIndexLifecycle
 from app.services.vault import AtomicCaptureError, VaultService
+from tests.storage_confirmation import confirmed_storage
 from tests.test_policy_read_adapters import AUTH
 from tests.test_policy_read_repairs import http_scope
 from tests.test_policy_read_repairs import request as http_request
@@ -52,10 +53,12 @@ def settings(tmp_path):
         (root / "Notes").mkdir(parents=True)
         (root / "same.md").write_text(f"# {sid}\nIndependent {sid} notes", encoding="utf-8")
         (root / "Notes/nested.md").write_text("Independent nested note", encoding="utf-8")
-        records.append(dict(space_id=sid, root=str(root), semantic_data_path=str(tmp_path / (sid + "-data")),
+        data = tmp_path / (sid + "-data")
+        records.append(dict(space_id=sid, root=str(root), semantic_data_path=str(data),
             read="allow", write="allow", indexing="disabled", dialects=[d.value for d in Dialect],
             capabilities=[c.value for c in Capability]))
     return Settings(vault_path=records[0]["root"], semantic_data_path=records[0]["semantic_data_path"],
+        storage_identity_file=confirmed_storage(tmp_path / "storage.json", *(Path(row["root"]) for row in records)),
         knowledge_spaces_json=json.dumps({"version": 1, "spaces": records}), api_key=SecretStr("slice-a-test-key"),
         rate_limit_enabled=False, mcp_http_allowed_hosts=("testserver",),
         mcp_http_allowed_origins=("http://testserver",), semantic_model="e6-test")
@@ -63,8 +66,14 @@ def settings(tmp_path):
 
 def policy(settings, sid="research", **changes):
     data = json.loads(settings.knowledge_spaces_json)
-    next(row for row in data["spaces"] if row["space_id"] == sid).update(changes)
-    return Settings(**{**settings.model_dump(), "knowledge_spaces_json": json.dumps(data)})
+    row = next(row for row in data["spaces"] if row["space_id"] == sid)
+    row.update(changes)
+    if changes.get("indexing") == "enabled":
+        Path(row["semantic_data_path"]).mkdir(exist_ok=True)
+        confirmed_storage(settings.storage_identity_file, *(Path(record[key]) for record in data["spaces"]
+            for key in ("root", "semantic_data_path") if Path(record[key]).exists()))
+    return Settings(**settings.model_dump(), knowledge_spaces_json=json.dumps(data),
+                    storage_identity_file=settings.storage_identity_file)
 
 
 def environment(settings):
@@ -125,8 +134,8 @@ def snapshot(directory):
 
 def test_factory_exact_single_generation_and_no_legacy_components(settings, monkeypatch):
     original, registries = SpaceRegistry.from_settings, []
-    def registry(value):
-        result = original(value)
+    def registry(value, **kwargs):
+        result = original(value, **kwargs)
         registries.append(result)
         return result
     def forbidden(*args, **kwargs):
@@ -150,7 +159,7 @@ def test_factory_exact_single_generation_and_no_legacy_components(settings, monk
         assert client.get("/health").json() == {"ok": True}
     assert runtime._state == "stopped"
     assert snapshot(settings.vault_path.parent).keys() == {
-        "default/same.md", "default/Notes/nested.md", "research/same.md", "research/Notes/nested.md"}
+        "default/same.md", "default/Notes/nested.md", "research/same.md", "research/Notes/nested.md", "storage.json"}
     with pytest.raises(RuntimeError, match="restarted"):
         with TestClient(app):
             pass
@@ -182,7 +191,7 @@ def test_actual_module_level_application(settings, named):
             "print(hasattr(app.state,'space_runtime')); print(c.get('/health/live').json())")
     result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
-    assert result.stdout.decode().splitlines() == [str(named), "{'ok': True}"]
+    assert result.stdout.decode().splitlines() == ["True", "{'ok': True}"]
 
 
 @pytest.mark.parametrize("prefix", ["/notes", "/api/v1/notes"])
@@ -312,7 +321,7 @@ def capture_frames(settings, transport, bodies):
 @pytest.mark.parametrize("transport", ["stdio", "2026-07-28", "2025-11-25"])
 @pytest.mark.parametrize("named,writes", [(False, False), (False, True), (True, False), (True, True)])
 def test_capture_tool_inventory(settings, transport, named, writes):
-    configured = Settings(**{**settings.model_dump(),
+    configured = Settings(**{**settings.model_dump(), "storage_identity_file": settings.storage_identity_file,
         "knowledge_spaces_json": settings.knowledge_spaces_json if named else None,
         "mcp_http_enabled": True, "mcp_write_enabled": writes,
     })
@@ -716,13 +725,11 @@ def test_public_native_containment_and_root_replacement(settings, replacement):
             link.rmdir() if os.name == "nt" else link.unlink()
 
 
-@pytest.mark.parametrize("fault", ["root", "overlap", "default-binding"])
+@pytest.mark.parametrize("fault", ["overlap", "default-binding"])
 def test_invalid_startup_before_allocating_workers(settings, monkeypatch, fault):
     from app.services import space_runtime
     data = json.loads(settings.knowledge_spaces_json)
-    if fault == "root":
-        data["spaces"][1]["root"] += "/missing"
-    elif fault == "overlap":
+    if fault == "overlap":
         data["spaces"][1]["semantic_data_path"] = data["spaces"][0]["semantic_data_path"]
     else:
         data["spaces"][0]["root"] = data["spaces"][1]["root"]
@@ -1006,7 +1013,8 @@ def test_public_review_keeps_v1_semantic_advice_and_scoped_local_profile(setting
         # Compare the real legacy command over exactly the same persisted default data.
         monkeypatch.setattr("app.services.semantic_search.FastEmbedder", semantic_resources.FastEmbedder)
         output = StringIO()
-        assert cli.run_promote_review(Settings(**settings.model_dump()), source_path=SOURCE,
+        implicit = Settings(**settings.model_dump(), storage_identity_file=settings.storage_identity_file)
+        assert cli.run_promote_review(implicit, source_path=SOURCE,
             capture_id=CAPTURE_ID, candidate_limit=5, output=output) == 0
         expected = json.loads(output.getvalue())
         assert expected["evidence_state"] == "available"

@@ -46,7 +46,10 @@ def assert_error(response, code):
 @pytest.mark.parametrize("transport", TRANSPORTS)
 @pytest.mark.parametrize("named", [False, True])
 def test_order_partial_failures_and_scope(settings, transport, named):
+    if not named:
+        settings = policy(settings, "default", indexing="enabled")
     configured = type(settings)(**{**settings.model_dump(), "mcp_http_enabled": True, "max_note_bytes": 64,
+        "storage_identity_file": settings.storage_identity_file,
         "knowledge_spaces_json": settings.knowledge_spaces_json if named else None})
     for folder in ("default", "research"):
         root = settings.vault_path.parent / folder
