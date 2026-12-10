@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app import cli
 from app.cli import (
     EXIT_CLI_FAILURE,
     EXIT_INTEGRITY_PROBLEM,
@@ -45,6 +46,9 @@ from app.services.semantic_search import (
 class FakeEmbedder:
     def resolve_embedding_fingerprint(self):
         return "embedding-v1:" + ("0" * 64)
+
+    def invalidate_embedding_compatibility_cache(self):
+        pass
 
     def embed(self, texts):
         return [
@@ -108,10 +112,12 @@ class FailingFinalizationConnection:
 
 
 def settings_for(tmp_path: Path, *, vault_path: Path | None = None, model: str = "example/model"):
+    from tests.storage_confirmation import confirmed_settings
+
     vault = vault_path or tmp_path / "vault"
     if vault_path is None:
         vault.mkdir(exist_ok=True)
-    return Settings(
+    settings = Settings(
         vault_path=vault,
         semantic_data_path=tmp_path / "data",
         semantic_model=model,
@@ -119,6 +125,7 @@ def settings_for(tmp_path: Path, *, vault_path: Path | None = None, model: str =
         semantic_chunk_overlap=50,
         semantic_index_batch_size=1,
     )
+    return confirmed_settings(settings, tmp_path / "storage.json") if vault.is_dir() else settings
 
 
 def service_for(settings: Settings, *, embedder=None) -> SemanticSearchService:
@@ -132,6 +139,15 @@ def service_for(settings: Settings, *, embedder=None) -> SemanticSearchService:
         index_batch_size=settings.semantic_index_batch_size,
         embedder=embedder or FakeEmbedder(),
     )
+
+
+def inject_index_rebuild(monkeypatch, service):
+    rebuild = cli.run_index_rebuild
+    monkeypatch.setattr(cli, "run_index_rebuild", lambda settings: rebuild(settings, service=service))
+
+
+def fixture_persisted_embedder(monkeypatch):
+    monkeypatch.setattr("app.services.semantic_resources.FastEmbedder", lambda *_args, **_kwargs: FakeEmbedder())
 
 
 def file_digest(path: Path) -> str:
@@ -220,7 +236,7 @@ def test_index_check_distinguishes_missing_database(tmp_path):
 
 def test_index_check_distinguishes_corrupt_sqlite(tmp_path):
     settings = settings_for(tmp_path)
-    settings.semantic_data_path.mkdir()
+    settings.semantic_data_path.mkdir(exist_ok=True)
     (settings.semantic_data_path / "semantic-index.sqlite3").write_bytes(b"not sqlite")
     output = io.StringIO()
     before = storage_snapshot(settings.semantic_data_path)
@@ -235,7 +251,7 @@ def test_index_check_distinguishes_corrupt_sqlite(tmp_path):
 
 def test_index_check_distinguishes_unusable_schema(tmp_path):
     settings = settings_for(tmp_path)
-    settings.semantic_data_path.mkdir()
+    settings.semantic_data_path.mkdir(exist_ok=True)
     connection = sqlite3.connect(settings.semantic_data_path / "semantic-index.sqlite3")
     connection.execute("CREATE TABLE unrelated(value TEXT)")
     connection.close()
@@ -345,12 +361,14 @@ def test_cli_returns_configuration_and_programming_failure_exit_code(tmp_path, m
     assert "configuration is invalid" in capsys.readouterr().err
 
     settings = settings_for(tmp_path)
+    repository = service_for(settings).repository
+    repository.prepare_index(FakeEmbedder().resolve_embedding_fingerprint())
 
     def programming_error(*_args, **_kwargs):
         raise sqlite3.ProgrammingError("private query detail")
 
     monkeypatch.setattr(
-        "app.repositories.semantic.SemanticRepository.read_immutable_status",
+        "app.repositories.semantic.SemanticRepository._read_immutable_status",
         programming_error,
     )
     assert main(["index", "check"], settings=settings) == EXIT_CLI_FAILURE
@@ -377,15 +395,11 @@ def test_cli_classifies_expected_and_unexpected_rebuild_failures(
 ):
     settings = settings_for(tmp_path)
 
-    class BrokenService:
-        def rebuild(self):
-            raise failure
+    def broken_rebuild(_service):
+        raise failure
 
     monkeypatch.setattr("app.cli.configure_application_logging", lambda: None)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda *_args, **_kwargs: BrokenService(),
-    )
+    monkeypatch.setattr(SemanticSearchService, "rebuild", broken_rebuild)
 
     assert main(["index", "rebuild"], settings=settings) == expected_code
     captured = capsys.readouterr()
@@ -484,7 +498,7 @@ def test_index_rebuild_recovers_sqlite_reported_as_corrupt(tmp_path):
         "Rebuild from authoritative Markdown.",
         encoding="utf-8",
     )
-    settings.semantic_data_path.mkdir()
+    settings.semantic_data_path.mkdir(exist_ok=True)
     database = settings.semantic_data_path / "semantic-index.sqlite3"
     database.write_bytes(b"not a SQLite database")
     service = service_for(settings)
@@ -519,10 +533,7 @@ def test_generic_embedder_failure_uses_real_service_path_and_returns_code_two(
     assert previous_sync is not None
     service.embedder = FailingEmbedder(failure)
     monkeypatch.setattr("app.cli.configure_application_logging", lambda: None)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda *_args, **_kwargs: service,
-    )
+    inject_index_rebuild(monkeypatch, service)
 
     exit_code = main(["index", "rebuild"], settings=settings)
     captured = capsys.readouterr()
@@ -551,10 +562,7 @@ def test_explicit_semantic_operation_failure_uses_real_service_path_and_returns_
     failure = SemanticIndexOperationError("private operational embedding detail")
     service.embedder = FailingEmbedder(failure)
     monkeypatch.setattr("app.cli.configure_application_logging", lambda: None)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda *_args, **_kwargs: service,
-    )
+    inject_index_rebuild(monkeypatch, service)
 
     exit_code = main(["index", "rebuild"], settings=settings)
     captured = capsys.readouterr()
@@ -589,10 +597,7 @@ def test_missing_fastembed_dependency_remains_an_operational_failure(
 
     monkeypatch.setattr(builtins, "__import__", missing_fastembed)
     monkeypatch.setattr("app.cli.configure_application_logging", lambda: None)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda *_args, **_kwargs: service,
-    )
+    inject_index_rebuild(monkeypatch, service)
 
     exit_code = main(["index", "rebuild"], settings=settings)
     captured = capsys.readouterr()
@@ -869,9 +874,11 @@ def test_literal_search_rejects_external_directory_symlink_folder(tmp_path):
 
 
 def test_literal_search_redacts_configured_secrets_and_local_roots(tmp_path):
+    configured = settings_for(tmp_path)
     settings = Settings.model_validate(
         {
-            **settings_for(tmp_path).model_dump(),
+            **configured.model_dump(),
+            "storage_identity_file": configured.storage_identity_file,
             "api_key": "active-secret",
             "previous_api_key": "previous-secret",
         }
@@ -1199,18 +1206,14 @@ def test_knowledge_query_semantic_mode_uses_immutable_persisted_storage(
     note.write_text("TrueNAS backup procedure.", encoding="utf-8")
     indexed = service_for(settings)
     indexed.sync()
-    restarted = service_for(settings)
     source_before = note.read_bytes()
     storage_before = storage_snapshot(settings.semantic_data_path)
 
     def forbidden_mutable_load():
         raise AssertionError("semantic CLI query must use immutable chunk loading")
 
-    monkeypatch.setattr(restarted.repository, "load_chunks", forbidden_mutable_load)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    monkeypatch.setattr(SemanticRepository, "load_chunks", forbidden_mutable_load)
+    fixture_persisted_embedder(monkeypatch)
     output = io.StringIO()
 
     assert (
@@ -1237,11 +1240,7 @@ def test_knowledge_query_unavailable_immutable_index_is_domain_failure_without_s
 ):
     settings = settings_for(tmp_path)
     (settings.vault_path / "Live.md").write_text("live note", encoding="utf-8")
-    restarted = service_for(settings)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    fixture_persisted_embedder(monkeypatch)
     error = io.StringIO()
 
     assert (
@@ -1253,7 +1252,7 @@ def test_knowledge_query_unavailable_immutable_index_is_domain_failure_without_s
         == EXIT_INTEGRITY_PROBLEM
     )
     assert error.getvalue() == "Knowledge query failed: semantic_unavailable.\n"
-    assert not settings.semantic_data_path.exists()
+    assert storage_snapshot(settings.semantic_data_path) == {}
 
 
 def test_knowledge_query_persisted_error_without_prior_success_is_unavailable(
@@ -1271,12 +1270,8 @@ def test_knowledge_query_persisted_error_without_prior_success_is_unavailable(
         connection.commit()
     finally:
         connection.close()
-    restarted = service_for(settings)
     storage_before = storage_snapshot(settings.semantic_data_path)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    fixture_persisted_embedder(monkeypatch)
     error = io.StringIO()
 
     assert (
@@ -1302,12 +1297,8 @@ def test_knowledge_query_restarted_incomplete_state_is_unavailable(
     indexed = service_for(settings)
     indexed.sync()
     indexed.repository.set_metadata("index_state", persisted_state.value)
-    restarted = service_for(settings)
     storage_before = storage_snapshot(settings.semantic_data_path)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    fixture_persisted_embedder(monkeypatch)
     error = io.StringIO()
 
     assert (
@@ -1331,12 +1322,8 @@ def test_knowledge_query_failed_destructive_rebuild_is_unavailable_after_restart
     indexed = service_for(settings)
     indexed.sync()
     indexed.repository.reset_index(indexed.index_signature, IndexState.ERROR.value)
-    restarted = service_for(settings)
     storage_before = storage_snapshot(settings.semantic_data_path)
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    fixture_persisted_embedder(monkeypatch)
     error = io.StringIO()
 
     assert (
@@ -1355,13 +1342,12 @@ def test_knowledge_query_invalid_request_performs_no_semantic_preparation(tmp_pa
     settings = settings_for(tmp_path)
     error = io.StringIO()
 
-    class ForbiddenSemanticPreparation:
-        def use_persisted_index_for_read_only_search(self):
-            raise AssertionError("invalid requests must not prepare semantic storage or models")
+    def forbidden_preparation(_service):
+        raise AssertionError("invalid requests must not prepare semantic storage or models")
 
     monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: ForbiddenSemanticPreparation(),
+        "app.services.semantic_search.SemanticSearchService.use_persisted_index_for_read_only_search",
+        forbidden_preparation,
     )
 
     assert (
@@ -1374,7 +1360,7 @@ def test_knowledge_query_invalid_request_performs_no_semantic_preparation(tmp_pa
         == EXIT_INTEGRITY_PROBLEM
     )
     assert error.getvalue() == "Knowledge query failed: invalid_request.\n"
-    assert not settings.semantic_data_path.exists()
+    assert storage_snapshot(settings.semantic_data_path) == {}
 
 
 def test_knowledge_query_immutable_chunk_failure_is_domain_unavailable(tmp_path, monkeypatch):
@@ -1382,22 +1368,17 @@ def test_knowledge_query_immutable_chunk_failure_is_domain_unavailable(tmp_path,
     note = settings.vault_path / "Ready.md"
     note.write_text("TrueNAS backup procedure.", encoding="utf-8")
     service_for(settings).sync()
-    restarted = service_for(settings)
     source_before = note.read_bytes()
     storage_before = storage_snapshot(settings.semantic_data_path)
 
-    def unavailable_immutable_chunks():
+    def unavailable_immutable_chunks(_repository):
         raise sqlite3.OperationalError("malformed immutable chunk fixture")
 
     monkeypatch.setattr(
-        restarted.repository,
-        "load_chunks_read_only",
+        "app.services.persisted_space_reads._PersistedRepository.load_chunks_read_only",
         unavailable_immutable_chunks,
     )
-    monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: restarted,
-    )
+    fixture_persisted_embedder(monkeypatch)
     error = io.StringIO()
 
     assert (
@@ -1422,13 +1403,12 @@ def test_query_command_does_not_hide_unexpected_fingerprint_failure(
     settings = settings_for(tmp_path)
     (settings.vault_path / "Live.md").write_text("live note", encoding="utf-8")
 
-    class DefectiveSemanticService:
-        def use_persisted_index_for_read_only_search(self):
-            raise TypeError("private fingerprint defect")
+    def defective_fingerprint(_service):
+        raise TypeError("private fingerprint defect")
 
     monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
-        lambda _settings: DefectiveSemanticService(),
+        "app.services.semantic_search.SemanticSearchService.use_persisted_index_for_read_only_search",
+        defective_fingerprint,
     )
 
     assert main(["query", "--semantic-text", "private query"], settings=settings) == EXIT_CLI_FAILURE

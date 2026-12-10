@@ -17,6 +17,7 @@ from app.services.capture import CaptureService
 from app.services.frontmatter import FrontmatterParser
 from app.services.indexer import BackgroundSemanticIndexer
 from app.services.vault import NoteConflictError, NoteNotFoundError, VaultService
+from tests.storage_confirmation import confirmed_settings
 
 CAPTURE_ID = "9f563c82-f963-4a44-9f36-1f7c6f459a4c"
 REQUEST = {"capture_id": CAPTURE_ID, "captured_at": "2026-10-03T12:30:00Z", "state": "inbox", "content": "body\r\n"}
@@ -641,16 +642,16 @@ def test_unicode_metadata_round_trips_without_yaml_line_folding(tmp_path):
 def test_cli_production_worker_is_lazy_private_and_drained(tmp_path, monkeypatch, caplog):
     calls = []
 
-    class Semantic:
-        def sync(self, _event):
-            raise AssertionError("unexpected full sync")
+    def failed_sync(_service, *, relative_paths, **_kwargs):
+        assert relative_paths is not None, "unexpected full sync"
+        calls.append(tuple(relative_paths))
+        raise OSError("private index failure")
 
-        def sync_paths(self, paths, _event):
-            calls.append(tuple(paths))
-            raise OSError("private index failure")
-
-    monkeypatch.setattr(cli, "semantic_search_service_from_settings", lambda _settings: Semantic())
-    settings = Settings(vault_path=tmp_path)
+    monkeypatch.setattr("app.services.semantic_search.SemanticSearchService.begin_sync", failed_sync)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    settings = confirmed_settings(Settings(vault_path=vault, semantic_data_path=tmp_path / "data"),
+                                  tmp_path / "storage.json")
     output = io.StringIO()
     assert cli.run_capture(settings, input_stream=io.BytesIO(b"{}"), output=output) == 1
     assert not calls
@@ -664,12 +665,19 @@ def test_cli_production_worker_is_lazy_private_and_drained(tmp_path, monkeypatch
 def test_worker_submission_failure_reports_index_unavailable(tmp_path, monkeypatch, caplog):
     from concurrent.futures import ThreadPoolExecutor
 
-    def failed(*_args, **_kwargs):
-        raise RuntimeError("private worker failure")
+    submit = ThreadPoolExecutor.submit
+
+    def failed(executor, *args, **kwargs):
+        if executor._thread_name_prefix == "vaultbridge-shared-sync":
+            raise RuntimeError("private worker failure")
+        return submit(executor, *args, **kwargs)
 
     monkeypatch.setattr(ThreadPoolExecutor, "submit", failed)
     output = io.StringIO()
-    settings = Settings(vault_path=tmp_path)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    settings = confirmed_settings(Settings(vault_path=vault, semantic_data_path=tmp_path / "data"),
+                                  tmp_path / "storage.json")
     assert cli.run_capture(settings, input_stream=io.BytesIO(json.dumps(REQUEST).encode()), output=output) == 0
     assert json.loads(output.getvalue())["index_state"] == "index_unavailable"
     assert "private" not in caplog.text and TARGET not in caplog.text

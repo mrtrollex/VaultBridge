@@ -35,6 +35,7 @@ from app.services.space_admission import ScopedOperationAdmission
 from app.services.space_runtime import RuntimeSpaceIndexLifecycle, compose_space_runtime
 from app.services.vault import AtomicCaptureError, VaultService
 from app.space_write_transport import execute_note_write
+from tests.storage_confirmation import confirmed_settings
 from tests.test_policy_read_adapters import AUTH, rest, tool
 from tests.test_policy_read_repairs import request as http_request
 from tests.test_policy_read_repairs import transport_for
@@ -51,10 +52,11 @@ def backend(monkeypatch):
 
 @pytest.fixture
 def settings(tmp_path):
-    return runtime_settings(tmp_path).model_copy(update={
+    configured = runtime_settings(tmp_path).model_copy(update={
         "api_key": SecretStr("slice-a-test-key"), "mcp_write_enabled": True,
         "rate_limit_enabled": False, "semantic_watch_enabled": False,
     })
+    return confirmed_settings(configured, tmp_path / "storage.json")
 
 
 @pytest.fixture
@@ -127,7 +129,11 @@ def change_policy(settings, sid="research", **changes):
     for record in config["spaces"]:
         if record["space_id"] == sid:
             record.update(changes)
-    return Settings(**{**settings.model_dump(), "knowledge_spaces_json": json.dumps(config)})
+    configured = Settings(**settings.model_dump(), knowledge_spaces_json=json.dumps(config),
+                          storage_identity_file=settings.storage_identity_file)
+    if changes.get("indexing") == "enabled":
+        return confirmed_settings(configured, settings.storage_identity_file)
+    return configured
 
 
 @pytest.mark.parametrize("operation", ["create", "append"])
@@ -730,7 +736,7 @@ def test_cli_bounded_json_rejected_before_composition(settings, monkeypatch, ope
 def test_cli_review_requires_explicit_destination_before_owner(settings, monkeypatch):
     def fail(*args, **kwargs):
         pytest.fail("missing destination reached composition")
-    monkeypatch.setattr("app.services.write_composition.compose_space_registry", fail)
+    monkeypatch.setattr("app.services.write_composition.compose_persisted_space_reads", fail)
     output = StringIO()
     assert _run_write_cli(settings, "review", space="research", source_path=SOURCE,
                           capture_id=CAPTURE_ID, output=output) == 2

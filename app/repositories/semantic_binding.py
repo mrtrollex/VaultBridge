@@ -10,6 +10,8 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.core.storage_identity import StorageUnavailableError
+
 
 class IndexBindingUnavailableError(RuntimeError):
     def __init__(self):
@@ -42,8 +44,9 @@ class StorageDirectoryIdentity:
     adopting replacements or Windows reparse points (E1's cooperative boundary).
     """
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, check_mount=None):
         self.path = path.absolute()
+        self._check_mount = check_mount
         self._lock = threading.Lock()
         self._identities = {}
         for parent in reversed((self.path, *self.path.parents)):
@@ -53,6 +56,7 @@ class StorageDirectoryIdentity:
                 self._identities[parent] = None
 
     def check(self, *, probe=lambda: None):
+        _verify_mount(self._check_mount)
         for parent in self._identities:
             probe()
             with self._lock:
@@ -71,7 +75,11 @@ class StorageDirectoryIdentity:
         return True
 
     def prepare(self):
-        self.check()
+        present = self.check()
+        if self._check_mount is not None:
+            if not present:
+                raise IndexBindingUnavailableError
+            return  # The operator prepares a verified index directory.
         self.path.mkdir(parents=True, exist_ok=True)
         if not self.check():
             raise IndexBindingUnavailableError
@@ -83,6 +91,7 @@ class ExpectedIndexBinding:
 
     space_id: str
     _root: Path = field(repr=False)
+    _check_mount: object = field(default=None, repr=False, compare=False, kw_only=True)
     _root_directories: tuple = field(init=False, repr=False)
     root_sha256: str = field(init=False, repr=False)
 
@@ -96,7 +105,7 @@ class ExpectedIndexBinding:
         self._bind_root()
 
     @classmethod
-    def _for_default(cls, root: Path):
+    def _for_default(cls, root: Path, *, check_mount=None):
         """Optional explicit metadata expectation; legacy absence stays valid.
 
         Keep the ordinary E1 constructor's non-default-only contract intact.
@@ -104,10 +113,12 @@ class ExpectedIndexBinding:
         result = object.__new__(cls)
         object.__setattr__(result, "space_id", "default")
         object.__setattr__(result, "_root", root)
+        object.__setattr__(result, "_check_mount", check_mount)
         result._bind_root()
         return result
 
     def _bind_root(self):
+        _verify_mount(self._check_mount)
         root = self._root.resolve(strict=True)
         object.__setattr__(self, "_root", root)
         object.__setattr__(self, "_root_directories", tuple(
@@ -131,12 +142,21 @@ class ExpectedIndexBinding:
 
     def check_root(self, *, probe=None):
         # Ancestors first; do not traverse a replacement symlink into the root.
+        _verify_mount(self._check_mount)
         for parent, previous in self._root_directories:
             if probe is not None:
                 probe()
             identity = ordinary_identity(parent, directory=True)
             if identity != previous:
                 raise IndexBindingUnavailableError
+
+
+def _verify_mount(check):
+    if check is not None:
+        try:
+            check()
+        except StorageUnavailableError:
+            raise IndexBindingUnavailableError from None
 
 
 def validate_binding(one, expected: ExpectedIndexBinding, *, charge_bytes=lambda size: None,

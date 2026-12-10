@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.api.dependencies import get_knowledge_hygiene_service
+from app.api.dependencies import get_space_operations
 from app.api.knowledge_hygiene import KnowledgeHygieneScanResponse
 from app.services import knowledge_hygiene as d
 from tests.test_api import auth, client_for
@@ -52,11 +52,9 @@ def result_fixture(status="not_requested"):
 
 
 def injected_client(tmp_path, result=None):
-    client = client_for(tmp_path)
     service = Mock(spec=d.KnowledgeHygieneService)
     service.scan.return_value = result if result is not None else result_fixture()
-    client.app.dependency_overrides[get_knowledge_hygiene_service] = lambda: service
-    return client, service
+    return client_for(tmp_path, knowledge_hygiene_service=service), service
 
 
 @pytest.mark.parametrize("status", get_args(d.DerivedStatus))
@@ -145,7 +143,7 @@ def test_unrelated_starlette_http_errors_preserve_status_detail_and_headers(tmp_
     def failed_dependency():
         raise HTTPException(status_code=code, detail=detail, headers={"Retry-After": "7"})
 
-    client.app.dependency_overrides[get_knowledge_hygiene_service] = failed_dependency
+    client.app.dependency_overrides[get_space_operations] = failed_dependency
     response = client.post(ROUTE, json={}, headers=auth())
     assert response.status_code == code
     assert response.json() == {"detail": detail}
@@ -188,7 +186,7 @@ def test_construction_and_serialization_failure_boundary(tmp_path, phase, monkey
         # No arguments: otherwise FastAPI interprets them as request parameters.
         def failed_dependency():
             raise RuntimeError(PRIVATE)
-        client.app.dependency_overrides[get_knowledge_hygiene_service] = failed_dependency
+        client.app.dependency_overrides[get_space_operations] = failed_dependency
     else:
         monkeypatch.setattr(KnowledgeHygieneScanResponse, "model_validate", fail)
     response = client.post(ROUTE, json={}, headers=auth())

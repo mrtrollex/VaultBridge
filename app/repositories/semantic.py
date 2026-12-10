@@ -209,7 +209,8 @@ class SemanticRepository(DescriptorDisposal):
     def __init__(self, db_path: Path, *, _expected_binding: ExpectedIndexBinding | None = None,
                  _storage_directory: StorageDirectoryIdentity | None = None,
                  _default_binding: ExpectedIndexBinding | None = None, _reader_connections=None,
-                 _inspection_binding: ExpectedIndexBinding | None = None) -> None:
+                 _inspection_binding: ExpectedIndexBinding | None = None,
+                 _preserve_existing: bool = False) -> None:
         if _default_binding is not None and (
             _default_binding.space_id != "default" or _expected_binding is not None or _storage_directory is None
         ):
@@ -223,6 +224,10 @@ class SemanticRepository(DescriptorDisposal):
         self.__default_binding = _default_binding
         self._storage_directory = _storage_directory
         self._storage_protected = _expected_binding is not None or _storage_directory is not None
+        if _preserve_existing and not self._storage_protected:
+            raise ValueError("Index preservation requires a protected storage binding")
+        self._preserve_existing = _preserve_existing
+        self._write_signature = None
         self.db_path = db_path if _expected_binding is None else db_path.absolute()
         self.__expected_binding = _expected_binding
         self._bound_directories = ()
@@ -319,15 +324,15 @@ class SemanticRepository(DescriptorDisposal):
             return
         validated = False
         try:
-            legacy = self.__default_binding is not None
-            before = self._binding_storage_identity(immutable=not legacy)
+            immutable = self.__default_binding is None or self._awaiting_write_approval
+            before = self._binding_storage_identity(immutable=immutable)
             if before is None:
                 if allow_initialization:
                     return
                 raise IndexBindingUnavailableError
             uri = f"{self.db_path.absolute().as_uri()}?mode=ro"
-            if not legacy or not any(Path(f"{self.db_path}{suffix}").exists()
-                                     for suffix in ("-wal", "-shm", "-journal")):
+            if immutable or not any(Path(f"{self.db_path}{suffix}").exists()
+                                    for suffix in ("-wal", "-shm", "-journal")):
                 uri += "&immutable=1"
             with self._reader_connections.connection(uri, uri=True, timeout=0) as connection:
                 connection.execute("BEGIN")
@@ -335,7 +340,7 @@ class SemanticRepository(DescriptorDisposal):
                     lambda sql, args=(): connection.execute(sql, args).fetchone(),
                     allow_empty=allow_initialization,
                 )
-                if self._binding_storage_identity(immutable=not legacy) != before:
+                if self._binding_storage_identity(immutable=immutable) != before:
                     raise IndexBindingUnavailableError
                 validated = True
         except (OSError, sqlite3.DatabaseError, IndexBindingUnavailableError) as error:
@@ -348,6 +353,33 @@ class SemanticRepository(DescriptorDisposal):
                     raise
             raise IndexBindingUnavailableError from None
 
+    @property
+    def _awaiting_write_approval(self):
+        return self._preserve_existing and self._write_signature is None
+
+    def approve_index_writes(self, signature: str) -> None:
+        """Authorize reuse of stopped compatible storage or initialization of an empty destination."""
+        if not self._preserve_existing or self._write_signature == signature:
+            return
+        if not self._awaiting_write_approval:
+            raise IndexBindingUnavailableError
+        try:
+            before = self._binding_storage_identity()
+            if before is not None:
+                with self._bound_read_connection(immutable=True) as connection:
+                    self._require_index_signature(connection, signature)
+                if self._binding_storage_identity() != before:
+                    raise IndexBindingUnavailableError
+            self._write_signature = signature
+        except (OSError, sqlite3.DatabaseError):
+            raise IndexBindingUnavailableError from None
+
+    @staticmethod
+    def _require_index_signature(connection, signature):
+        row = connection.execute("SELECT value FROM meta WHERE key='index_signature'").fetchone()
+        if row is None or row[0] != signature:
+            raise IndexBindingUnavailableError
+
     def _connect_bound(self) -> sqlite3.Connection:
         self._check_cleanup_available()
         self.validate_expected_binding()
@@ -355,7 +387,8 @@ class SemanticRepository(DescriptorDisposal):
         before = self._binding_storage_identity(immutable=immutable)
         if self._storage_directory is not None:
             self._storage_directory.prepare()
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._binding_storage_identity(immutable=immutable)
         self._bound_directories = tuple(
             (parent, ordinary_identity(parent, directory=True))
@@ -390,6 +423,8 @@ class SemanticRepository(DescriptorDisposal):
             connection.execute("BEGIN IMMEDIATE")
             if self._binding_storage_identity(immutable=False) != before:
                 raise IndexBindingUnavailableError
+            if not created and self._preserve_existing:
+                self._require_index_signature(connection, self._write_signature)
             if not created and self.__default_binding is not None:
                 self._validate_namespace(lambda sql, args=(): connection.execute(sql, args).fetchone())
             if created or self._expected_binding is None:
@@ -654,7 +689,7 @@ class SemanticRepository(DescriptorDisposal):
         last-close cleanup; no schema, namespace or journal-mode writes occur.
         Immutable profiles and unavailable/foreign storage remain untouched.
         """
-        if self.__default_binding is None:
+        if self.__default_binding is None or self._awaiting_write_approval:
             return
         self._check_cleanup_available()
         with self._initialization_lock:
@@ -685,6 +720,8 @@ class SemanticRepository(DescriptorDisposal):
     def _connect(self) -> sqlite3.Connection:
         if self.__inspection_binding is not None:
             raise ImmutableIndexInspectionUnavailableError  # No writable surface for this expectation.
+        if self._awaiting_write_approval:
+            raise IndexBindingUnavailableError
         self._check_cleanup_available()
         if self._storage_protected:
             return self._connect_bound()
@@ -770,6 +807,8 @@ class SemanticRepository(DescriptorDisposal):
         )
 
     def prepare_index(self, index_signature: str) -> IndexStorageInfo:
+        if self._preserve_existing and self._write_signature != index_signature:
+            raise IndexBindingUnavailableError
         connection = self._connect()
         try:
             info = self._prepare_connection(connection, index_signature)
@@ -802,6 +841,8 @@ class SemanticRepository(DescriptorDisposal):
 
     def reset_index(self, index_signature: str, index_state: str) -> None:
         """Discard derived semantic data and reset lifecycle metadata atomically."""
+        if self._preserve_existing and self._write_signature != index_signature:
+            raise IndexBindingUnavailableError
         try:
             self._reset_index_storage(index_signature, index_state)
         except sqlite3.ProgrammingError:
@@ -862,6 +903,7 @@ class SemanticRepository(DescriptorDisposal):
             self.db_path, eligible_paths, budget=budget, space_id=space_id, cancel=cancel,
             expected_binding=self._namespace_binding, storage_guard=self._bounded_binding_guard,
             allow_legacy_binding=self.__default_binding is not None, connection_owner=self._reader_connections,
+            immutable=self._awaiting_write_approval,
         )
 
     def _bounded_binding_guard(self, *, budget, space_id, cancel):
@@ -915,6 +957,7 @@ class SemanticRepository(DescriptorDisposal):
         Immutable screening only rejects stopped storage before SQLite can
         create coordination files. It never authorizes a live result.
         """
+        immutable = immutable or self._awaiting_write_approval
         connection = None
         try:
             before = self._binding_storage_identity(immutable=immutable)
@@ -975,7 +1018,8 @@ class SemanticRepository(DescriptorDisposal):
             self._close_connection(connection)
 
     def set_metadata(self, key: str, value: str) -> None:
-        if self._namespace_binding is not None and key in BINDING_KEYS:
+        if (self._namespace_binding is not None and key in BINDING_KEYS
+                or self._preserve_existing and key == "index_signature"):
             raise IndexBindingUnavailableError
         connection = self._connect()
         try:

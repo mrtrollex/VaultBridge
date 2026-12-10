@@ -216,8 +216,8 @@ def _application(settings, operations):
     return application
 
 
-def _named_application(settings, rate_limiter):
-    runtime = compose_space_runtime(settings)
+def _runtime_application(settings, rate_limiter):
+    runtime = compose_space_runtime(settings, verify_storage=True)
     application = _application(settings, runtime.operations)
     application.state.space_runtime = runtime
     application.state.rate_limiter = rate_limiter or FixedWindowRateLimiter(
@@ -262,13 +262,15 @@ def create_app(
     knowledge_hygiene_service: KnowledgeHygieneService | None = None,
 ) -> FastAPI:
     app_settings = settings if settings is not None else Settings.from_env()
+    injected = any(owner is not None for owner in (
+        duplicate_candidate_service, semantic_search_service, semantic_indexer, semantic_watcher,
+        relationship_service, vault_service, knowledge_hygiene_service,
+    ))
+    if not injected:
+        return _runtime_application(app_settings, rate_limiter)
     if app_settings.knowledge_spaces_json is not None:
-        if any(owner is not None for owner in (
-            duplicate_candidate_service, semantic_search_service, semantic_indexer, semantic_watcher,
-            relationship_service, vault_service, knowledge_hygiene_service,
-        )):
-            raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
-        return _named_application(app_settings, rate_limiter)
+        raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
+    # Retain explicitly injected compatibility owners for callers of this factory.
     app_semantic_search_service = (
         semantic_search_service
         if semantic_search_service is not None
@@ -328,16 +330,12 @@ def create_app(
             debounce_seconds=app_settings.semantic_watch_debounce_seconds,
         )
 
-    application = VaultBridgeApplication(
-        title=APP_TITLE,
-        version=APP_VERSION,
-        description=APP_DESCRIPTION,
-        docs_url=None,
-        redoc_url=None,
-        openapi_url=None,
-        lifespan=lifespan,
+    operations = legacy_operations(
+        app_settings, indexer=app_semantic_indexer, vault=app_vault_service, semantic=app_semantic_search_service,
+        relationships=app_relationship_service, duplicates=app_duplicate_candidate_service,
+        hygiene=app_knowledge_hygiene_service,
     )
-    application.state.settings = app_settings
+    application = _application(app_settings, operations)
     application.state.duplicate_candidate_service = app_duplicate_candidate_service
     application.state.semantic_search_service = app_semantic_search_service
     application.state.semantic_indexer = app_semantic_indexer
@@ -346,21 +344,6 @@ def create_app(
     application.state.relationship_service = app_relationship_service
     application.state.vault_service = app_vault_service
     application.state.knowledge_hygiene_service = app_knowledge_hygiene_service
-    application.state.space_operations = legacy_operations(
-        app_settings, indexer=app_semantic_indexer, vault=app_vault_service, semantic=app_semantic_search_service,
-        relationships=app_relationship_service, duplicates=app_duplicate_candidate_service,
-        hygiene=app_knowledge_hygiene_service,
-    )
-    application.state.mcp_server = None
-    application.add_middleware(NamedUIFence, named=app_settings.knowledge_spaces_json is not None)
-    application.add_exception_handler(VaultServiceError, handle_vault_service_error)
-    application.include_router(health_router)
-    application.include_router(notes_router)
-    application.include_router(relationships_router)
-    application.include_router(knowledge_hygiene_router)
-    application.include_router(knowledge_query_router)
-    application.include_router(search_router)
-    application.include_router(ui_router)
     if app_settings.mcp_http_enabled:
         mcp_server, mcp_http_app = create_mcp_http_transport(
             settings=app_settings,
@@ -375,7 +358,6 @@ def create_app(
         )
         application.state.mcp_server = mcp_server
         application.mount("/", mcp_http_app, name="mcp-http")
-    install_read_openapi(application)
     return application
 
 

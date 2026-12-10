@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from functools import wraps
 from typing import TYPE_CHECKING, Generic, TypeVar
 
+from app.core.storage_identity import StorageUnavailableError
 from app.repositories.semantic_binding import IndexBindingUnavailableError
 from app.services.knowledge_hygiene import KnowledgeHygieneRequest, KnowledgeHygieneService
 from app.services.knowledge_spaces import (
@@ -268,8 +269,10 @@ class SpaceOperations:
         owners = binding._owners
         if owners._root_identity is not None:
             try:
+                if owners._check_storage is not None:
+                    owners._check_storage()
                 identity = owners.vault.root_binding_identity()
-            except (OSError, NoteUnavailableError):
+            except (OSError, NoteUnavailableError, StorageUnavailableError):
                 # Named binding validation is an operational availability check.
                 # Do not translate legacy owner errors or arbitrary failures.
                 raise SpaceError("unavailable_space") from None

@@ -587,19 +587,17 @@ def test_public_composition_guards_run_before_owners(tmp_path, monkeypatch):
     for module in (cli, main, mcp_server):
         monkeypatch.setattr(module, "VaultService", forbidden)
         monkeypatch.setattr(module, "semantic_search_service_from_settings", forbidden)
-    assert_category("invalid_configuration", lambda: main.create_app(settings=settings))
-    assert_category("invalid_configuration", lambda: mcp_server.create_mcp_server(settings=settings))
+    assert not main.create_app(settings=settings).state.space_runtime.registry._owners
+    assert not mcp_server.create_mcp_server(settings=settings)._vaultbridge_runtime.registry._owners
     assert_category("invalid_configuration", lambda: mcp_http.create_mcp_http_transport(
         settings=settings, vault_service=None, semantic_search_service=None, duplicate_candidate_service=None,
         relationship_service=None, knowledge_hygiene_service=None, semantic_indexer=None, rate_limiter=None))
     for run in (cli.run_status, cli.run_index_check, cli.run_index, cli.run_index_rebuild, cli.run_reindex):
         assert_category("invalid_configuration", lambda: run(settings))
-    # Supported CLI reads now reach strict named configuration and return a safe category.
-    assert cli.run_search(settings, "text") == 2
-    assert cli.run_related(settings, "text") == 2
-    assert cli.run_knowledge_query(settings, literal_text="text") == 2
-    monkeypatch.setattr(Settings, "from_env", classmethod(lambda cls: settings))
-    assert mcp_server.main() == 2
+    # Unavailable bindings remain closed without making valid configuration a startup error.
+    assert cli.run_search(settings, "text") == 1
+    assert cli.run_related(settings, "text") == 1
+    assert cli.run_knowledge_query(settings, literal_text="text") == 1
 
 
 def test_legacy_application_still_accepts_missing_root(tmp_path):

@@ -1,0 +1,165 @@
+{
+  "baseline_commit": "932b762898a76721b5f2b50dd510544827165405",
+  "candidate_head": "d1747cd34266e7924a61a1309aebf7936874bbdb",
+  "candidate_app_sha256": {
+    "app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/api/__init__.py": "8a0bc6ee84b4ad44d60b99d8691efa2c8cfb5d63ea96c0a7b96cc89b91a0312c",
+    "app/api/dependencies.py": "d710aebf4f1c0e1178080379985fb6fceafd0b0a9090410e9224ad320336ba1c",
+    "app/api/health.py": "3794b901e30d8e7a31f8095844abea98527a96df52fafb28d884c6bc0f30c769",
+    "app/api/knowledge_hygiene.py": "21bb860ae7d2ebbc517975c18e107c17724648a5d3b2fdfb6b8e398160aa652f",
+    "app/api/knowledge_query.py": "903cd5defef0cdede06d9071e040cb4179c02014390dfbb8e177e730826566e7",
+    "app/api/knowledge_spaces.py": "458a1f41ee8560e145df7f2dfdaed5bfa32e9c0ff19f3235be4a725292c3044a",
+    "app/api/notes.py": "805cd17104d8933e470b64f3a1406c31d68c7aef67f6aedf66eddf0597cfd72d",
+    "app/api/private_reads.py": "390dac344c2d7364a1f19a69e3bdc96246f957998e81debc329a0cee630533e3",
+    "app/api/read_openapi.py": "7e1a5cdf223143a35db2138d94723fafb4b0e4dd26968ada8f500c1e00d9d3e7",
+    "app/api/relationships.py": "8951654b6a10cad960ab021352f8b21a6c4711ee9f13cec80cf2faf01a8453a1",
+    "app/api/search.py": "0e75038cfec7b73fc6f0f72ae60f2acafff356b4a85084f4d520a92f42655513",
+    "app/api/space_reads.py": "2e832856743b3f6ac7273b0641ba9cf91d8c47cd153cf34d686d9b4837800335",
+    "app/api/versioning.py": "5aa7b86b029438b8fa74d62baa353731aa6babcca29d695ef82ddffba7f10770",
+    "app/cli.py": "3cf39b71eec691888d4510c4fda71a8ecf071cf2167dca863115a1dcbd72591b",
+    "app/core/__init__.py": "2802d196400fdaebae018d9a2b55e8dc63c008242ed97448cd7ff6ffc0a40ef2",
+    "app/core/config.py": "135c9f015e0245ca648556ea85843ca0ecaf7ab82c5e82ae20b958ca89d90f78",
+    "app/core/http_security.py": "a0db35ead125db613ee8d0aec00073ae5d04ef489169fde71edb4401b6f750bd",
+    "app/core/logging.py": "1de04d2179dbe2a1fa7f0b7c1fd47ff9658b1f6ede4587b0ce8c04812afacb1a",
+    "app/core/observability.py": "896bc5bd10366ea18145c0d45227bd6de26886b6be995669c4813a1722b2250f",
+    "app/core/resource_cleanup.py": "61bac361fb8f03a33bdd17b54d7eba2677e31b39e2facd2df49dbb64c3f634a1",
+    "app/core/storage_identity.py": "6943579e5f171b27ea6d3eadcb1d4deb36566c1c550adcef3ddad0f1c3a98987",
+    "app/core/ui_session.py": "1adf1588412f65e0078e89c9b78b00f30ff59d4917e691a9ab5ce7eb21f4885d",
+    "app/knowledge_hygiene_transport.py": "2755e5a3f7cc08892fbbf4aafd4ebcf5a7a05e56b15b8c805fec48e5667175e0",
+    "app/knowledge_query_transport.py": "6e455fb9cc06f8bff27ea1678f7d0b9db21fd400db28bccf5789c9245da30ecb",
+    "app/main.py": "9d2f3cbe1facd7fb598331a031337979813de30fc4296c9fc56c2468a27d4720",
+    "app/mcp_capture.py": "fa0f78fc76ffe89164fbefaec09c1a7b71b5317dba89c9237b9d4b2d50b18723",
+    "app/mcp_http.py": "43e1f093748828881ed6e8f49b82a955007fe4d95909f81bea16c3f0d9b53ac9",
+    "app/mcp_note_sections.py": "55e9cf82cbb893672ccd4106c4a71e4e8a1f35b4efea23712b1d87f7de003de5",
+    "app/mcp_read_input.py": "8fe3532407be324717dd9bc85ccd0fde50250fbd3058ac965c3b7742d5ba6f70",
+    "app/mcp_read_notes.py": "b83db45068ad5fbd0d8db530fddedc37e71527c16f8069b558e0729903940831",
+    "app/mcp_server.py": "63e8e04ba6b41adf314a44006a3f3489b0e82e2a173b152d55d17ec21ff4b319",
+    "app/read_execution.py": "3c4fd49b007b0aa0ebe45c526c764e1dd6fad046c24ff3bf04abfbd97214a764",
+    "app/repositories/__init__.py": "55147d3d6bf848d426ae423bdf31e386097b2669f6957e4ac3d2ccc1b23d67ed",
+    "app/repositories/semantic.py": "070fa32c7ad6fd31815f104cd0b20af344d4bf1e631d0d47460154c67e30277b",
+    "app/repositories/semantic_binding.py": "798c91b7f3b7f133f15512aab9253abefb70f1e6901e6d5116ca658f4f3b949b",
+    "app/repositories/semantic_reads.py": "e3829082d00f48a277aac28c70c213958e0b508254949605a60a5f4d8502d533",
+    "app/semantic.py": "5e156e6f1372b1dee250f28ba4b5f84ef964ee4d9cec51b1825eddc99eae7e2b",
+    "app/services/__init__.py": "ba9a6b7d97164bdb9877eea9af7857923784c555ef8f8c0b1a82d3bfbfddfd29",
+    "app/services/_markdown_headings.py": "11d80d7f5f7e6d6041e6334e3e8bebdf31db5dca8d93594c88d9314006cc2ae8",
+    "app/services/_note_sections.py": "a50c720ee9387117ec60d9f697b0b547e6b853c5f82552fb0edabcff271bdd9e",
+    "app/services/_scoped_federation.py": "be5a4013f4343e25da43aa04f3f9d6c69f3e7660ce83cde27067d43c6c9dd86a",
+    "app/services/_scoped_links.py": "dad77471201a07cebc989d27543a4033914f5f780cad3b407144472df11f91f9",
+    "app/services/_scoped_promotion.py": "c1b000cbe44258af64fe4017d95477787037432639d79c1b89110408377207d5",
+    "app/services/_scoped_vault.py": "f171b7e4a93ebbb94f3dfba5d39b92db1efbe9a215fc8f28402a13f9f78bafbf",
+    "app/services/_space_compatibility.py": "2d343a3947b6e6e847540f95cd582ff6ae40a69e2d3285ffe2a2a395ba0b16a8",
+    "app/services/_space_writes.py": "ec1c596109879e7431b91e7f502385520745510adc8674076c7101b320f77bf4",
+    "app/services/_vault_writes.py": "6be688a5070b990c184fb11643147e39e33553cce60f092ccba7edf6d7bf5a1c",
+    "app/services/adapter_composition.py": "6c4a736fbae10557bba4951c8e887d649a1ae4ae5310512ba2882b8ddbf23cfa",
+    "app/services/capture.py": "6bdf8ada253550f20dea4de2559efc0e79485137521c0328abb5b295ebd22036",
+    "app/services/duplicate_candidates.py": "e4dda9a5a7688e603663c06c4cfe7bcddcfba8411d8952b3e1ecb0d903eb138c",
+    "app/services/filesystem_watcher.py": "44e965e63da6c9dd32ff12137974a5954f58a79fd6fde8f96186aa9f32e69a61",
+    "app/services/frontmatter.py": "f1259206a4dd343b49d8ab1c63af81c2ad84d4733a623b49ffc72d03049bd120",
+    "app/services/indexer.py": "81fe2830a501aa0e23afaa7a4d8b8ab275c2b20d4a0e02a2f0b6151a1d28f67c",
+    "app/services/knowledge_hygiene.py": "241954ed4435404cdc997ac9c5c33e6d2592a75ec5faf8ce0aee087e8ce78301",
+    "app/services/knowledge_query.py": "b411d48672aca39b16cb384e83b6855f9f0e08a97cd21596594a3bafad75f99b",
+    "app/services/knowledge_spaces.py": "3cec6d3e284809037ceaeddaec879bae540e444003b689a4ff5d2d7631115a78",
+    "app/services/markdown_links.py": "93e1f3bd77e01d2e8075c7f7aed118c9dc09cb8cc4c0f331d4f396ce50198101",
+    "app/services/note_writes.py": "3c5a81ae783839cfe62c560f93b631c59e1528047a24e9338c6af1daf69e095f",
+    "app/services/persisted_space_reads.py": "0c20e45ab23448e257acbe3200f5de9493f2a49748241ec1b6be6f42b83c35cd",
+    "app/services/promotion.py": "e5f6565ce7507a9fc2d3f70ff6a641a25840db709706a42a03ca52572d1ec2a1",
+    "app/services/rate_limiter.py": "57c94c3c926e155330cb9141f26dbfcc21d3770be0141f3cc9b9a15f8f6cef18",
+    "app/services/relationships.py": "fee31410de0a06f85cf9c1ffad810ea0f5f013ff13f652387e79a0252f97f5b2",
+    "app/services/scoped_budget.py": "c7d64836b26246ddae56a81f2785458a922b5b8379d770d158babb850b6913e2",
+    "app/services/scoped_reads.py": "879d533512d929b421b7195eea09eec5a164b0db64377e54447d0a4bb6c9b5ae",
+    "app/services/semantic_resources.py": "61ee3c73ff4412f202806d6b672a6beab8ae8c5753db612dc586dd84d1bb5851",
+    "app/services/semantic_scheduler.py": "6c46572107a85feab3506e64362a627ca71f952a3af2c1c2e4f153ee0c31c1fd",
+    "app/services/semantic_search.py": "80667c46add4b5235492b739a64c1a854b7a242f3ea515a04ad11e64a7b5cc46",
+    "app/services/semantic_sync.py": "dab2ce19e072ac86e77ebe4c01644851512b040de650a5345bdf2ea087139429",
+    "app/services/shared_filesystem_watcher.py": "7590515c494ddcbaf805e1f5580da137d4d4d2684a4c9a6567037abf0597469a",
+    "app/services/space_admission.py": "8396e06d35ec957d8ff65878a4a012831f973b377824b0596a1642e546e8f96b",
+    "app/services/space_operations.py": "1afa26f7af3ca59205860fd690614fc3ece9b2f7125f7b43f8d24a854cf8986b",
+    "app/services/space_owners.py": "2783e2a14f942e6ba9255214769c7f04026ff41a51db48bdfac0e852f3a02fa0",
+    "app/services/space_runtime.py": "ce6adff251426dfe2f94e9ac0846ba2513775af52e585cc784b67ffa6849e3ac",
+    "app/services/vault.py": "448b827f8702e9444178f806b9016b708c7c37ec9c6bdd6abd2bc29c907b9140",
+    "app/services/watcher_ingress.py": "e94feacc6a6467c6a67f027b61ecc774e6635e0240c678bfac150ac6aa86d15c",
+    "app/services/watcher_ingress_linux.py": "73a0531d8d79cf1bab8b30db4af526d73c06b9b7e7acdc230aefea0924ba28c9",
+    "app/services/watcher_ingress_windows.py": "144994dbf3225e18f5b28837b824a0634d25b3ec8947b6feb20908a7ad1a55c4",
+    "app/services/wikilinks.py": "356a145ead04ef596bda07270ef857198dfe7e95db2a58d3d357d50cdba298ae",
+    "app/services/write_composition.py": "b202ba5060364bd67d6c6d0bcc9d47e4beb86e42425733befaf1caabd241a1db",
+    "app/space_read_transport.py": "e095dfe079e7c16a7428f7f23a4f787c124439905c8cac9e20745b1dde55e712",
+    "app/space_write_transport.py": "a483863bb1cd99568df6966d08b8a6a3e93f17f330b787371affbdeacf5072f7",
+    "app/ui/__init__.py": "b860ede96d63fea5ec74a398c5997193b3be5ba3e16cce1e971bb5200ed673ba",
+    "app/ui/named_fence.py": "59c0db381e48c96540da54b57d3cb38d117bf6296bab5f362ee42b3b1f8369ce",
+    "app/ui/named_router.py": "a87daf34aba01c1a2b734304b78ab5ac831f1516de89f61ae16a9a1767c7a819",
+    "app/ui/quick_capture.py": "ff7a516d969516be52442a8d20ca9e18d1cdb36ee45b6c284c0cc3caf58c652b",
+    "app/ui/router.py": "ee818be39b99e8a4e207bfe4613da603165045dbca7ae83a5e9dcae2aa0cb393"
+  },
+  "platform": "Windows",
+  "release": "11",
+  "python": "3.12.10",
+  "storage_fixture": "64 Markdown notes, release-generated warm index, deterministic CPU fixture embedder",
+  "samples": {
+    "v1.6.0": [
+      {
+        "startup_ms": 714.97,
+        "peak_memory_mib": 87.5,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 500.58,
+        "peak_memory_mib": 86.0,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 500.28,
+        "peak_memory_mib": 86.23,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 487.17,
+        "peak_memory_mib": 86.16,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 493.27,
+        "peak_memory_mib": 86.41,
+        "unchanged_note_embeddings": 0
+      }
+    ],
+    "VB-161B": [
+      {
+        "startup_ms": 498.88,
+        "peak_memory_mib": 87.59,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 496.13,
+        "peak_memory_mib": 87.42,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 500.05,
+        "peak_memory_mib": 87.59,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 499.15,
+        "peak_memory_mib": 87.43,
+        "unchanged_note_embeddings": 0
+      },
+      {
+        "startup_ms": 496.48,
+        "peak_memory_mib": 87.59,
+        "unchanged_note_embeddings": 0
+      }
+    ]
+  },
+  "medians": {
+    "v1.6.0": {
+      "startup_ms": 500.28,
+      "peak_memory_mib": 86.23,
+      "unchanged_note_embeddings": 0
+    },
+    "VB-161B": {
+      "startup_ms": 498.88,
+      "peak_memory_mib": 87.59,
+      "unchanged_note_embeddings": 0
+    }
+  }
+}

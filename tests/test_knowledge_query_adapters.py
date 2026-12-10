@@ -318,7 +318,8 @@ def test_exact_raw_collection_bounds_before_deduplication():
 
 
 def test_cli_request_input_flags_limits_and_legacy(settings, capsys):
-    legacy = type(settings).model_validate({**settings.model_dump(), "knowledge_spaces_json": None})
+    legacy = type(settings).model_validate({**settings.model_dump(), "knowledge_spaces_json": None,
+                                           "storage_identity_file": settings.storage_identity_file})
     assert run_knowledge_query(legacy, request_json=True, input_stream=BytesIO(b'{"literal_text":"Independent"}'),
                                json_output=True) == 0
     assert json.loads(capsys.readouterr().out)["items"][0]["identity"]["space_id"] == "default"

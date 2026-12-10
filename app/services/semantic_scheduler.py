@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
+from app.core.storage_identity import StorageUnavailableError
 from app.services.indexer import BackgroundSemanticIndexer
 from app.services.knowledge_spaces import (
     AuthorizedSpaceBinding,
@@ -150,6 +151,11 @@ class SharedSemanticScheduler:
         if not self._registry._accepts(binding):
             raise SpaceError("invalid_scope")
         owners = binding._owners
+        if owners._check_storage is not None:
+            try:
+                owners._check_storage()
+            except StorageUnavailableError:
+                raise SpaceError("unavailable_space") from None
         definition = owners._definition
         service = entry.service
         root = definition.root_binding
@@ -175,7 +181,11 @@ class SharedSemanticScheduler:
         with self._condition:
             if self._closed:
                 raise RuntimeError("Semantic scheduler is shut down")
-            if self._executor is not None or not self._owners:
+            if self._executor is not None:
+                if self._future is None:
+                    raise RuntimeError("Semantic scheduler startup is incomplete")
+                return
+            if not self._owners:
                 return
             if startup:
                 for entry in self._owners.values():

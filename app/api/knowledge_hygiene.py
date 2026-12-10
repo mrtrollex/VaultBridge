@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.api.dependencies import PROTECTED_ROUTE_DEPENDENCIES, get_knowledge_hygiene_service, get_space_operations
+from app.api.dependencies import PROTECTED_ROUTE_DEPENDENCIES, get_space_operations
 from app.api.space_reads import SpaceReadRoute
 from app.knowledge_hygiene_transport import (
     KnowledgeHygieneScanRequest,
@@ -81,8 +81,7 @@ class HygieneErrorResponse(TransportModel):
 )
 def scan_knowledge_hygiene(
     request: KnowledgeHygieneScanRequest,
-    service: domain.KnowledgeHygieneService = Depends(get_knowledge_hygiene_service),
     operations: SpaceOperations = Depends(get_space_operations),
 ) -> KnowledgeHygieneScanResponse:
-    result = operations.compatibility_read("hygiene", request=request.to_domain(), _legacy_service=service)
+    result = operations.compatibility_read("hygiene", request=request.to_domain())
     return serialize_hygiene_result(result)

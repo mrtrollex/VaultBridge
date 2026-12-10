@@ -44,6 +44,7 @@ def client_for(
     max_note_bytes: int = 1_000_000,
     embedder=None,
     semantic_indexer=None,
+    knowledge_hygiene_service=None,
     rate_limit_enabled: bool = True,
     rate_limit_requests: int = 120,
     rate_limit_window_seconds: int = 60,
@@ -78,6 +79,7 @@ def client_for(
         vault_service=vault_service,
         semantic_search_service=semantic_search_service,
         semantic_indexer=semantic_indexer,
+        knowledge_hygiene_service=knowledge_hygiene_service,
         rate_limiter=rate_limiter,
     )
     return TestClient(app, client=peer)

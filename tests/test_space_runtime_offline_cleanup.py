@@ -14,6 +14,7 @@ import pytest
 
 from app.repositories.semantic_binding import IndexBindingUnavailableError
 from app.services.space_runtime import compose_space_runtime
+from tests.storage_confirmation import confirmed_settings
 from tests.test_public_space_composition import environment, frame
 from tests.test_space_runtime import backend as backend
 from tests.test_space_runtime import binding, configuration, scope
@@ -145,7 +146,7 @@ def stdio_session(command, *, env=None, response_timeout=20, exit_timeout=20):
 
 @pytest.mark.parametrize("protocol", ["legacy", "2026-07-28"])
 def test_named_stdio_eof_leaves_default_ready_for_immutable_reads(tmp_path, protocol):
-    settings = configuration(tmp_path)
+    settings = confirmed_settings(configuration(tmp_path), tmp_path / "storage.json")
     # Real module/stdio/lifespan; only the CPU embedding backend is synthetic.
     bootstrap = (
         "import pytest, runpy; from tests.test_space_runtime import backend; "

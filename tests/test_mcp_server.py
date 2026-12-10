@@ -25,9 +25,11 @@ from app.repositories.semantic import (
     SemanticRepository,
 )
 from app.services.duplicate_candidates import DuplicateCandidateService
+from app.services.knowledge_spaces import DEFAULT_SPACE_ID, QualifiedPath
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.semantic_search import IndexState, SemanticResult, SemanticSearchService
 from app.services.vault import VaultService
+from tests.storage_confirmation import confirmed_settings, confirmed_storage
 
 
 class MutableClock:
@@ -837,7 +839,7 @@ def test_mcp_logs_are_allowlisted_and_stdout_stays_empty(tmp_path, capsys):
 def test_entry_point_invalid_configuration_is_bounded_nonzero_and_stdout_clean(tmp_path):
     missing = tmp_path / "missing-vault"
     env = os.environ.copy()
-    env.update({"VAULT_PATH": str(missing), "API_KEY": ""})
+    env.update({"VAULT_PATH": str(missing), "API_KEY": "", "MAX_NOTE_BYTES": "invalid"})
 
     completed = subprocess.run(
         [sys.executable, "-m", "app.mcp_server"],
@@ -857,38 +859,29 @@ def test_entry_point_invalid_configuration_is_bounded_nonzero_and_stdout_clean(t
 
 
 def test_write_enabled_stdio_owns_targeted_indexer_and_shuts_it_down(tmp_path, monkeypatch):
-    import app.mcp_server as mcp_module
-
     vault = tmp_path / "vault"
     vault.mkdir()
-    settings = settings_for(vault, MCP_WRITE_ENABLED=True)
+    settings = confirmed_settings(settings_for(vault, MCP_WRITE_ENABLED=True), tmp_path / "storage.json")
     refreshed: list[tuple[str, ...]] = []
-    captured = {}
+    def observe_sync(_service, *, relative_paths, **_kwargs):
+        assert relative_paths is not None, "stdio must not request full synchronization on startup"
+        refreshed.append(tuple(relative_paths))
+        raise OSError("synthetic index failure after commit")
 
-    class SemanticService:
-        def sync(self, _cancel_event):
-            raise AssertionError("stdio writes must not start an unnecessary full sync")
+    monkeypatch.setattr(SemanticSearchService, "begin_sync", observe_sync)
+    server = create_mcp_server(settings=settings)
+    runtime = server._vaultbridge_runtime
 
-        def sync_paths(self, paths, _cancel_event):
-            refreshed.append(tuple(paths))
+    async def write(client):
+        result = await client.call_tool("create_note", {"title": "Created"})
+        assert result.structured_content["status"] == "created"
+        await asyncio.to_thread(runtime.scheduler.wait, 5)
 
-    class Server:
-        def run(self):
-            indexer = captured["indexer"]
-            assert indexer.enqueue("Inbox/Created.md") is True
-            indexer.wait(timeout=5)
-
-    def fake_create_mcp_server(**kwargs):
-        captured["indexer"] = kwargs["semantic_indexer"]
-        return Server()
-
-    monkeypatch.setattr(mcp_module.Settings, "from_env", lambda: settings)
-    monkeypatch.setattr(mcp_module, "semantic_search_service_from_settings", lambda _settings: SemanticService())
-    monkeypatch.setattr(mcp_module, "create_mcp_server", fake_create_mcp_server)
-
-    assert mcp_module.main() == 0
+    run_client(server, write)
     assert refreshed == [("Inbox/Created.md",)]
-    assert captured["indexer"].enqueue("Inbox/After shutdown.md") is False
+    assert runtime._state == "stopped"
+    binding = runtime.registry._binding(DEFAULT_SPACE_ID)
+    assert runtime.scheduler.enqueue(binding, QualifiedPath(DEFAULT_SPACE_ID, "Inbox/After shutdown.md")) is False
 
 
 def test_official_client_stdio_round_trip_and_clean_eof_shutdown(tmp_path):
@@ -896,11 +889,13 @@ def test_official_client_stdio_round_trip_and_clean_eof_shutdown(tmp_path):
     vault.mkdir()
     (vault / "Smoke.md").write_text("# Smoke\n\nprotocol round trip", encoding="utf-8")
     semantic_data = tmp_path / "smoke-semantic"
+    semantic_data.mkdir()
     env = os.environ.copy()
     env.update(
         {
             "VAULT_PATH": str(vault),
             "SEMANTIC_DATA_PATH": str(semantic_data),
+            "STORAGE_IDENTITY_FILE": str(confirmed_storage(tmp_path / "storage.json", vault, semantic_data)),
             "API_KEY": "",
         }
     )
@@ -948,4 +943,4 @@ def test_official_client_stdio_round_trip_and_clean_eof_shutdown(tmp_path):
     assert searched.structured_content["results"][0]["path"] == "Smoke.md"
     assert links.structured_content == {"links": []}
     assert resource.contents[0].text.endswith("protocol round trip")
-    assert semantic_data.exists() is False
+    assert not list(semantic_data.iterdir())

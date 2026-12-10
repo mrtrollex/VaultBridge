@@ -1,4 +1,4 @@
-"""One registry-owned E6 runtime for coordinated named serving and CLI writes."""
+"""Registry ownership for serving, stdio and stopped-service operations."""
 
 from __future__ import annotations
 
@@ -6,8 +6,13 @@ import threading
 from types import MappingProxyType
 
 from app.core.config import Settings
+from app.core.storage_identity import StorageUnavailableError
 from app.repositories.semantic import SemanticRepository
-from app.repositories.semantic_binding import ExpectedIndexBinding, StorageDirectoryIdentity
+from app.repositories.semantic_binding import (
+    ExpectedIndexBinding,
+    IndexBindingUnavailableError,
+    StorageDirectoryIdentity,
+)
 from app.services.capture import CaptureService
 from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.knowledge_hygiene import KnowledgeHygieneService
@@ -21,7 +26,7 @@ from app.services.knowledge_spaces import (
 )
 from app.services.promotion import PromotionService
 from app.services.relationships import RelationshipService
-from app.services.semantic_resources import SharedEmbeddingResource
+from app.services.semantic_resources import SharedEmbeddingResource, _prepare_model_cache
 from app.services.semantic_scheduler import SharedSemanticScheduler
 from app.services.semantic_search import SemanticSearchService
 from app.services.shared_filesystem_watcher import SharedFilesystemWatcher
@@ -59,6 +64,9 @@ class RuntimeSpaceIndexLifecycle(_PrivateImmutable):
         runtime, binding = self._attachment
         if not runtime.registry._accepts(binding) or binding._owners.scheduler is not self:
             raise SpaceError("invalid_scope")
+        if (runtime._profile == "on_demand" and runtime.admission.running
+                and method in {"enqueue", "request_full_sync", "retry"}):
+            runtime.scheduler.start()
         # Never take scoped admission while acquiring a scheduler lock. These
         # lifecycle calls are separate internal control operations, not reads.
         return getattr(runtime.scheduler, method)(binding, *args)
@@ -82,19 +90,60 @@ class RuntimeSpaceIndexLifecycle(_PrivateImmutable):
         return self._dispatch("observe_status", cancel)
 
 
-def _runtime_owners(definition, settings, resource, default_storage):
-    vault = VaultService(vault_root=definition.root_binding, max_note_bytes=settings.max_note_bytes)
-    relationships = RelationshipService(vault)
+class _WorkspaceStorage:
+    def __init__(self, checks, *, indexing):
+        self._root, self._data = checks
+        self._indexing = indexing
+        self._startup_unavailable = False
+
+    def check_root(self):
+        if self._startup_unavailable:
+            raise StorageUnavailableError
+        self._root()
+
+    def __call__(self):
+        self.check_root()
+        if self._indexing:
+            self._data()
+
+    def omit_when_unavailable(self):
+        try:
+            self()
+        except StorageUnavailableError:
+            self._startup_unavailable = True
+        return self._startup_unavailable
+
+
+def _runtime_owners(definition, settings, resource, default_storage, storage_checks):
     enabled = definition.policy.indexing == "enabled"
+    default = definition.space_id.value == "default"
+    guard = _WorkspaceStorage(storage_checks, indexing=enabled) if storage_checks is not None else None
+    root_check = guard.check_root if guard is not None else None
+    data_check = storage_checks[1] if storage_checks is not None else None
+
+    def guard_write():
+        try:
+            guard()
+        except StorageUnavailableError:
+            raise SpaceError("unavailable_space") from None
+
+    vault = VaultService(vault_root=definition.root_binding, max_note_bytes=settings.max_note_bytes,
+                         _write_guard=guard_write if guard is not None else None)
+    relationships = RelationshipService(vault)
+    storage = default_storage if default and default_storage is not None else (
+        StorageDirectoryIdentity(definition.semantic_data_binding, check_mount=data_check)
+        if enabled and data_check is not None else None
+    )
     semantic = (SemanticSearchService(
         vault_root=definition.root_binding,
         repository=SemanticRepository(
             definition.semantic_data_binding / "semantic-index.sqlite3",
-            _expected_binding=(ExpectedIndexBinding(definition.space_id.value, definition.root_binding)
-                               if definition.space_id.value != "default" else None),
-            _storage_directory=default_storage if definition.space_id.value == "default" else None,
-            _default_binding=(ExpectedIndexBinding._for_default(definition.root_binding)
-                              if definition.space_id.value == "default" else None),
+            _expected_binding=(ExpectedIndexBinding(definition.space_id.value, definition.root_binding,
+                                                    _check_mount=root_check) if not default else None),
+            _storage_directory=storage,
+            _default_binding=(ExpectedIndexBinding._for_default(definition.root_binding, check_mount=root_check)
+                              if default else None),
+            _preserve_existing=storage_checks is not None,
         ),
         shared_resource=resource,
         model_name=settings.semantic_model,
@@ -102,7 +151,7 @@ def _runtime_owners(definition, settings, resource, default_storage):
         chunk_chars=settings.semantic_chunk_chars,
         chunk_overlap=settings.semantic_chunk_overlap,
         index_batch_size=settings.semantic_index_batch_size,
-    ) if enabled else ImmutableSpaceInspection(definition, settings, _runtime=True))
+    ) if enabled else ImmutableSpaceInspection(definition, settings, _runtime=True, _storage_check=data_check))
     # Explicit duplicates disable semantic advice at SpaceOperations. Legacy
     # default dispatch retains its existing optional semantic owner behavior.
     advice = semantic if enabled else _NoSemanticExecution()
@@ -116,6 +165,7 @@ def _runtime_owners(definition, settings, resource, default_storage):
         hygiene=KnowledgeHygieneService(vault_service=vault, relationship_service=relationships,
                                        duplicate_candidate_service=duplicates, semantic_search_service=semantic),
         semantic=semantic, scheduler=RuntimeSpaceIndexLifecycle() if enabled else None,
+        check_storage=guard,
     )
 
 
@@ -130,16 +180,16 @@ class SpaceRuntime(_PrivateImmutable):
     """
 
     __slots__ = ("registry", "resolver", "operations", "admission", "resource", "scheduler", "watcher",
-                 "_lifecycle", "_state")
+                 "_lifecycle", "_state", "_profile")
 
-    def __init__(self, registry, resource, scheduler, watcher):
+    def __init__(self, registry, resource, scheduler, watcher, *, profile="serving"):
         admission = ScopedOperationAdmission()
         resolver = SpacePolicyResolver(registry)
         for name, value in (
             ("registry", registry), ("resolver", resolver), ("admission", admission),
             ("operations", SpaceOperations(resolver, admission)), ("resource", resource),
             ("scheduler", scheduler), ("watcher", watcher), ("_lifecycle", threading.RLock()),
-            ("_state", "composed"),
+            ("_state", "composed"), ("_profile", profile),
         ):
             object.__setattr__(self, name, value)
 
@@ -151,7 +201,7 @@ class SpaceRuntime(_PrivateImmutable):
             try:
                 if self.watcher is not None:
                     self.watcher.start()
-                if self.scheduler is not None:
+                if self.scheduler is not None and self._profile != "on_demand":
                     self.scheduler.start(startup=True)
                 self.admission.open()
                 object.__setattr__(self, "_state", "running")
@@ -233,7 +283,8 @@ class SpaceRuntime(_PrivateImmutable):
         self.shutdown()
 
 
-def compose_space_runtime(settings: Settings) -> SpaceRuntime:
+def compose_space_runtime(settings: Settings, *, verify_storage=False,
+                          profile="serving", registry=None) -> SpaceRuntime:
     """Validate before allocation; finalize ownership once, then issue grants.
 
     E2 construction is a lazy shell (no FastEmbedder, cache or inference). E4/E5
@@ -241,37 +292,71 @@ def compose_space_runtime(settings: Settings) -> SpaceRuntime:
     Constructors may reject inaccessible/unsafe E1 paths BEFORE E4 can isolate
     failures: such failures abort composition and close already-built shells.
     """
-    registry = SpaceRegistry.from_settings(settings)
+    registry = registry or SpaceRegistry.from_settings(settings, verify_storage=verify_storage)
+    checks = registry._storage_checks
+    available = tuple(d for d in registry._definitions if checks is None or d.space_id in checks)
     resource = None
     owners = {}
     try:
         default_storage = None
-        if any(d.policy.indexing == "enabled" for d in registry._definitions):
-            # Canonical validated default storage, also for relative data settings.
-            default = next(d for d in registry._definitions if d.space_id.value == "default")
-            default_storage = StorageDirectoryIdentity(default.semantic_data_binding)
-            cache_storage = StorageDirectoryIdentity(default.semantic_data_binding / "models")
+        enabled = tuple(d for d in available if d.policy.indexing == "enabled")
+        if enabled:
+            default = next((d for d in enabled if d.space_id.value == "default"), None)
+            cache = default or enabled[0]
+            prepare_cache = None
+            if checks is None:
+                cache_parent = StorageDirectoryIdentity(cache.semantic_data_binding)
+                if default is not None:
+                    default_storage = cache_parent
+                cache_storage = StorageDirectoryIdentity(cache.semantic_data_binding / "models")
 
-            def prepare_cache():
-                default_storage.prepare()
-                cache_storage.prepare()
+                def prepare_cache():
+                    cache_parent.prepare()
+                    cache_storage.prepare()
+
+            def choose_cache():
+                # Resolve the shared cache before opening the backend. Loss of
+                # the default index mount must not strand healthy workspaces.
+                for definition in enabled:
+                    try:
+                        check = checks[definition.space_id][1]
+                        check()
+                        parent = StorageDirectoryIdentity(definition.semantic_data_binding, check_mount=check)
+                        child = StorageDirectoryIdentity(parent.path / "models")
+
+                        def prepare():
+                            parent.prepare()
+                            child.prepare()
+
+                        _prepare_model_cache(child.path, prepare)
+                    except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
+                        continue
+                    return child.path, prepare
+                raise StorageUnavailableError
 
             resource = SharedEmbeddingResource(settings.model_copy(update={
-                "semantic_data_path": default.semantic_data_binding,
-            }), _cache_guard=prepare_cache)
-        for definition in registry._definitions:
-            owners[definition.space_id] = _runtime_owners(definition, settings, resource, default_storage)
+                "semantic_data_path": cache.semantic_data_binding,
+            }), _cache_guard=prepare_cache, _choose_cache=choose_cache if checks is not None else None)
+        for definition in available:
+            owner_checks = checks[definition.space_id] if checks is not None else None
+            try:
+                owners[definition.space_id] = _runtime_owners(definition, settings, resource, default_storage,
+                                                             owner_checks)
+            except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
+                if checks is None:
+                    raise
         # The only finalization: registry has not escaped and NO binding has
         # been issued. From here onward neither map nor bundles are replaced.
         object.__setattr__(registry, "_owners", MappingProxyType(owners))
         bindings = tuple(registry._binding(sid) for sid, owner in owners.items() if owner.scheduler is not None)
-        scheduler = SharedSemanticScheduler(registry, bindings) if bindings else None
+        scheduler = SharedSemanticScheduler(registry, bindings) if bindings and profile != "maintenance" else None
         watcher = (SharedFilesystemWatcher(registry, bindings, scheduler=scheduler,
                                           debounce_seconds=settings.semantic_watch_debounce_seconds)
-                   if scheduler is not None and settings.semantic_watch_enabled else None)
-        runtime = SpaceRuntime(registry, resource, scheduler, watcher)
-        for binding in bindings:
-            binding._owners.scheduler._attach(runtime, binding)
+                   if scheduler is not None and profile == "serving" and settings.semantic_watch_enabled else None)
+        runtime = SpaceRuntime(registry, resource, scheduler, watcher, profile=profile)
+        if scheduler is not None:
+            for binding in bindings:
+                binding._owners.scheduler._attach(runtime, binding)
         return runtime
     except BaseException as error:
         for owner in owners.values():

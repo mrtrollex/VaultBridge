@@ -43,7 +43,7 @@ def _owned_note_reads():
 def _coordinated(method):
     @wraps(method)
     def write(self, *args, **kwargs):
-        if method.__name__ == "create_note" and not self.vault_root.exists():
+        if method.__name__ == "create_note" and self._write_guard is None and not self.vault_root.exists():
             # Preserve legacy creation of a missing configured root, after its
             # original folder containment validation, before locking that inode.
             self.resolve_path(kwargs.get("folder") or "Inbox")
@@ -52,7 +52,7 @@ def _coordinated(method):
             # Preserve the original validation precedence even when no root exists.
             self._ensure_markdown(self.resolve_path(kwargs["path"]))
         try:
-            with coordinated_write(self.vault_root):
+            with self._bound_write():
                 return method(self, *args, **kwargs)
         except (FileNotFoundError, NotADirectoryError):
             if method.__name__ == "append_note":
@@ -306,14 +306,24 @@ class FolderScopeVerification:
 class VaultService:
     """Safe Markdown note operations scoped to one Obsidian vault root."""
 
-    def __init__(self, *, vault_root: Path, max_note_bytes: int) -> None:
+    def __init__(self, *, vault_root: Path, max_note_bytes: int, _write_guard=None) -> None:
         if max_note_bytes <= 0:
             raise ValueError("max_note_bytes must be positive")
         self.vault_root = Path(vault_root).expanduser().resolve()
         self.max_note_bytes = max_note_bytes
+        self._write_guard = _write_guard
         from app.core.resource_cleanup import VaultResources
 
         self._scoped_resources = VaultResources()
+
+    @contextmanager
+    def _bound_write(self):
+        if self._write_guard is not None:
+            self._write_guard()
+        with coordinated_write(self.vault_root):
+            if self._write_guard is not None:
+                self._write_guard()
+            yield
 
     def close_scoped_resources(self):
         """Private lifecycle drain after accepted scoped operations complete."""
@@ -1228,7 +1238,14 @@ class VaultService:
     ) -> NoteWriteResult:
         folder_raw = (folder or "Inbox").strip().replace("\\", "/")
         folder_path = self.resolve_path(folder_raw)
-        folder_path.mkdir(parents=True, exist_ok=True)
+        if self._write_guard is None:
+            folder_path.mkdir(parents=True, exist_ok=True)
+        else:
+            parent = self.vault_root
+            for name in folder_path.relative_to(parent).parts:
+                self._write_guard()
+                parent /= name
+                parent.mkdir(exist_ok=True)
         path = self.resolve_path(str(Path(folder_raw) / self._safe_filename(title)))
         self._ensure_markdown(path)
 
@@ -1255,6 +1272,8 @@ class VaultService:
                 "A note with this title already exists. Use appendNote or choose another title."
             )
 
+        if self._write_guard is not None:
+            self._write_guard()
         path.write_text(markdown, encoding="utf-8")
         return NoteWriteResult(path=self._relative_path(path), status="created")
 
@@ -1278,6 +1297,8 @@ class VaultService:
         if len((existing + addition).encode("utf-8")) > self.max_note_bytes:
             raise NoteTooLargeError("Resulting note would be too large")
 
+        if self._write_guard is not None:
+            self._write_guard()
         with note_path.open("a", encoding="utf-8") as file:
             file.write(addition)
 
@@ -1357,7 +1378,7 @@ class VaultService:
         canonical = "Inbox/Captures/" + name
         commit_attempted = False
         try:
-            with coordinated_write(self.vault_root), self._capture_directory() as (parent, fd, verify):
+            with self._bound_write(), self._capture_directory() as (parent, fd, verify):
                 def read_existing():
                     verify()
                     with ExitStack() as stack:
@@ -1574,7 +1595,7 @@ class VaultService:
     ) -> bytes | None:
         """Recheck only the canonical entry after a possible write, without retrying it."""
         try:
-            with coordinated_write(self.vault_root), self._promotion_parent(path) as (
+            with self._bound_write(), self._promotion_parent(path) as (
                 parent, fd, name, entries, verify,
             ):
                 current_parent = os.fstat(fd) if fd is not None else parent.stat()
@@ -1614,7 +1635,7 @@ class VaultService:
         parent_identity = None
         target_identity = None
         try:
-            with coordinated_write(self.vault_root), self._promotion_parent(path, missing_ok=True) as (
+            with self._bound_write(), self._promotion_parent(path, missing_ok=True) as (
                 parent, fd, name, entries, verify,
             ):
                 check_source()
@@ -1699,7 +1720,7 @@ class VaultService:
         parent_identity = None
         target_identity = None
         try:
-            with coordinated_write(self.vault_root), self._promotion_parent(path) as (
+            with self._bound_write(), self._promotion_parent(path) as (
                 parent, fd, name, entries, verify,
             ):
                 check_source()
@@ -1796,7 +1817,7 @@ class VaultService:
             raise SectionWriteError("validation_error")
         dispatched = staging = False
         try:
-            with coordinated_write(self.vault_root), self._promotion_parent(path, section=True) as location:
+            with self._bound_write(), self._promotion_parent(path, section=True) as location:
                 parent, directory, name, entries, verify = location
                 if cancel is not None:
                     cancel.check()

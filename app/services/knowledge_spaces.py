@@ -260,7 +260,7 @@ class SpaceOwners(_PrivateImmutable):
     """
 
     __slots__ = ("vault", "relationships", "query", "duplicates", "capture", "promotion",
-                 "hygiene", "semantic", "scheduler", "_definition", "_root_identity")
+                 "hygiene", "semantic", "scheduler", "_definition", "_root_identity", "_check_storage")
 
     vault: VaultService
     relationships: RelationshipService
@@ -273,11 +273,12 @@ class SpaceOwners(_PrivateImmutable):
     scheduler: DeferredSpaceIndexLifecycle | RuntimeSpaceIndexLifecycle | None
 
     def __init__(self, *, definition, root_identity, vault, relationships, query, duplicates, capture, promotion,
-                 hygiene, semantic, scheduler):
+                 hygiene, semantic, scheduler, check_storage=None):
         for name, value in (("_definition", definition), ("_root_identity", root_identity), ("vault", vault),
                             ("relationships", relationships), ("query", query),
                             ("duplicates", duplicates), ("capture", capture), ("promotion", promotion),
-                            ("hygiene", hygiene), ("semantic", semantic), ("scheduler", scheduler)):
+                            ("hygiene", hygiene), ("semantic", semantic), ("scheduler", scheduler),
+                            ("_check_storage", check_storage)):
             object.__setattr__(self, name, value)
 
     def __repr__(self):
@@ -309,7 +310,7 @@ class AuthorizedSpaceBinding(_PrivateImmutable):
 
 
 class SpaceRegistry(_PrivateImmutable):
-    __slots__ = ("_definitions", "_owners", "_token", "_by_id")
+    __slots__ = ("_definitions", "_owners", "_token", "_by_id", "_storage_checks")
 
     def __new__(cls):
         raise TypeError("registries are constructed from settings")
@@ -318,7 +319,8 @@ class SpaceRegistry(_PrivateImmutable):
         return "SpaceRegistry()"
 
     @classmethod
-    def from_settings(cls, settings: Settings, *, owners: Mapping[SpaceId, SpaceOwners] | None = None):
+    def from_settings(cls, settings: Settings, *, owners: Mapping[SpaceId, SpaceOwners] | None = None,
+                      verify_storage=False):
         definitions = settings._knowledge_space_definitions
         if definitions is None:
             # No path probes, storage preparation, or new fail-fast legacy checks.
@@ -331,7 +333,9 @@ class SpaceRegistry(_PrivateImmutable):
                     settings.semantic_data_path,
                 ),
             )
-        else:
+        if verify_storage:
+            definitions, storage_checks = _activation_bindings(definitions, settings)
+        elif settings._knowledge_space_definitions is not None:
             definitions = _validate_named_bindings(definitions, settings)
         result = object.__new__(cls)
         definitions = tuple(sorted(definitions, key=lambda item: item.space_id))
@@ -345,6 +349,7 @@ class SpaceRegistry(_PrivateImmutable):
         object.__setattr__(result, "_by_id", MappingProxyType(by_id))
         object.__setattr__(result, "_owners", MappingProxyType(owner_refs))
         object.__setattr__(result, "_token", object())
+        object.__setattr__(result, "_storage_checks", MappingProxyType(storage_checks) if verify_storage else None)
         return result
 
     def _binding(self, space_id):
@@ -609,10 +614,119 @@ def _resolve_data(path: Path, enabled: bool) -> Path:
     return resolved.joinpath(*reversed(missing))
 
 
-def _overlap(left: Path, right: Path) -> bool:
-    if left == right or left in right.parents or right in left.parents:
-        return True
-    return left.exists() and right.exists() and left.samefile(right)
+def _activation_bindings(definitions, settings):
+    """Check configured topology first and activate only confirmed ordinary bindings."""
+    from functools import partial
+    from sys import platform
+
+    from app.core.storage_identity import (
+        StorageUnavailableError,
+        linux_storage_locations,
+        load_confirmations,
+        verify_directory,
+    )
+
+    configured = tuple(KnowledgeSpaceDefinition(
+        item.space_id, item.label, item.policy, item.root_binding.absolute(), item.semantic_data_binding.absolute(),
+    ) for item in definitions)
+    default = next(item for item in configured if item.space_id == DEFAULT_SPACE_ID)
+    if (default.root_binding != settings.vault_path.absolute()
+            or default.semantic_data_binding != settings.semantic_data_path.absolute()):
+        raise _invalid_configuration()
+    paths = tuple(path for item in configured for path in (item.root_binding, item.semantic_data_binding))
+    if any(".." in path.parts or str(path) == path.anchor for path in paths):
+        raise _invalid_configuration()
+    _validate_layout(configured, samefile=False, implicit=settings.knowledge_spaces_json is None)
+    receipts = load_confirmations(settings.storage_identity_file, paths)
+    checked = {}
+    verified_paths = set()
+    for item in configured:
+        root = partial(verify_directory, item.root_binding, receipts.get(item.root_binding))
+        data = partial(verify_directory, item.semantic_data_binding, receipts.get(item.semantic_data_binding))
+        try:
+            root()
+            _directory_access(item.root_binding)
+            if item.policy.indexing == "enabled":
+                data()
+                _directory_access(item.semantic_data_binding, writable=True)
+                verified_paths.add(item.semantic_data_binding)
+            # Disabled storage is still guarded if present in the operator input.
+            checked[item.space_id] = (root, data)
+            verified_paths.add(item.root_binding)
+        except (OSError, StorageUnavailableError, SpaceError):
+            continue
+    locations = linux_storage_locations(verified_paths) if platform == "linux" and verified_paths else {}
+    if platform == "linux":
+        for item in configured:
+            if item.root_binding not in locations or (
+                item.policy.indexing == "enabled" and item.semantic_data_binding not in locations
+            ):
+                checked.pop(item.space_id, None)
+    available = tuple(item for item in configured if item.space_id in checked)
+    try:
+        _validate_layout(available, samefile=True, implicit=settings.knowledge_spaces_json is None,
+                         verified_paths=verified_paths, locations=locations)
+        _validate_namespaces(tuple(item for item in available if item.policy.indexing == "enabled"))
+    except (OSError, RuntimeError, ValueError):
+        raise _invalid_configuration() from None
+    return configured, checked
+
+
+def _validate_layout(definitions, *, samefile, implicit=False, verified_paths=None, locations=None):
+    def contains(outer, inner):
+        if outer == inner or outer in inner.parents:
+            return True
+        if not samefile or (verified_paths is not None and (
+            outer not in verified_paths or inner not in verified_paths
+        )):
+            return False
+        if not outer.exists() or not inner.exists():
+            return False
+        if locations and outer in locations and inner in locations:
+            outer_device, outer_path = locations[outer]
+            inner_device, inner_path = locations[inner]
+            if outer_device == inner_device and inner_path.is_relative_to(outer_path):
+                return True
+        return any(outer.samefile(path) for path in (inner, *inner.parents))
+
+    def overlaps(left, right):
+        return contains(left, right) or contains(right, left)
+
+    for index, item in enumerate(definitions):
+        root, data = item.root_binding, item.semantic_data_binding
+        for other in definitions[index + 1:]:
+            if overlaps(root, other.root_binding) or overlaps(data, other.semantic_data_binding):
+                raise _invalid_configuration()
+        for other in definitions:
+            other_root = other.root_binding
+            if contains(data, other_root):
+                raise _invalid_configuration()
+            if contains(other_root, data):
+                if other is not item or other_root not in data.parents:
+                    raise _invalid_configuration()
+                relative = data.relative_to(root)
+                if not implicit and not any(
+                    part in SEMANTIC_EXCLUDED_DIRECTORIES
+                    and (not samefile or root.joinpath(*relative.parts[: offset + 1]).is_dir())
+                    for offset, part in enumerate(relative.parts[:-1])
+                ):
+                    raise _invalid_configuration()
+
+
+def _validate_namespaces(definitions):
+    # Existing DB/WAL/journal/SHM aliases can collide despite distinct directories.
+    namespaces = []
+    for item in definitions:
+        for name in ("semantic-index.sqlite3", "semantic-index.sqlite3-wal", "semantic-index.sqlite3-shm",
+                     "semantic-index.sqlite3-journal"):
+            path = item.semantic_data_binding / name
+            if path.exists() or path.is_symlink():
+                target = path.resolve(strict=True)
+                if not target.is_file() or target.parent != item.semantic_data_binding:
+                    raise _invalid_configuration()
+                if any(target.samefile(previous) for previous in namespaces):
+                    raise _invalid_configuration()
+                namespaces.append(target)
 
 
 def _validate_named_bindings(definitions, settings):
@@ -630,41 +744,8 @@ def _validate_named_bindings(definitions, settings):
             strict=True
         ) or default.semantic_data_binding != _resolve_data(settings.semantic_data_path, False):
             raise _invalid_configuration()
-        for index, item in enumerate(resolved):
-            root, data = item.root_binding, item.semantic_data_binding
-            for other in resolved[index + 1 :]:
-                if _overlap(root, other.root_binding) or _overlap(data, other.semantic_data_binding):
-                    raise _invalid_configuration()
-            for other in resolved:
-                other_root = other.root_binding
-                if data == other_root or data in other_root.parents:
-                    raise _invalid_configuration()
-                if other_root in data.parents:
-                    if other is not item:
-                        raise _invalid_configuration()
-                    relative = data.relative_to(root)
-                    if not any(
-                        part in SEMANTIC_EXCLUDED_DIRECTORIES and root.joinpath(*relative.parts[: offset + 1]).is_dir()
-                        for offset, part in enumerate(relative.parts[:-1])
-                    ):
-                        raise _invalid_configuration()
-        # Existing DB/WAL/journal/SHM aliases can collide despite distinct directories.
-        namespaces = []
-        for item in resolved:
-            for name in (
-                "semantic-index.sqlite3",
-                "semantic-index.sqlite3-wal",
-                "semantic-index.sqlite3-shm",
-                "semantic-index.sqlite3-journal",
-            ):
-                path = item.semantic_data_binding / name
-                if path.exists() or path.is_symlink():
-                    target = path.resolve(strict=True)
-                    if not target.is_file() or target.parent != item.semantic_data_binding:
-                        raise _invalid_configuration()
-                    if any(target.samefile(previous) for previous in namespaces):
-                        raise _invalid_configuration()
-                    namespaces.append(target)
+        _validate_layout(resolved, samefile=True)
+        _validate_namespaces(resolved)
         return tuple(resolved)
     except (OSError, RuntimeError, ValueError):
         raise _invalid_configuration() from None

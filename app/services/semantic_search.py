@@ -2123,7 +2123,10 @@ class SemanticSearchService:
 
             root = configuration[0].resolve(strict=True)
             directory_identity(root)
-            self._resolve_index_signature(persist_failure=True)
+            signature = self._resolve_index_signature(persist_failure=True)
+            approve_writes = getattr(self.repository, "approve_index_writes", None)
+            if approve_writes is not None:
+                approve_writes(signature)
             self._validate_backend_before_destructive_prepare(persist_failure=True)
             check()
             with self._owner_guard(self._configuration_lock):
