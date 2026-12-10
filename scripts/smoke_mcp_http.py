@@ -217,8 +217,9 @@ def start_container(
         "--entrypoint", "sh",
         image,
         "-c",
-        "umask 077; python -m app.core.storage_identity --mounted /vault --mounted /data "
-        "> \"$STORAGE_IDENTITY_FILE\" && exec uvicorn app.main:app --host 0.0.0.0 --port 8000",
+        # Keep the identity private while preserving Docker's umask for host-side note reads.
+        "(umask 077 && python -m app.core.storage_identity --mounted /vault --mounted /data "
+        "> \"$STORAGE_IDENTITY_FILE\") && exec uvicorn app.main:app --host 0.0.0.0 --port 8000",
     ]
     run(*args)
     return published_url(name)
