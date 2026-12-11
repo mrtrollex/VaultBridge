@@ -32,6 +32,9 @@ class Settings(BaseModel):
         "VAULT_PATH",
         "KNOWLEDGE_SPACES_JSON",
         "STORAGE_IDENTITY_FILE",
+        "APP_STATE_PATH",
+        "APP_STATE_GUARD_PATH",
+        "ACCOUNT_HTTPS_ORIGIN",
         "MAX_NOTE_BYTES",
         "SEMANTIC_DATA_PATH",
         "SEMANTIC_MODEL",
@@ -68,6 +71,9 @@ class Settings(BaseModel):
     )
     _knowledge_space_definitions: tuple[KnowledgeSpaceDefinition, ...] | None = PrivateAttr(default=None)
     storage_identity_file: Path | None = Field(default=None, alias="STORAGE_IDENTITY_FILE", repr=False, exclude=True)
+    app_state_path: Path | None = Field(default=None, alias="APP_STATE_PATH")
+    app_state_guard_path: Path | None = Field(default=None, alias="APP_STATE_GUARD_PATH")
+    account_https_origin: str | None = Field(default=None, alias="ACCOUNT_HTTPS_ORIGIN", repr=False)
     max_note_bytes: int = Field(default=1_000_000, alias="MAX_NOTE_BYTES", gt=0)
     semantic_data_path: Path = Field(
         default=Path("/vault/.obsidian-chatgpt-data"),

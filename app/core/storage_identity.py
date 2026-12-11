@@ -139,10 +139,7 @@ def load_confirmations(path: Path | None, protected_roots: tuple[Path, ...]):
                 continue  # An inaccessible workspace must not disable verification of its peers.
             if (info.st_dev, info.st_ino) in ancestors:
                 return {}
-        info = path.lstat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or getattr(info, "st_file_attributes", 0) & 0x400):
-            return {}
+        ordinary_file(path)
         with path.open("rb") as stream:
             data = stream.read(16_385)
         if len(data) > 16_384:
@@ -173,6 +170,34 @@ def verify_directory(path: Path, receipt):
             raise StorageUnavailableError
     except (OSError, ValueError):
         raise StorageUnavailableError from None
+
+
+def ordinary_file(path: Path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & 0x400):
+        raise StorageUnavailableError
+    return info
+
+
+def file_birth_identity(path: Path, info):
+    """Detect file replacement without binding an ordinary file to a boot or mount ID."""
+    if os.name == "nt":
+        return _windows_identity(path, info)[1]
+    if sys.platform == "linux":
+        statx, _ = _linux_context()
+        if statx is not None:
+            result = _Statx()
+            flags = 0x0100 | 0x0800  # Inode and birth time.
+            with open(path, "rb", opener=lambda name, mode: os.open(
+                name, mode | os.O_NOFOLLOW | os.O_NONBLOCK,
+            )) as stream:
+                held = os.fstat(stream.fileno())
+                if ((held.st_dev, held.st_ino) == (info.st_dev, info.st_ino)
+                        and statx(stream.fileno(), b"", 0x1000, flags, ctypes.byref(result)) == 0
+                        and result.mask & flags == flags and result.inode == info.st_ino):
+                    return ["linux", result.inode, result.birth_time.seconds, result.birth_time.nanoseconds]
+    raise StorageUnavailableError
 
 
 def linux_storage_locations(paths):

@@ -359,11 +359,13 @@ def certificate(root):
 
 
 @contextmanager
-def serve(app, cert=None, key=None):
+def serve(app, cert=None, key=None, *, app_for_port=None):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen()
     port = listener.getsockname()[1]
+    if app_for_port is not None:
+        app = app_for_port(port)
     ready = threading.Event()
 
     class ReadyServer(uvicorn.Server):

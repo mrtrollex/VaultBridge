@@ -1,0 +1,239 @@
+"""Canonical HTTPS boundary for the local administrator UI and its private endpoints."""
+
+import asyncio
+import hashlib
+import hmac
+import re
+from threading import BoundedSemaphore
+
+from starlette._utils import get_route_path
+from starlette.requests import ClientDisconnect, Request
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+
+from app.core.ui_session import _origin, is_ui_json_request
+from app.read_execution import run_read
+from app.services.account_state import (
+    TOKEN_PATTERN,
+    AccountError,
+    AccountStore,
+    _digest,
+    authenticated_required,
+    password_bytes,
+    valid_username,
+)
+from app.services.rate_limiter import FixedWindowRateLimiter
+from app.space_read_transport import InvalidReadRequest, strict_json
+from app.ui.router import _ASSET_ROOT, _UI_ROOT, UI_SECURITY_HEADERS
+
+_PREFIX = "/ui/account"
+_COOKIE = "__Host-vaultbridge-admin"
+_HEADERS = {**UI_SECURITY_HEADERS, "Cache-Control": "no-store"}
+_FIELDS = {
+    "setup": {"proof", "username", "password"},
+    "login": {"username", "password", "remember"},
+    "password": {"current", "password"},
+    "logout": set(),
+}
+_ASSETS = {
+    _PREFIX + "/": (_UI_ROOT / "account.html", "text/html"),
+    _PREFIX + "/account.js": (_ASSET_ROOT / "account.js", "text/javascript"),
+    _PREFIX + "/app.css": (_ASSET_ROOT / "app.css", "text/css"),
+}
+_BODY_LIMIT = 4096
+_HASH_CONCURRENCY = 2
+
+
+def account_origin(settings):
+    origin = settings.account_https_origin
+    if origin is not None:
+        try:
+            scheme, host, port = _origin(origin)
+            canonical = host if ":" not in host else f"[{host}]"
+            if port != 443:
+                canonical += f":{port}"
+            if scheme == "https" and origin == "https://" + canonical and re.fullmatch(r"[a-z0-9.\[\]:-]+", canonical):
+                return origin, canonical
+        except ValueError:
+            pass
+    return None, None
+
+
+def _session_csrf(token):
+    return hashlib.sha256(("csrf:" + token).encode("ascii")).hexdigest() if token else None
+
+
+def _safe_equals(expected, value):
+    return expected is not None and value is not None and value.isascii() and hmac.compare_digest(expected, value)
+
+
+def _token(request):
+    # Reject duplicate cookie values rather than depending on header/dictionary order.
+    values = [value.strip() for header in request.headers.getlist("cookie")
+              for part in header.split(";") for name, sep, value in [part.strip().partition("=")]
+              if sep and name == _COOKIE]
+    if len(values) == 1 and TOKEN_PATTERN.fullmatch(values[0]):
+        return values[0]
+    return None
+
+
+async def _payload(request, action):
+    if not is_ui_json_request(request):
+        raise AccountError("invalid_content_type", 415)
+    lengths = request.headers.getlist("content-length")
+    if lengths and (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
+        raise AccountError("invalid_request", 400)
+    if lengths and int(lengths[0]) > _BODY_LIMIT:
+        raise AccountError("request_too_large", 413)
+    raw = bytearray()
+    try:
+        async with asyncio.timeout(5):
+            async for chunk in request.stream():
+                if len(raw) + len(chunk) > _BODY_LIMIT:
+                    raise AccountError("request_too_large", 413)
+                raw.extend(chunk)
+    except TimeoutError:
+        raise AccountError("request_timeout", 408) from None
+    try:
+        data = strict_json(bytes(raw))
+    except InvalidReadRequest:
+        raise AccountError("invalid_request", 422) from None
+    if type(data) is not dict or set(data) != _FIELDS[action]:
+        raise AccountError("invalid_request", 422)
+    return data
+
+
+class AccountUI:
+    def __init__(self, app, *, settings):
+        self.app = app
+        self.origin, self.host = account_origin(settings)
+        self.store = AccountStore(settings) if self.origin is not None else None
+        self.requests = BoundedSemaphore(8)
+        self.hashes = BoundedSemaphore(_HASH_CONCURRENCY)
+        # One global bucket per operation class protects the single account
+        # even if callers rotate addresses or a trusted proxy aggregates them.
+        self.throttles = {
+            "setup": FixedWindowRateLimiter(requests=6, window_seconds=60, max_clients=1),
+            "login": FixedWindowRateLimiter(requests=12, window_seconds=60, max_clients=1),
+            "password": FixedWindowRateLimiter(requests=6, window_seconds=60, max_clients=1),
+        }
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+        path = get_route_path(scope)
+        if path != _PREFIX and not path.startswith(_PREFIX + "/"):
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        request = Request(scope, receive)
+        try:
+            response = await self.route(request, path)
+        except ClientDisconnect:
+            return
+        except AccountError as error:
+            response = JSONResponse({"detail": error.code}, status_code=error.status, headers=_HEADERS)
+        await response(scope, receive, send)
+
+    async def route(self, request, path):
+        if self.store is None:
+            raise AccountError("not_found", 404)
+        headers = request.headers
+        if request.scope["scheme"] != "https" or headers.getlist("host") != [self.host]:
+            raise AccountError("canonical_https_required", 403)
+        if path in _ASSETS or path == _PREFIX:
+            if request.method not in {"GET", "HEAD"}:
+                return self.method_denied("GET, HEAD")
+            if path == _PREFIX:
+                return RedirectResponse("account/", headers=_HEADERS)
+            file, media_type = _ASSETS[path]
+            return FileResponse(file, media_type=media_type, headers=_HEADERS)
+        action = path.removeprefix(_PREFIX + "/api/")
+        if action == "status":
+            method = "GET"
+        elif action in _FIELDS:
+            method = "POST"
+        else:
+            raise AccountError("not_found", 404)
+        if request.method != method:
+            return self.method_denied(method)
+        origins = headers.getlist("origin")
+        if (headers.getlist("x-vaultbridge-account-request") != ["1"]
+                or headers.getlist("sec-fetch-site") not in ([], ["same-origin"])
+                or (origins != [self.origin] and (origins or method == "POST"))
+                or headers.getlist("authorization")):
+            raise AccountError("invalid_account_request", 403)
+        if not self.requests.acquire(blocking=False):
+            return self.busy()
+        try:
+            if action in {"setup", "login"}:
+                decision = self.throttles[action].check("account")
+                if not decision.allowed:
+                    return self.busy(decision.retry_after_seconds)
+            data = {} if method == "GET" else await _payload(request, action)
+            values = headers.getlist("x-vaultbridge-account-csrf")
+            csrf = values[0] if len(values) == 1 and re.fullmatch(r"[0-9a-f]{64}", values[0]) else None
+            token = _token(request)
+            return await run_read(lambda _cancel: self.execute(action, data, token, csrf))
+        finally:
+            self.requests.release()
+
+    @staticmethod
+    def busy(delay=1):
+        return JSONResponse({"detail": "try_again"}, status_code=429,
+                            headers={**_HEADERS, "Retry-After": str(delay)})
+
+    @staticmethod
+    def method_denied(allow):
+        return JSONResponse({"detail": "method_not_allowed"}, status_code=405,
+                            headers={**_HEADERS, "Allow": allow})
+
+    def execute(self, action, data, token, csrf):
+        digest = _digest(token) if token else None
+        if action == "status":
+            status = self.store.status(digest)
+            if status["phase"] == "account":
+                status["csrf"] = _session_csrf(token)
+            return JSONResponse(status, headers=_HEADERS)
+        if action in {"logout", "password"} and not _safe_equals(_session_csrf(token), csrf):
+            raise authenticated_required()
+        if action == "password":
+            # Only a CSRF-bound live session shares the administrator's allowance.
+            self.store.require_session(digest)
+            decision = self.throttles[action].check("account")
+            if not decision.allowed:
+                return self.busy(decision.retry_after_seconds)
+        if action == "logout":
+            self.store.logout(digest)
+            # Server revocation is authoritative. A delayed response must not
+            # delete a cookie issued by a subsequent sign-in.
+            return JSONResponse({"ok": True}, headers=_HEADERS)
+        if not self.hashes.acquire(blocking=False):
+            return self.busy()
+        try:
+            return self.verify(action, data, digest, csrf)
+        finally:
+            self.hashes.release()
+
+    def verify(self, action, data, digest, csrf):
+        if action == "setup":
+            proof = data["proof"]
+            if type(proof) is not str or TOKEN_PATTERN.fullmatch(proof) is None:
+                raise AccountError("invalid_setup_proof", 403)
+            self.store.claim(proof, valid_username(data["username"]), password_bytes(data["password"], new=True))
+        elif action == "password":
+            self.store.change_password(
+                digest, password_bytes(data["current"]), password_bytes(data["password"], new=True),
+            )
+        else:
+            if type(data["remember"]) is not bool:
+                raise AccountError("invalid_request", 422)
+            token, max_age = self.store.login(
+                valid_username(data["username"]), password_bytes(data["password"]), data["remember"], digest, csrf,
+            )
+            response = JSONResponse({"ok": True}, headers=_HEADERS)
+            response.set_cookie(_COOKIE, token, secure=True, httponly=True, samesite="strict", max_age=max_age)
+            return response
+        return JSONResponse({"ok": True}, headers=_HEADERS)

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.main import create_app
 from app.ui.router import UI_CONTENT_SECURITY_POLICY
 from tests.test_api import client_for
 
@@ -86,6 +87,7 @@ def test_ui_asset_route_inventory_matches_bundled_files(tmp_path):
         "named-app.js", "named-session.js", "scoped-client.js", "spaces.js",
         "browse.js", "named-search.js", "note-reader.js", "coverage.js", "quick-capture.js",
     }
+    account_only = {"account.js"}
 
     assert asset_names == {
         "app.css",
@@ -94,10 +96,20 @@ def test_ui_asset_route_inventory_matches_bundled_files(tmp_path):
         "search.js",
         "hygiene.js",
         "vaultbridge-logo.webp",
-    } | named_only
+    } | named_only | account_only
     client = client_for(tmp_path)
-    assert all(client.get(f"/ui/assets/{name}").status_code == 200 for name in asset_names - named_only)
-    assert all(client.get(f"/ui/assets/{name}").status_code == 404 for name in named_only)
+    assert all(client.get(f"/ui/assets/{name}").status_code == 200 for name in asset_names - named_only - account_only)
+    assert all(client.get(f"/ui/assets/{name}").status_code == 404 for name in named_only | account_only)
+    assert client.get("/ui/account/account.js").status_code == 404
+
+    origin = "https://vaultbridge.example.test"
+    settings = client.app.state.settings.model_copy(update={"account_https_origin": origin})
+    account_client = TestClient(create_app(settings=settings), base_url=origin)
+    response = account_client.get("/ui/account/account.js")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert response.headers["cache-control"] == "no-store"
+    assert account_client.get("/ui/assets/account.js").status_code == 404
 
 
 def test_unknown_ui_paths_assets_and_methods_do_not_fall_back_to_html(tmp_path):

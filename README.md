@@ -119,6 +119,7 @@ Use HTTPS through a trusted reverse proxy or a private VPN for remote access. Do
 HTTP publicly. VaultBridge provides note operations, not arbitrary filesystem access or a delete API.
 MCP HTTP and MCP writes are separate opt-ins; stdio trusts the local launching process and OS permissions.
 The default note-size limit is 1,000,000 bytes; oversized files can cause partial retrieval coverage.
+See [local administrator setup and recovery](docs/VB161C_ACCOUNT.md) for the HTTPS account wizard.
 
 Keep a single semantic writer per data layout. Stop serving/stdio before CLI writes or index maintenance
 on the same writable state. Preserve uncertain-write requests/artifacts and reconcile before retry.
