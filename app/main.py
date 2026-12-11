@@ -44,6 +44,7 @@ from app.services.vault import (
     VaultServiceError,
     VaultValidationError,
 )
+from app.ui.account import AccountUI
 from app.ui.named_fence import NamedUIFence
 from app.ui.named_router import router as named_ui_router
 from app.ui.router import router as ui_router
@@ -205,6 +206,7 @@ def _application(settings, operations):
     application.state.space_operations = operations
     application.state.mcp_server = None
     application.add_middleware(NamedUIFence, named=settings.knowledge_spaces_json is not None)
+    application.add_middleware(AccountUI, settings=settings)
     application.add_exception_handler(VaultServiceError, handle_vault_service_error)
     for router in (health_router, notes_router, relationships_router, knowledge_hygiene_router,
                    knowledge_query_router, search_router,

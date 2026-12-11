@@ -1,0 +1,278 @@
+{
+    "schema_version":  1,
+    "base_commit":  "d529b960e2d399721b574758f1f76af98ae33434",
+    "qualified_inputs_sha256":  "3b4f29fac6f9e1d3b1a85953b3ecbaf96b6b1f9ecbf55aca5685f50c34e2ad31",
+    "cpu":  "AMD Ryzen 5 7600X",
+    "cpu_affinity":  [
+                         0,
+                         2
+                     ],
+    "cgroup_memory_max_bytes":  1073741824,
+    "cached_model":  "BAAI/bge-small-en-v1.5",
+    "fastembed":  "0.8.0",
+    "model_repository":  "qdrant/bge-small-en-v1.5-onnx-q",
+    "model_revision":  "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "samples":  [
+                    {
+                        "mode":  "auth",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             64.26,
+                                             63.3
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  0,
+                        "embedding_calls":  0,
+                        "index_seconds":  null,
+                        "baseline_rss_kib":  137796,
+                        "sampled_peak_rss_kib":  138924,
+                        "pre_measurement_high_water_rss_kib":  137644,
+                        "post_measurement_high_water_rss_kib":  139052,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  55.21,
+                                                    "max":  61.67
+                                                }
+                    },
+                    {
+                        "mode":  "index",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+
+                                         ],
+                        "login_http_statuses":  [
+
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.0599621869999964,
+                        "baseline_rss_kib":  338140,
+                        "sampled_peak_rss_kib":  348876,
+                        "pre_measurement_high_water_rss_kib":  337312,
+                        "post_measurement_high_water_rss_kib":  348704,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  54.38,
+                                                    "max":  55.32
+                                                }
+                    },
+                    {
+                        "mode":  "mixed",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             152.69,
+                                             164.74
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  2,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.1527618400000392,
+                        "baseline_rss_kib":  338100,
+                        "sampled_peak_rss_kib":  349872,
+                        "pre_measurement_high_water_rss_kib":  337268,
+                        "post_measurement_high_water_rss_kib":  349428,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  52.7,
+                                                    "max":  54.22
+                                                }
+                    },
+                    {
+                        "mode":  "auth",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             54.18,
+                                             54.78
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  0,
+                        "embedding_calls":  0,
+                        "index_seconds":  null,
+                        "baseline_rss_kib":  136400,
+                        "sampled_peak_rss_kib":  137596,
+                        "pre_measurement_high_water_rss_kib":  136180,
+                        "post_measurement_high_water_rss_kib":  137460,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  53.24,
+                                                    "max":  57.41
+                                                }
+                    },
+                    {
+                        "mode":  "index",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+
+                                         ],
+                        "login_http_statuses":  [
+
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.0739070420000303,
+                        "baseline_rss_kib":  338020,
+                        "sampled_peak_rss_kib":  348752,
+                        "pre_measurement_high_water_rss_kib":  337300,
+                        "post_measurement_high_water_rss_kib":  348564,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  53.34,
+                                                    "max":  57.19
+                                                }
+                    },
+                    {
+                        "mode":  "mixed",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             170.59,
+                                             173.79
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  2,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.3172666750000417,
+                        "baseline_rss_kib":  337976,
+                        "sampled_peak_rss_kib":  349684,
+                        "pre_measurement_high_water_rss_kib":  337164,
+                        "post_measurement_high_water_rss_kib":  349196,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  53.99,
+                                                    "max":  56.41
+                                                }
+                    },
+                    {
+                        "mode":  "auth",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             53.7,
+                                             54.35
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  0,
+                        "embedding_calls":  0,
+                        "index_seconds":  null,
+                        "baseline_rss_kib":  136240,
+                        "sampled_peak_rss_kib":  137428,
+                        "pre_measurement_high_water_rss_kib":  136152,
+                        "post_measurement_high_water_rss_kib":  137560,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  53.73,
+                                                    "max":  58.59
+                                                }
+                    },
+                    {
+                        "mode":  "index",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+
+                                         ],
+                        "login_http_statuses":  [
+
+                                                ],
+                        "hashes_overlapping_embeddings":  0,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.4338436220000403,
+                        "baseline_rss_kib":  338096,
+                        "sampled_peak_rss_kib":  348832,
+                        "pre_measurement_high_water_rss_kib":  337396,
+                        "post_measurement_high_water_rss_kib":  348532,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  55.32,
+                                                    "max":  67.61
+                                                }
+                    },
+                    {
+                        "mode":  "mixed",
+                        "cpu_affinity":  2,
+                        "os_release":  "6.18.58.1-microsoft-standard-WSL2",
+                        "python":  "3.12.15",
+                        "hash_rounds":  600000,
+                        "hash_wall_ms":  [
+                                             174.52,
+                                             172.39
+                                         ],
+                        "login_http_statuses":  [
+                                                    401,
+                                                    401,
+                                                    429,
+                                                    429,
+                                                    429,
+                                                    429
+                                                ],
+                        "hashes_overlapping_embeddings":  2,
+                        "indexed_notes":  96,
+                        "embedding_calls":  96,
+                        "index_seconds":  2.932566586000007,
+                        "baseline_rss_kib":  338104,
+                        "sampled_peak_rss_kib":  349800,
+                        "pre_measurement_high_water_rss_kib":  337272,
+                        "post_measurement_high_water_rss_kib":  349304,
+                        "serial_hash_wall_ms":  {
+                                                    "median":  53.18,
+                                                    "max":  64.6
+                                                }
+                    }
+                ]
+}

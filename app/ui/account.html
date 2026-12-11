@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>VaultBridge account</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./account.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-header__identity"><h1>VaultBridge</h1><a href="../">Dashboard</a></div>
+  </header>
+  <main class="main-content">
+    <section class="panel" aria-labelledby="account-heading">
+      <h2 id="account-heading">Administrator account</h2>
+      <p id="account-status" role="status">Checking account state…</p>
+      <button id="account-retry" type="button" hidden>Check account</button>
+      <form id="setup" method="post" hidden>
+        <p>Enter the setup proof from your VaultBridge host or container.</p>
+        <label>Setup proof <input name="proof" type="password" maxlength="43" autocomplete="off" required></label>
+        <label>Username <input name="username" maxlength="64" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" minlength="15" maxlength="256" autocomplete="new-password" required></label>
+        <button type="submit">Create administrator</button>
+      </form>
+      <form id="login" method="post" hidden>
+        <label>Username <input name="username" maxlength="64" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>
+        <label><input name="remember" type="checkbox"> Remember me on this device</label>
+        <button type="submit">Sign in</button>
+      </form>
+      <div id="account" hidden>
+        <p>Signed in as <strong id="account-username"></strong></p>
+        <form id="password" method="post">
+          <label>Current password <input name="current" type="password" maxlength="256" autocomplete="current-password" required></label>
+          <label>New password <input name="password" type="password" minlength="15" maxlength="256" autocomplete="new-password" required></label>
+          <button type="submit">Change password and sign out everywhere</button>
+        </form>
+        <form id="logout" method="post"><button type="submit">Sign out</button></form>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
