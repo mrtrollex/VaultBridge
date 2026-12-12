@@ -1,7 +1,7 @@
 # Documentation
 
-Start with the [product README](../README.md). Most installations need only the legacy Docker or
-TrueNAS path; named Knowledge Spaces are optional.
+Start with the [product README](../README.md). For the local [2.0 candidate](V200_RC1.md),
+use [administrator deployment and migration](VB161F_DEPLOYMENT.md).
 
 ## User and operator guides
 
@@ -9,7 +9,7 @@ TrueNAS path; named Knowledge Spaces are optional.
 - [TrueNAS Community App and manual setup](../README_TRUENAS.md)
 - [Named Knowledge Spaces](KNOWLEDGE_SPACES.md) — roots, policies, scopes and named-mode exclusions
 - [REST API](API.md), [MCP integration](MCP.md), [CLI workflows](CLI.md)
-- [Legacy Web Dashboard](DASHBOARD.md) — features, sessions, privacy and screenshots
+- [Administrator library](DASHBOARD.md) — features, sessions, privacy and screenshots
 - [Security policy](../SECURITY.md)
 
 ## Document ownership

@@ -15,12 +15,12 @@ index provide semantic retrieval. Your vault stays usable without VaultBridge.
 - Read, list, search, create and append notes through a small authenticated API.
 - Find related notes and verified relationships; use bounded Knowledge Query and read-only Hygiene.
 - Capture Markdown and explicitly review/promote it through the CLI.
-- Start with one vault and the bundled Web Dashboard; opt into isolated Knowledge Spaces when needed.
+- Start with one vault and the administrator library; opt into isolated Knowledge Spaces when needed.
 - Keep embeddings local, note paths vault-relative and indexes disposable.
 
 ## Quick start
 
-For the **unreleased v2.0 source**, follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
+For the [unpublished v2.0.0-rc.1 candidate](docs/V200_RC1.md), follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
 Prepare verified storage, persistent application state, continuity and a dedicated HTTPS proxy
 before starting Compose. Claim the administrator at `/ui/account/`, review Settings, activate
 and restart. Use `/ui/` for the library and Quick Capture. Machine clients retain separate credentials.
@@ -38,14 +38,15 @@ For an existing release use the instructions from its exact tag, for example
 | Use REST, health or semantic retrieval | [REST API guide](docs/API.md) |
 | Connect an MCP client (stdio or HTTP) | [MCP integration](docs/MCP.md) |
 | Use Query, Capture, Promotion or index maintenance | [CLI guide](docs/CLI.md) |
-| Understand Dashboard sessions and privacy | [Administrator application](docs/DASHBOARD.md) |
+| Understand administrator sessions and privacy | [Administrator application](docs/DASHBOARD.md) |
 | Develop or contribute | [Contributing](CONTRIBUTING.md), [development setup](DEVELOPMENT.md) |
 
 ## Security and operational limits
 
 Use HTTPS through a trusted reverse proxy or a private VPN for remote access. Do not expose plain
 HTTP publicly. VaultBridge provides note operations, not arbitrary filesystem access or a delete API.
-MCP HTTP and MCP writes are separate opt-ins; stdio trusts the local launching process and OS permissions.
+Fresh writable installations default to MCP writes. Review grants and exact HTTP Host and Origin
+rules before activation. Upgrades retain prior limits. Local stdio trusts the launching OS account.
 The default note-size limit is 1,000,000 bytes; oversized files can cause partial retrieval coverage.
 See [local administrator setup and recovery](docs/VB161C_ACCOUNT.md) for the HTTPS account wizard.
 See [managed workspaces and features](docs/VB161D_MANAGED_SETTINGS.md) for Settings, Integrations and activation.
@@ -54,7 +55,7 @@ Keep a single semantic writer per data layout. Stop serving/stdio before CLI wri
 on the same writable state. Preserve uncertain-write requests/artifacts and reconcile before retry.
 Named/v2 artifacts cannot be handed directly to v1.4.0 for an in-place downgrade.
 See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md) and
-[release notes and recovery limits](docs/V150_RELEASE_NOTES.md).
+[release notes and recovery limits](docs/V200_RC1.md).
 
 ## Project navigation
 

@@ -25,8 +25,9 @@ def constant(path: str, name: str) -> str:
 
 def test_release_candidate_versions_agree():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    assert version == constant("app/main.py", "APP_VERSION") == constant(
-        "app/mcp_server.py", "MCP_SERVER_VERSION") == "1.6.0"
+    assert version == "2.0.0rc1"
+    assert constant("app/main.py", "APP_VERSION") == constant(
+        "app/mcp_server.py", "MCP_SERVER_VERSION") == "2.0.0-rc.1"
 
 
 def workflow():

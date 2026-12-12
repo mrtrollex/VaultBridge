@@ -6,7 +6,13 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
-## [1.6.0] (release preparation)
+## [2.0.0-rc.1] (local preparation)
+
+- Consolidated workspace runtime, administrator library, managed settings and storage verification.
+- Added Web Clipper handoff, batch MCP reads, section updates and authorized MCP capture since 1.6.
+- Review [migration prerequisites and rollback](docs/V200_RC1.md) before starting this source.
+
+## [1.6.0]
 
 - Added the named Dashboard with explicit space selection and index status, scoped Browse,
   a raw Markdown reader and federated Search with coverage details.
