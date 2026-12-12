@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-12-12 for the v2.0 feature freeze.
+Updated 2026-12-12 after v2.0.0 publication.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -15,42 +15,35 @@ cloud embedding service or infrastructure that costs more to operate than the va
 
 ## 2. Current stable baseline
 
-[v1.6.0](docs/V160_RELEASE_NOTES.md) shipped named browsing, reading, search and optional
-Quick Capture. Existing operators should use their tagged instructions until migration.
-[Current state](PROJECT_STATE.md) separates shipped behavior from the frozen source.
+[v2.0.0](docs/V200_RELEASE_NOTES.md) shipped on 2026-12-12. VB-161A–G are complete under
+[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
+See [installation and migration](docs/VB161F_DEPLOYMENT.md) and [verification limits](PROJECT_STATE.md#verification-boundaries).
 
-## 3. Delivered capabilities at v1.6.0
+<a id="3-delivered-capabilities-at-v160"></a>
+
+## 3. Delivered capabilities at v2.0.0
 
 | Capability | Shipped boundary |
 | --- | --- |
-| Legacy single vault | Existing configuration, REST aliases, operation IDs and omitted-scope behavior |
+| Unified runtime | Default vault or explicit workspace import, managed settings after activation, default-only omitted scope |
 | Knowledge Spaces | One to eight explicit roots, including `default`, independent policies and derived indexes |
-| REST and MCP | Authenticated/scoped retrieval and authorized one-space create/append; MCP writes default off |
-| CLI workflows | Local reads, Query, Capture, Promotion, Hygiene and legacy stopped-service index maintenance |
+| REST and MCP | REST aliases and operation IDs preserved. MCP batch reads, capture and guarded section editing. Writes default on for fresh writable MCP setups |
+| CLI workflows | Local reads, Query, Capture, Promotion, Hygiene and default-vault index maintenance |
 | Local semantic search | CPU embeddings, hybrid ranking, startup reconciliation and optional filesystem watcher |
 | Knowledge Query | Bounded live constraints composed before unchanged semantic ranking |
 | Knowledge Capture and Promotion | Controlled writes, explicit review, provenance and replay evidence |
 | Knowledge Hygiene | Bounded read-only diagnostics and explicit coverage, without automatic repairs |
 | Relationships | Verified outgoing links/backlinks and portable Markdown/wikilink domain support |
-| Web Dashboard | Legacy views and named Browse, Reader, Search and optional capture |
-
-These are delivered capabilities, not new roadmap milestones. Adapter-specific limits remain in
-the [architecture](ARCHITECTURE.md) and [Knowledge Spaces guide](docs/KNOWLEDGE_SPACES.md).
+| Deep Ocean web application | Local administrator, Browse, Reader, Search, Query, Quick Capture, Web Clipper handoff, Settings and Integrations |
 
 ## 4. Current priorities
 
-[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) supersedes the separate
-Dashboard paths. VB-161A through F are accepted. The only active priority is VB-161G.
-The lists below are future candidates outside the freeze.
+The following opportunities require separate decisions and task contracts.
 
 ### P0 — Documentation and productization
 
-- Keep stable release claims consistent with authoritative GitHub/GHCR metadata.
-- Give installation, mode selection, integration and contribution guidance a clear owner.
-- Provide stable-image examples and a straightforward legacy Docker path.
-- Explain named configuration, Dashboard permissions and coverage early.
-- Keep current state separate from completed task contracts and dated qualification evidence.
-- Remove obsolete task-selection advice while preserving the task/finish/fresh-review workflow.
+- Improve first-run and upgrade guidance using operator feedback.
+- Keep image evidence, migration limits and catalog compatibility visible at installation.
 
 ### P1 — Reliability and developer experience
 
@@ -86,18 +79,11 @@ See the [maintainability audit](docs/MAINTAINABILITY_AUDIT.md) for bounded propo
 | Alternative local embedding providers | Evaluation, resource cost and index-compatibility decision |
 | Multi-architecture distribution | VB-055 feasibility, supported-platform qualification and image evidence |
 
-These are options, not promises. Do not infer named Dashboard support from REST/MCP activation,
-or adopt infrastructure/API expansion merely because it appears in this table.
-
 ## 5. Next release themes
 
-Skip v1.7.0. The [v2.0.0-rc.2 ZFS owner probe](docs/evidence/vb-161g3/README.md) passed
-container restart and recreation. On 2026-12-12 the owner accepted the remaining
-deployment risks and authorized direct [v2.0.0 stable preparation](docs/V200_RELEASE_NOTES.md).
-Skip RC2 publication. Installed TrueNAS Custom App and Community App qualification and
-appliance reboot are waived for this release and remain unverified. Keep the upstream
-pin unchanged. Publication still requires exact-source hosted CI, release workflow
-verification and owner authorization.
+No next release is selected. Candidate themes include clearer storage and recovery diagnostics,
+better explanations of incomplete search results and measured large-vault performance.
+TrueNAS package delivery and installed lifecycle qualification remain separate decisions.
 
 ## 6. Longer-term opportunities
 

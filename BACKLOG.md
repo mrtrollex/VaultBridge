@@ -14,33 +14,29 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-12 for the v2.0 feature freeze.
-The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
-[PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
+Updated 2026-12-12. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
-| Accepted | [VB-161A through F](#vaultbridge-v20-product-consolidation) merged and independently approved. Feature freeze applies. |
-| Active | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) RC1 failed storage preflight. The [RC2 owner probe](docs/evidence/vb-161g3/README.md) closed the ZFS container-lifecycle blocker. Prepare [v2.0.0](docs/V200_RELEASE_NOTES.md) under the owner exception. |
-| Owner gates | Skip RC2 publication. Hold publication and stable aliases pending exact-source hosted CI, workflow verification and authorization. Keep the upstream pin unchanged. |
-| Delivered in source | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
+| Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
+| Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
+| Also shipped | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
 | Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. |
 | Completed / historical | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) merged in PR #167. VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 retain their dated scope and evidence below. |
 
-Application publication is complete for v1.6.0. This does not complete every release-qualification,
-catalog-form, deployment or lifecycle acceptance gate. TrueNAS application image versions update
-automatically; do not open an upstream PR solely to bump an image version.
+TrueNAS catalog image versions update automatically. Do not force an image update or open
+a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
 ## VaultBridge v2.0 product consolidation
 
-[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) owns the accepted target. Each
-implementation slice uses the repository task, validation and independent-review workflow. Capture
-compatibility from the public v1.6.0 release and from the development baseline recorded in the ADR.
-The standalone product website and historical qualification records are outside these changes.
+**Completed with v2.0.0.** The original [ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md)
+contracts below preserve the v1.6.0 and development baselines. Their sequencing and approval
+requirements record the release history. The VB-161G exception governs outstanding evidence.
 
 ### VB-161A — Accepted product architecture
 
@@ -93,12 +89,13 @@ The standalone product website and historical qualification records are outside 
 
 ### VB-161G — Migration qualification and v2.0 release preparation
 
-**Owner exception, 2026-12-12.** The owner accepted the remaining deployment risks
-and authorized direct stable preparation. Skip RC2 publication, installed TrueNAS
-Custom App and Community App qualification and appliance reboot. These untested
-scenarios, including installed migration and rollback, no longer block v2.0.0 under
-[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
-VB-082 remains separate. The original qualification plan below records the prior gates.
+**Completed under the [owner exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200), 2026-12-12.**
+RC1 failed TrueNAS storage preflight. The [RC2 probe](docs/evidence/vb-161g3/README.md)
+verified ZFS identities through container restart and recreation. RC2 publication, installed
+Custom App and Community App qualification and appliance reboot were skipped. Installed
+migration and rollback remain unverified. VB-082 stays separate.
+
+**Original qualification plan**
 
 - **Scope and dependencies:** After F and the accepted E prototype gate, run source-bound release qualification, prepare `v2.0.0-rc.1` metadata and document the operator upgrade/recovery sequence. Compare the candidate with the recorded release and development fixtures, then obtain independent review.
 - **Acceptance:** Verify fresh bootstrap, legacy single-vault upgrade, explicit workspace import, active machine-client continuity and denied expansion, read-only installations, account recovery and rollback using disposable data. Qualify native Windows and Linux/WSL and record actual browser screenshots and session behavior behind the proxy. Record application-image qualification by exact digest, a separate disposable Custom App upgrade/rollback rehearsal, and separate installed Community App evidence. Claim installed catalog coverage only after an explicitly authorized disposable test of the generated package on TrueNAS. Record installed digest and lifecycle results, including generated-package upgrade, Edit App persistence, reboot, rollback and app-state volume retention/recovery.
@@ -320,7 +317,7 @@ review, deployment, release or TrueNAS validation is claimed.
 merged it on 2026-12-06. The named Dashboard uses scoped list and read, plus the existing federated literal
 and semantic search routes. The exact behavior and acceptance matrix are in
 [ADR 0011 section 13](docs/adr/0011-named-knowledge-spaces-dashboard.md#vb-156c--scoped-browsing-reader-and-federated-search).
-See the [Dashboard guide](docs/DASHBOARD.md#browse-search-and-read-notes) for the operator workflow.
+See the [Dashboard guide](https://github.com/mrtrollex/VaultBridge/blob/v1.6.0/docs/DASHBOARD.md#browse-search-and-read-notes) for the operator workflow.
 The [qualification addendum](docs/VB156C_QUALIFICATION.md) records the accepted Windows Firefox
 exception and its reassessment in VB-156E before release qualification.
 Knowledge Query and Relationships are deferred under VB-156D. Integrated release hardening is VB-156E.

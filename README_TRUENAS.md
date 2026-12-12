@@ -1,23 +1,23 @@
 <p align="center">
-
-For the unreleased v2.0 source use [deployment, upgrade and rollback](docs/VB161F_DEPLOYMENT.md).
-The remaining instructions describe earlier releases only. Their browser authentication and
-mount layouts do not apply to the development image.
-
-## Earlier releases
   <a href="README.md"><img src="docs/assets/vaultbridge-logo.webp" alt="VaultBridge logo" width="180"></a>
 </p>
 
 # VaultBridge on TrueNAS SCALE
 
-VaultBridge is available as an accepted Community App on the TrueNAS Community train. This runbook
-starts with that preferred installation path, then preserves the existing source-built deployment
-for advanced, manual, and compatibility use on the Docker-based Apps implementation in TrueNAS
-SCALE 24.10 or later. Both are independent of the generic Docker workflow in the
-[main VaultBridge README](README.md).
+For **v2.0.0**, read the [migration and recovery requirements](docs/V200_RELEASE_NOTES.md)
+and [TrueNAS deployment guidance](docs/VB161F_DEPLOYMENT.md#truenas). The verified GHCR image
+does not establish catalog availability or installed compatibility. The RC2 ZFS probe covered
+container restart and recreation only. Installed Custom App and Community App upgrades, rollback,
+reboot and pool import remain unverified.
 
-Versioned GHCR images remain the runtime artifact for both the Community App and manual deployments.
-Installing the Community App does not automatically migrate an existing source-built Custom App.
+Catalog image updates are automatic. Check the actual package, image and storage requirements
+before any change. Form migration and [VB-082 lifecycle evidence](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
+remain separate. No version-only PR is needed.
+
+## Earlier releases
+
+The remaining instructions and package snapshots describe v1.x. Do not use their mount,
+browser authentication or startup procedures for v2.0.0.
 
 > **Upstream source snapshot (2026-11-19):** package `1.0.12` selects app `1.4.0`
 > at commit `8fd9c079ad13e823d4bd274655deabdbb6d7d97c`. Dedicated MCP form fields remain absent.
@@ -27,11 +27,11 @@ Installing the Community App does not automatically migrate an existing source-b
 
 ## Application release and source boundary
 
-**v1.5.0 is published stable** and includes opt-in named Knowledge Spaces with REST/MCP/CLI.
+**v1.5.0** was released and includes opt-in named Knowledge Spaces with REST/MCP/CLI.
 The ordinary Community App installation remains a legacy single-vault setup with the bundled
 Dashboard. Its form does not imply named settings or independent root/data mount support.
 See [Knowledge Spaces](docs/KNOWLEDGE_SPACES.md), [release notes](docs/V150_RELEASE_NOTES.md)
-and the [legacy Dashboard session guide](docs/DASHBOARD.md).
+and the [v1.5.0 README](https://github.com/mrtrollex/VaultBridge/blob/v1.5.0/README.md).
 
 Application publication, automatic catalog image updates, dedicated MCP fields/legacy migration
 and operator lifecycle validation are distinct. VB-082 Edit App persistence, host reboot,

@@ -1,15 +1,15 @@
 # Documentation
 
-Start with the [product README](../README.md). For the local [v2.0.0 source](V200_RELEASE_NOTES.md),
+Start with the [product README](../README.md). For [stable v2.0.0](V200_RELEASE_NOTES.md),
 use [administrator deployment and migration](VB161F_DEPLOYMENT.md).
 
 ## User and operator guides
 
-- [Docker setup and operations](DOCKER.md) — source builds, settings, storage, health and recovery
-- [TrueNAS Community App and manual setup](../README_TRUENAS.md)
+- [Docker installation and upgrades](VB161F_DEPLOYMENT.md) — published image, source build, storage and recovery
+- [TrueNAS compatibility and earlier installations](../README_TRUENAS.md)
 - [Named Knowledge Spaces](KNOWLEDGE_SPACES.md) — roots, policies, scopes and named-mode exclusions
 - [REST API](API.md), [MCP integration](MCP.md), [CLI workflows](CLI.md)
-- [Administrator library](DASHBOARD.md) — features, sessions, privacy and screenshots
+- [Administrator library](DASHBOARD.md) — features, sessions and privacy
 - [Security policy](../SECURITY.md)
 
 ## Document ownership
@@ -38,7 +38,7 @@ retain original claims under a clear dated-context notice; they are not alternat
 Read [Contributing](../CONTRIBUTING.md), [development setup](../DEVELOPMENT.md) and the
 [Codex Playbook](CODEX_PLAYBOOK.md). The [maintainability audit](MAINTAINABILITY_AUDIT.md) records
 this cleanup's findings, bounded refactor candidates, evidence limitations and proposed next tasks.
-Release-specific [v1.5.0 notes](V150_RELEASE_NOTES.md) explain delivered behavior and recovery limits.
+Release-specific [v2.0.0 notes](V200_RELEASE_NOTES.md) explain delivered behavior and recovery limits.
 
 The root release-checklist and original-roadmap filenames remain navigation stubs for existing
 links. No documentation framework, generated site or frontend dependency is required.

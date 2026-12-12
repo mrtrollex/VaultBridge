@@ -1,8 +1,9 @@
 # MCP integration
 
-Both transports use the same domain services as REST. For named mode, read the [scope and lifecycle guide](KNOWLEDGE_SPACES.md#mcp-transports).
-
-
+Both transports use the same domain services as REST. Follow [deployment](VB161F_DEPLOYMENT.md)
+and review [managed grants](VB161D_MANAGED_SETTINGS.md) before connecting. Fresh writable
+installations default to MCP writes. Explicit disables and imported permission limits still apply.
+See [workspace scope and lifecycle](KNOWLEDGE_SPACES.md#mcp-transports).
 
 VaultBridge can be launched as a local MCP server for MCP-capable clients:
 
@@ -17,13 +18,7 @@ tools), plus contained Markdown Resources such as
 `SEMANTIC_DATA_PATH`, model, size, and rate-limit settings. It does not require `API_KEY`; the local
 spawning process and filesystem permissions are the trust boundary.
 
-In legacy single-vault mode with `MCP_WRITE_ENABLED=false`, the adapter never starts FastAPI, a network listener, a
-background indexer, or the filesystem watcher. Literal list/read/search operations work
-independently of semantic storage. Semantic tools read only an existing compatible ready index and
-never synchronize, rebuild, or modify it; if a safe immutable index view is unavailable, those
-tools return a retryable error.
-
-Named stdio instead composes the shared named runtime according to configured policy/indexing;
+Stdio uses the shared runtime. Depending on the configured policy,
 enabled spaces participate in startup reconciliation and the optional watcher. This can write
 derived indexes even while the exposed MCP tools are read-only. Do not run it alongside another
 writer on the same state. See the named-mode lifecycle guide above.
@@ -46,18 +41,16 @@ clients when its Host is allowed. The HTTP transport accepts the current `API_KE
 `API_KEY_PREVIOUS`, and shares the normal process-local peer rate limit and live application
 services/index lifecycle.
 
-Set `MCP_WRITE_ENABLED=true` to add `create_note`, `append_note` and `update_note_section` to either
-transport. Named composition also adds `capture_note`. Create and append reuse the protected REST write behavior.
-Create never overwrites, append supports an optional
-dedupe key, and only committed changes queue targeted semantic refresh. In legacy mode, stdio owns
-and shuts down a targeted index worker only with writes enabled; it starts no unnecessary full sync. For remote
-read/write MCP, use all four explicit settings and terminate TLS at a trusted reverse proxy or use a
-private VPN:
+Authorized profiles can add `create_note`, `append_note`, `update_note_section` and
+`capture_note` subject to workspace permissions. Create never overwrites, append supports
+an optional dedupe key, and committed changes queue targeted semantic refresh. For remote
+read/write MCP, configure exact proxy values and TLS. These are example import settings.
+Review the effective grants in Integrations and activate changes before use.
 
 ```env
 MCP_HTTP_ENABLED=true
 MCP_WRITE_ENABLED=true
-MCP_HTTP_ALLOWED_HOSTS=vaultbridge.example.test:*
+MCP_HTTP_ALLOWED_HOSTS=vaultbridge.example.test
 MCP_HTTP_ALLOWED_ORIGINS=https://vaultbridge.example.test
 ```
 
