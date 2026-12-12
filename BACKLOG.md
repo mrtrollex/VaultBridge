@@ -14,26 +14,22 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-09 to add the VB-160 preflight. This navigation does not alter any task's
-acceptance criteria or infer missing operator validation from code or release publication.
+Updated 2026-12-12 for the v2.0 feature freeze.
 The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publication/image facts;
 [PROJECT_STATE.md](PROJECT_STATE.md) owns the compact current snapshot.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
-| Owner-approved v2.0 direction | [VB-161A through VB-161G](#vaultbridge-v20-product-consolidation) define the architecture and delivery sequence. VB-161B is the first implementation slice. |
-| Active | VB-156E hardens and qualifies the delivered views for [v1.6.0](docs/V160_RELEASE_NOTES.md). |
-| Ready for implementation | [VB-158 VaultBridge Web Clipper](#vb-158--vaultbridge-web-clipper--p1) builds on named Dashboard Quick Capture. |
-| In implementation | [VB-159 MCP Quick Capture](#vb-159--mcp-quick-capture--p1) adds one owner-approved tool in write-enabled named MCP. |
-| In implementation | [VB-160 Batch Note Reading](#vb-160--batch-note-reading) adds one owner-approved, bounded, read-only MCP tool for explicitly selected notes. |
+| Accepted | [VB-161A through F](#vaultbridge-v20-product-consolidation) merged and independently approved. Feature freeze applies. |
+| Active | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) G1 covers [local RC preparation](docs/V200_RC1.md) and independent review. |
+| Owner gates | G2 prerelease distribution and G3 installed qualification require separate authorization. Hold stable aliases. |
+| Delivered in source | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
-| In implementation | [VB-033 Safe Note Editing](#vb-033--safe-note-editing-in-mcp--p1) follows the approved design in ADR 0004. |
-| Deferred | VB-156D Knowledge Query and Relationships UI. |
-| Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. Named Dashboard work follows the separately authorized slices below. |
+| Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. |
 | Completed / historical | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) merged in PR #167. VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 retain their dated scope and evidence below. |
 
-Application publication is complete for v1.5.0. This does not complete every release-qualification,
+Application publication is complete for v1.6.0. This does not complete every release-qualification,
 catalog-form, deployment or lifecycle acceptance gate. TrueNAS application image versions update
 automatically; do not open an upstream PR solely to bump an image version.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in

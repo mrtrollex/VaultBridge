@@ -1,0 +1,261 @@
+{
+  "windows_and_first_linux_inputs": [
+    "app",
+    "tests",
+    "scripts",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "extensions",
+    "ix-dev",
+    "docker-compose.yml",
+    "compose.truenas.yml",
+    "Dockerfile",
+    ".env.example",
+    ".env.truenas.example",
+    ".github",
+    ".dockerignore",
+    "action_openapi.yaml",
+    "docs/V150_RC_RUNBOOK.md"
+  ],
+  "second_linux_inputs": [
+    "app",
+    "tests",
+    "scripts",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "extensions",
+    "ix-dev",
+    "docker-compose.yml",
+    "compose.truenas.yml",
+    "Dockerfile",
+    ".env.example",
+    ".env.truenas.example",
+    ".github",
+    ".dockerignore",
+    "action_openapi.yaml",
+    "docs",
+    "*.md",
+    "LICENSE",
+    "assets",
+    "website"
+  ],
+  "complete_linux_inputs": [
+    "."
+  ],
+  "runs": [
+    {
+      "source": {
+        "head": "5cec2ed2d4bf1aaa470712c698de61d499fac587",
+        "raw_app_tests_scripts_sha256": "64005adae98a9a822e6fc84801d71c3ffd36e651607a9b88471ee29f23e9ea56",
+        "file_count": 440
+      },
+      "system": "Windows",
+      "wsl": false,
+      "kernel": "11",
+      "filesystem": "NTFS",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.63.0",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.13",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/test_release_preparation.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T15:03:10.400094+00:00",
+      "end": "2026-12-12T15:06:03.147508+00:00",
+      "elapsed_seconds": 172.747,
+      "counts": {
+        "passed": 367,
+        "failed": 0,
+        "skipped": 4
+      },
+      "exit_code": 0
+    },
+    {
+      "source": {
+        "head": "5cec2ed2d4bf1aaa470712c698de61d499fac587",
+        "raw_app_tests_scripts_sha256": "64005adae98a9a822e6fc84801d71c3ffd36e651607a9b88471ee29f23e9ea56",
+        "file_count": 440
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/test_release_preparation.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T15:03:19.133192+00:00",
+      "end": "2026-12-12T15:04:27.418300+00:00",
+      "elapsed_seconds": 68.285,
+      "counts": {
+        "passed": 364,
+        "failed": 7,
+        "skipped": 0
+      },
+      "exit_code": 1
+    },
+    {
+      "source": {
+        "head": "5cec2ed2d4bf1aaa470712c698de61d499fac587",
+        "raw_app_tests_scripts_sha256": "53f7c228521456386e2785f7c9b1297b869bb9832228aa6964a13cecc5b16298",
+        "file_count": 789
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/test_release_preparation.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T15:10:18.436552+00:00",
+      "end": "2026-12-12T15:11:27.905401+00:00",
+      "elapsed_seconds": 69.469,
+      "counts": {
+        "passed": 368,
+        "failed": 1,
+        "skipped": 2
+      },
+      "exit_code": 1
+    },
+    {
+      "source": {
+        "head": "5cec2ed2d4bf1aaa470712c698de61d499fac587",
+        "raw_app_tests_scripts_sha256": "32abcf940d55bccd2b8a215ce17cf422108ac44846c8164ad4bb3a9f6fab6ac8",
+        "file_count": 794
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/test_release_preparation.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T15:12:06.706049+00:00",
+      "end": "2026-12-12T15:13:14.853239+00:00",
+      "elapsed_seconds": 68.147,
+      "counts": {
+        "passed": 369,
+        "failed": 0,
+        "skipped": 2
+      },
+      "exit_code": 0
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-161g1/mobile-reader.png",
+      "sha256": "8b43bc8a03afdaa863d7dacf07255821f93b0e203955519643f3f5f580aaf88c"
+    },
+    {
+      "path": "docs/evidence/vb-161g1/reader.png",
+      "sha256": "0a4a974948eb242adb77898665f7333b10e19d9fccb2d8520b2c7ab9677e116a"
+    },
+    {
+      "path": "docs/evidence/vb-161g1/README.md",
+      "sha256": "92b2c16b80cfc1312335cf2ba08ede470087df377a93b137095c7b4d2c01c791"
+    },
+    {
+      "path": "docs/evidence/vb-161g1/runs.json",
+      "sha256": "b79a108770d95318580d791bdbab180dce38b866af42d893d44d749a9c723143"
+    }
+  ]
+}
