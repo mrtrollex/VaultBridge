@@ -87,7 +87,7 @@ def test_ui_asset_route_inventory_matches_bundled_files(tmp_path):
         "named-app.js", "named-session.js", "scoped-client.js", "spaces.js",
         "browse.js", "named-search.js", "note-reader.js", "coverage.js", "quick-capture.js",
     }
-    account_only = {"account.js"}
+    account_only = {"account.js", "workspace-settings.js"}
 
     assert asset_names == {
         "app.css",

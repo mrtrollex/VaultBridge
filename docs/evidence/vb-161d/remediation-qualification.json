@@ -1,0 +1,149 @@
+{
+  "purpose": "VB-161D focused review-remediation qualification",
+  "focused_runs": [
+    {
+      "source": {
+        "head": "4100e5bb5e1d855dcccddccc42912fbe19e49e18",
+        "raw_app_tests_scripts_sha256": "34d55092c3159379a952ab0673bc77a25123abe062ee12ba393bcbd786188844",
+        "file_count": 291
+      },
+      "system": "Windows",
+      "wsl": false,
+      "kernel": "11",
+      "filesystem": "NTFS",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.63.0",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.10",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_mcp_http.py",
+        "tests/test_knowledge_spaces.py",
+        "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+        "tests/e2e/test_local_account.py"
+      ],
+      "start": "2026-12-12T06:47:01.490056+00:00",
+      "end": "2026-12-12T06:48:22.562273+00:00",
+      "elapsed_seconds": 81.073,
+      "counts": {
+        "passed": 220,
+        "failed": 0,
+        "skipped": 5
+      },
+      "exit_code": 0,
+      "skipped_cases": [
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[root]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[data]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[data_child]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[sidecar]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[broken_data]",
+          "reason": "Native symlink unavailable: OSError"
+        }
+      ]
+    },
+    {
+      "source": {
+        "head": "4100e5bb5e1d855dcccddccc42912fbe19e49e18",
+        "raw_app_tests_scripts_sha256": "34d55092c3159379a952ab0673bc77a25123abe062ee12ba393bcbd786188844",
+        "file_count": 291
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_mcp_http.py",
+        "tests/test_knowledge_spaces.py",
+        "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+        "tests/e2e/test_local_account.py"
+      ],
+      "start": "2026-12-12T06:47:05.084003+00:00",
+      "end": "2026-12-12T06:47:33.045891+00:00",
+      "elapsed_seconds": 27.962,
+      "counts": {
+        "passed": 220,
+        "failed": 0,
+        "skipped": 5
+      },
+      "exit_code": 0,
+      "skipped_cases": [
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[case]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[junction]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[short_name]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_dangling_junction_semantic_data_is_rejected[suffix0]",
+          "reason": "Windows dangling junction semantics"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_dangling_junction_semantic_data_is_rejected[suffix1]",
+          "reason": "Windows dangling junction semantics"
+        }
+      ]
+    }
+  ],
+  "before_fix": {
+    "source": "Initial VB-161D qualification source",
+    "executable_source_sha256": "7f0582d94d98de470515f83eafae029d5ce88933384061355d24900c269a20af",
+    "platform": "native WSL",
+    "expected_failing_regressions": {
+      "draft_replacement_revokes_machine_grants": "MCP discovery retained the removed draft's capture tool",
+      "account_recovery_cannot_reopen_preimport_authority[missing]": "Recovery succeeded",
+      "account_recovery_cannot_reopen_preimport_authority[unreadable]": "Recovery succeeded",
+      "upgrade_retains_loopback_wildcard_transport": "The upgraded MCP route returned 404",
+      "bootstrap_validates_actual_bindings_under_synthetic_default": "The custom deployment returned 503"
+    }
+  }
+}

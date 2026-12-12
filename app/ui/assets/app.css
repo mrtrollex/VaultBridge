@@ -1436,3 +1436,9 @@ code {
 .hygiene-findings { padding-inline-start: 1.5rem; }
 .hygiene-findings > li { padding: 1rem; margin-block: 1rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .hygiene-path { font-weight: 600; }
+
+.workspace-management fieldset { min-width: 0; margin-block: 1rem; }
+.workspace-management label { display: block; margin-block: 0.6rem; }
+.workspace-management input, .workspace-management select, .workspace-management textarea { max-width: 100%; }
+.workspace-management pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-management p { overflow-wrap: anywhere; }

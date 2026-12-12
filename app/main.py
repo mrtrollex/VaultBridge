@@ -23,6 +23,7 @@ from app.core.observability import RequestObservabilityMiddleware
 from app.core.ui_session import UISessionNoStoreMiddleware
 from app.mcp_http import create_mcp_http_transport
 from app.read_execution import run_read
+from app.services.account_state import AccountError
 from app.services.adapter_composition import legacy_operations
 from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.filesystem_watcher import SemanticFilesystemWatcher
@@ -44,6 +45,7 @@ from app.services.vault import (
     VaultServiceError,
     VaultValidationError,
 )
+from app.services.workspace_settings import bootstrap_settings, complete_activation, select_configuration
 from app.ui.account import AccountUI
 from app.ui.named_fence import NamedUIFence
 from app.ui.named_router import router as named_ui_router
@@ -182,13 +184,30 @@ async def named_lifespan(application: FastAPI):
     """The parent owns one generation; MCP only owns its ingress/sessions."""
     runtime = application.state.space_runtime
     sessions = AsyncExitStack()
+    activation = getattr(application.state, "configuration_activation", None)
+    if activation is not None:
+        application.state.configuration_activation = None
     try:
-        # Drain even when ASGI startup is cancelled during a native readiness call.
-        await run_read(lambda _cancel: runtime.start())
         server = application.state.mcp_server
-        if server is not None:
-            await sessions.enter_async_context(server.session_manager.run())
+        if activation is not None:
+            if server is not None:
+                await sessions.enter_async_context(server.session_manager.run())
+            await run_read(lambda _cancel: runtime.start(activate=lambda: complete_activation(*activation)))
+            activation = None
+        else:
+            # Drain even when ASGI startup is cancelled during a native readiness call.
+            await run_read(lambda _cancel: runtime.start())
+            if server is not None:
+                await sessions.enter_async_context(server.session_manager.run())
         yield
+    except Exception:
+        if activation is not None:
+            try:
+                await run_read(lambda _cancel: complete_activation(*activation, error="startup_rejected"))
+            except AccountError:
+                # Another generation can have consumed or replaced this pending revision.
+                pass
+        raise
     finally:
         runtime.begin_shutdown()
         try:
@@ -197,7 +216,7 @@ async def named_lifespan(application: FastAPI):
             await run_read(lambda _cancel: runtime.shutdown())
 
 
-def _application(settings, operations):
+def _application(settings, operations, *, configuration_host=None):
     application = VaultBridgeApplication(
         title=APP_TITLE, version=APP_VERSION, description=APP_DESCRIPTION,
         docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan,
@@ -206,21 +225,21 @@ def _application(settings, operations):
     application.state.space_operations = operations
     application.state.mcp_server = None
     application.add_middleware(NamedUIFence, named=settings.knowledge_spaces_json is not None)
-    application.add_middleware(AccountUI, settings=settings)
+    application.add_middleware(AccountUI, settings=settings, configuration_host=configuration_host)
     application.add_exception_handler(VaultServiceError, handle_vault_service_error)
     for router in (health_router, notes_router, relationships_router, knowledge_hygiene_router,
                    knowledge_query_router, search_router,
                    named_ui_router if settings.knowledge_spaces_json is not None else ui_router):
         application.include_router(router)
-    if settings.knowledge_spaces_json is not None:
+    if settings.knowledge_spaces_json is not None or settings._managed:
         application.include_router(knowledge_spaces_router)
     install_read_openapi(application)
     return application
 
 
-def _runtime_application(settings, rate_limiter):
+def _runtime_application(settings, rate_limiter, *, configuration_host):
     runtime = compose_space_runtime(settings, verify_storage=True)
-    application = _application(settings, runtime.operations)
+    application = _application(settings, runtime.operations, configuration_host=configuration_host)
     application.state.space_runtime = runtime
     application.state.rate_limiter = rate_limiter or FixedWindowRateLimiter(
         requests=settings.rate_limit_requests, window_seconds=settings.rate_limit_window_seconds,
@@ -238,6 +257,24 @@ def _runtime_application(settings, rate_limiter):
         # Constructors are inert, but retain this generation if cleanup fails.
         runtime.shutdown()
         raise
+    return application
+
+
+def _state_recovery_application(settings):
+    application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    application.add_middleware(AccountUI, settings=settings, configuration_host=settings)
+    from app.api.health import liveness
+
+    application.add_api_route("/health/live", liveness)
+
+    @application.get("/health/ready")
+    async def unavailable_readiness():
+        return JSONResponse({"ready": False}, status_code=503)
+
+    @application.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"])
+    async def unavailable_configuration():
+        return JSONResponse({"detail": "state_unavailable"}, status_code=503, headers={"Cache-Control": "no-store"})
+
     return application
 
 
@@ -263,13 +300,18 @@ def create_app(
     vault_service: VaultService | None = None,
     knowledge_hygiene_service: KnowledgeHygieneService | None = None,
 ) -> FastAPI:
-    app_settings = settings if settings is not None else Settings.from_env()
+    app_settings = bootstrap_settings(settings)
     injected = any(owner is not None for owner in (
         duplicate_candidate_service, semantic_search_service, semantic_indexer, semantic_watcher,
         relationship_service, vault_service, knowledge_hygiene_service,
     ))
     if not injected:
-        return _runtime_application(app_settings, rate_limiter)
+        try:
+            return select_configuration(app_settings, factory=lambda effective: _runtime_application(
+                effective, rate_limiter, configuration_host=app_settings,
+            ))
+        except AccountError:
+            return _state_recovery_application(app_settings)
     if app_settings.knowledge_spaces_json is not None:
         raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
     # Retain explicitly injected compatibility owners for callers of this factory.

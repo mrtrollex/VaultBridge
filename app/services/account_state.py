@@ -53,6 +53,11 @@ SCHEMA = {
     ) STRICT""",
 }
 SCHEMA_VERSION = 1
+MANAGED_SCHEMA = """CREATE TABLE managed_configuration (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        document TEXT NOT NULL CHECK (length(document) <= 524288)
+    ) STRICT"""
+STATE_SCHEMA_VERSION = 2
 
 
 class AccountError(Exception):
@@ -126,13 +131,16 @@ def _replace_guard(source, destination):
 
 
 class AccountStore:
-    def __init__(self, settings, *, clock=time.time):
+    def __init__(self, settings, *, clock=time.time, workspace_paths=True):
         self.clock = clock
         self.directory = settings.app_state_path
         self.guard_directory = settings.app_state_guard_path
         definitions = settings._knowledge_space_definitions or ()
-        roots = [settings.vault_path, settings.semantic_data_path]
-        roots.extend(path for item in definitions for path in (item.root_binding, item.semantic_data_binding))
+        roots = []
+        if workspace_paths:
+            if not settings._managed:
+                roots.extend((settings.vault_path, settings.semantic_data_path))
+            roots.extend(path for item in definitions for path in (item.root_binding, item.semantic_data_binding))
         if os.environ.get("HF_HOME"):
             roots.append(Path(os.environ["HF_HOME"]).expanduser())
         self.protected = tuple(dict.fromkeys(path.absolute() for path in roots))
@@ -196,10 +204,13 @@ class AccountStore:
         # interruption can close access on a mismatch, but cannot replay old authority.
         epoch = secrets.token_urlsafe(32)
         db.execute("UPDATE installation SET epoch = ? WHERE id = 1", (epoch,))
+        self._write_guard([identity, epoch, self._configuration_seal(db)])
+
+    def _write_guard(self, value):
         with tempfile.NamedTemporaryFile(dir=self.guard_directory, delete=False) as stream:
             pending = Path(stream.name)
             try:
-                stream.write(json.dumps([identity, epoch]).encode("ascii"))
+                stream.write(json.dumps(value).encode("ascii"))
                 stream.flush()
                 os.fsync(stream.fileno())
             except BaseException:
@@ -211,8 +222,34 @@ class AccountStore:
         finally:
             pending.unlink(missing_ok=True)
 
+    def _commit_configuration(self, db, identity, old_seal):
+        old_epoch = db.execute("SELECT epoch FROM installation WHERE id=1").fetchone()[0]
+        epoch = secrets.token_urlsafe(32)
+        db.execute("UPDATE installation SET epoch=? WHERE id=1", (epoch,))
+        before = [identity, old_epoch, old_seal]
+        after = [identity, epoch, self._configuration_seal(db)]
+        # A stopped process can leave either SQLite generation on disk. A
+        # later transaction seals the generation SQLite actually committed.
+        self._write_guard(["configuration-transition", before, after])
+        db.commit()
+        # Resolve under a new SQLite write transaction. Another request may
+        # already have committed a newer revision after the lock was released.
+        db.execute("BEGIN IMMEDIATE")
+        observed_epoch = db.execute("SELECT epoch FROM installation WHERE id=1").fetchone()[0]
+        if observed_epoch == epoch:
+            self._write_guard(after)
+
+    @staticmethod
+    def _configuration_seal(db):
+        if db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+            return None
+        row = db.execute("SELECT document FROM managed_configuration WHERE id = 1").fetchone()
+        if row is not None:
+            return hashlib.sha256(row[0].encode("utf-8")).hexdigest()
+        return None
+
     @contextmanager
-    def _transaction(self, *, initialize=None, recovery=False):
+    def _transaction(self, *, initialize=None, recovery=False, check_bindings=None):
         try:
             directories = self._directories()
             if initialize is not None:
@@ -240,11 +277,14 @@ class AccountStore:
                 if initialize is not None:
                     for command in SCHEMA.values():
                         db.execute(command)
-                    db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                    db.execute(MANAGED_SCHEMA)
+                    db.execute(f"PRAGMA user_version={STATE_SCHEMA_VERSION}")
                     db.execute("INSERT INTO installation (id, mode, epoch) VALUES (1, ?, '')", (initialize,))
                 else:
                     schema = dict(db.execute("SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL"))
-                    if (db.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION or schema != SCHEMA
+                    version = db.execute("PRAGMA user_version").fetchone()[0]
+                    expected_schema = {**SCHEMA, "managed_configuration": MANAGED_SCHEMA}
+                    if ((version, schema) not in ((SCHEMA_VERSION, SCHEMA), (STATE_SCHEMA_VERSION, expected_schema))
                             or db.execute("PRAGMA journal_mode").fetchone()[0] != "delete"):
                         raise unavailable()
                     installation = db.execute("SELECT * FROM installation WHERE id = 1").fetchone()
@@ -252,8 +292,38 @@ class AccountStore:
                         raise unavailable()
                     if recovery and [row[0] for row in db.execute("PRAGMA quick_check")] != ["ok"]:
                         raise unavailable()
-                    if not recovery and self._guard_value() != [identity, installation["epoch"]]:
+                    seal = self._configuration_seal(db)
+                    try:
+                        guard = self._guard_value()
+                    except (OSError, ValueError, AccountError, RuntimeError):
+                        if recovery:
+                            raise AccountError("configuration_continuity_unavailable", 503) from None
+                        raise unavailable() from None
+                    expected = [identity, installation["epoch"], seal]
+                    transition = type(guard) is list and len(guard) == 3 and guard[0] == "configuration-transition"
+                    if transition:
+                        if expected not in guard[1:]:
+                            raise unavailable()
+                        guard = expected
+                    if recovery:
+                        if (type(guard) is not list or len(guard) not in (2, 3)
+                                or type(guard[0]) is not list or guard[0][:1] != identity[:1]
+                                or len(guard[0]) != len(identity)
+                                or any(type(old) is not type(new) for old, new in zip(guard[0], identity, strict=True))
+                                or type(guard[1]) is not str or TOKEN_PATTERN.fullmatch(guard[1]) is None
+                                or (guard[2] if len(guard) == 3 else None) != seal):
+                            raise AccountError("configuration_continuity_unavailable", 503)
+                    elif guard != expected and (
+                        seal is not None or guard != [identity, installation["epoch"]]
+                    ):
                         raise unavailable()
+                    if check_bindings is not None:
+                        check_bindings(db)
+                    if transition:
+                        self._write_guard(expected)
+                    if version == SCHEMA_VERSION:
+                        db.execute(MANAGED_SCHEMA)
+                        db.execute(f"PRAGMA user_version={STATE_SCHEMA_VERSION}")
                 yield db, identity
                 db.commit()
         except (OSError, sqlite3.Error, ValueError, RuntimeError):
@@ -263,13 +333,15 @@ class AccountStore:
     def _account(db):
         return db.execute("SELECT * FROM administrator WHERE id = 1").fetchone()
 
-    def issue_proof(self, initialize=None):
+    def issue_proof(self, initialize=None, *, baseline=None):
         with self._transaction(initialize=initialize) as (db, identity):
             if self._account(db) is not None:
                 raise AccountError("already_claimed", 409)
             proof = secrets.token_urlsafe(32)
             db.execute("UPDATE installation SET proof = ?, proof_until = ? WHERE id = 1",
                        (_digest(proof), int(self.clock()) + PROOF_LIFETIME))
+            if initialize == "upgrade" and baseline is not None:
+                db.execute("INSERT INTO managed_configuration VALUES (1, ?)", (json.dumps({"baseline": baseline}),))
             self._rotate(db, identity)
             return proof
 

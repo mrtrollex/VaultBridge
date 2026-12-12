@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import unicodedata
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import total_ordering
@@ -365,9 +367,14 @@ class SpaceRegistry(_PrivateImmutable):
         )
 
 
+machine_tool = ContextVar("vaultbridge_machine_tool", default=None)
+
+
 @dataclass(frozen=True, slots=True)
 class SpacePolicyResolver:
     _registry: SpaceRegistry = field(repr=False)
+    _machine: dict | None = field(default=None, repr=False)
+    _transport: str | None = None
 
     def readable_metadata(self):
         """Pure allowlisted policy projection. No bindings or operational probes."""
@@ -375,11 +382,13 @@ class SpacePolicyResolver:
                     Capability.SEMANTIC_RETRIEVAL, Capability.KNOWLEDGE_QUERY, Capability.RELATIONSHIPS}
         return tuple({
             "space_id": item.space_id.value,
-            "read_capabilities": sorted(c.value for c in item.policy.capabilities & readable),
-            "relationship_dialects": (sorted(d.value for d in item.policy.dialects)
+            "read_capabilities": sorted(c.value for c in item.policy.capabilities & readable
+                                        if self._permitted(item, c)),
+            "relationship_dialects": (sorted(d.value for d in item.policy.dialects
+                                             if self._permitted(item, Capability.RELATIONSHIPS, (d,)))
                                       if Capability.RELATIONSHIPS in item.policy.capabilities else []),
             "indexing": item.policy.indexing,
-        } for item in self._registry._definitions if item.policy.read == "allow")
+        } for item in self._registry._definitions if item.policy.read == "allow" and self._permitted(item))
 
     def authorize_read_metadata(self, scope: ReadScope | None):
         """Read policy only; status is not a configurable operation capability."""
@@ -392,13 +401,24 @@ class SpacePolicyResolver:
     def _select(self, ids, *, write=False):
         selected = tuple(self._registry._by_id.get(item) for item in ids)
         if any(
-            item is None or item.policy.read != "allow" or (write and item.policy.write != "allow") for item in selected
+            item is None or item.policy.read != "allow" or (write and item.policy.write != "allow")
+            or not self._permitted(item) for item in selected
         ):
             raise SpaceError("unknown_or_denied_space")
         return selected
 
-    @staticmethod
-    def _requirements(selected, operation, required_dialects):
+    def _permitted(self, item, operation=None, dialects=()):
+        if self._machine is None:
+            return True
+        sid = item.space_id.value
+        capabilities = self._machine[self._transport].get(sid)
+        if capabilities is None or (operation is not None and operation not in capabilities):
+            return False
+        if any(dialect not in self._machine[self._transport + "_dialects"].get(sid, ()) for dialect in dialects):
+            return False
+        return self._transport != "mcp" or machine_tool.get() in self._machine["mcp_tools"].get(sid, ())
+
+    def _requirements(self, selected, operation, required_dialects):
         if type(operation) is not Capability:
             raise SpaceError("unsupported_capability")
         if any(operation not in item.policy.capabilities for item in selected):
@@ -409,6 +429,8 @@ class SpacePolicyResolver:
             or any(not required_dialects <= item.policy.dialects for item in selected)
         ):
             raise SpaceError("unsupported_dialect")
+        if any(not self._permitted(item, operation, required_dialects) for item in selected):
+            raise SpaceError("unsupported_capability")
         if operation is Capability.SEMANTIC_RETRIEVAL:
             SpacePolicyResolver._indexing(selected)
 
@@ -531,7 +553,7 @@ def _finite_set(value, enum, maximum):
         raise _invalid_configuration() from None
 
 
-def parse_knowledge_spaces(raw: str) -> tuple[KnowledgeSpaceDefinition, ...]:
+def parse_knowledge_spaces(raw: str, *, managed=False) -> tuple[KnowledgeSpaceDefinition, ...]:
     """The single strict JSON/schema owner; performs no filesystem work."""
     raw = _utf8(raw, 32768, "invalid_configuration")
     if not raw.strip() or raw.startswith("\ufeff"):
@@ -547,7 +569,7 @@ def parse_knowledge_spaces(raw: str) -> tuple[KnowledgeSpaceDefinition, ...]:
         or type(document["version"]) is not int
         or document["version"] != 1
         or type(document["spaces"]) is not list
-        or not 1 <= len(document["spaces"]) <= 8
+        or not (0 if managed else 1) <= len(document["spaces"]) <= 8
     ):
         raise _invalid_configuration()
     required = {"space_id", "root", "semantic_data_path", "read", "write", "indexing", "dialects", "capabilities"}
@@ -570,7 +592,7 @@ def parse_knowledge_spaces(raw: str) -> tuple[KnowledgeSpaceDefinition, ...]:
             )
         )
     ids = [item.space_id for item in definitions]
-    if len(set(ids)) != len(ids) or ids.count(DEFAULT_SPACE_ID) != 1:
+    if len(set(ids)) != len(ids) or (not managed and ids.count(DEFAULT_SPACE_ID) != 1):
         raise _invalid_configuration()
     return tuple(sorted(definitions, key=lambda item: item.space_id))
 
@@ -629,15 +651,21 @@ def _activation_bindings(definitions, settings):
     configured = tuple(KnowledgeSpaceDefinition(
         item.space_id, item.label, item.policy, item.root_binding.absolute(), item.semantic_data_binding.absolute(),
     ) for item in definitions)
-    default = next(item for item in configured if item.space_id == DEFAULT_SPACE_ID)
-    if (default.root_binding != settings.vault_path.absolute()
-            or default.semantic_data_binding != settings.semantic_data_path.absolute()):
+    default = next((item for item in configured if item.space_id == DEFAULT_SPACE_ID), None)
+    if ((default is None and not settings._managed) or (default is not None and (
+        default.root_binding != settings.vault_path.absolute()
+        or default.semantic_data_binding != settings.semantic_data_path.absolute()
+    ))):
         raise _invalid_configuration()
     paths = tuple(path for item in configured for path in (item.root_binding, item.semantic_data_binding))
     if any(".." in path.parts or str(path) == path.anchor for path in paths):
         raise _invalid_configuration()
-    _validate_layout(configured, samefile=False, implicit=settings.knowledge_spaces_json is None)
+    implicit = settings.knowledge_spaces_json is None or settings._implicit_layout
+    _validate_layout(configured, samefile=False, implicit=implicit)
     receipts = load_confirmations(settings.storage_identity_file, paths)
+    if settings._managed_storage_receipts is not None:
+        receipts = {path: receipt for path, receipt in receipts.items()
+                    if settings._managed_storage_receipts.get(str(path)) == receipt}
     checked = {}
     verified_paths = set()
     for item in configured:
@@ -649,6 +677,9 @@ def _activation_bindings(definitions, settings):
             if item.policy.indexing == "enabled":
                 data()
                 _directory_access(item.semantic_data_binding, writable=True)
+                verified_paths.add(item.semantic_data_binding)
+            elif settings._managed and item.semantic_data_binding in receipts:
+                data()
                 verified_paths.add(item.semantic_data_binding)
             # Disabled storage is still guarded if present in the operator input.
             checked[item.space_id] = (root, data)
@@ -664,7 +695,7 @@ def _activation_bindings(definitions, settings):
                 checked.pop(item.space_id, None)
     available = tuple(item for item in configured if item.space_id in checked)
     try:
-        _validate_layout(available, samefile=True, implicit=settings.knowledge_spaces_json is None,
+        _validate_layout(available, samefile=True, implicit=implicit,
                          verified_paths=verified_paths, locations=locations)
         _validate_namespaces(tuple(item for item in available if item.policy.indexing == "enabled"))
     except (OSError, RuntimeError, ValueError):
@@ -705,7 +736,7 @@ def _validate_layout(definitions, *, samefile, implicit=False, verified_paths=No
                 if other is not item or other_root not in data.parents:
                     raise _invalid_configuration()
                 relative = data.relative_to(root)
-                if not implicit and not any(
+                if (not implicit or item.space_id != DEFAULT_SPACE_ID) and not any(
                     part in SEMANTIC_EXCLUDED_DIRECTORIES
                     and (not samefile or root.joinpath(*relative.parts[: offset + 1]).is_dir())
                     for offset, part in enumerate(relative.parts[:-1])
@@ -715,18 +746,26 @@ def _validate_layout(definitions, *, samefile, implicit=False, verified_paths=No
 
 def _validate_namespaces(definitions):
     # Existing DB/WAL/journal/SHM aliases can collide despite distinct directories.
-    namespaces = []
+    namespaces = set()
     for item in definitions:
         for name in ("semantic-index.sqlite3", "semantic-index.sqlite3-wal", "semantic-index.sqlite3-shm",
                      "semantic-index.sqlite3-journal"):
             path = item.semantic_data_binding / name
-            if path.exists() or path.is_symlink():
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
                 target = path.resolve(strict=True)
-                if not target.is_file() or target.parent != item.semantic_data_binding:
+                if target.parent != item.semantic_data_binding:
                     raise _invalid_configuration()
-                if any(target.samefile(previous) for previous in namespaces):
-                    raise _invalid_configuration()
-                namespaces.append(target)
+                info = target.stat()
+            # A running SQLite owner can unlink a temporary sidecar at any time.
+            # Use the observed identity instead of resolving or restatting a regular file.
+            identity = (info.st_dev, info.st_ino)
+            if not stat.S_ISREG(info.st_mode) or identity in namespaces:
+                raise _invalid_configuration()
+            namespaces.add(identity)
 
 
 def _validate_named_bindings(definitions, settings):

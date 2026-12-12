@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
 
 from fastapi import HTTPException, status
@@ -16,6 +17,13 @@ def _verify_presented_api_key(
     current_only: bool = False,
 ) -> None:
     current_api_key = settings.api_key.get_secret_value()
+    verifier = settings._machine_key_verifier
+    if verifier is not None and prefix == b"Bearer ":
+        if not current_api_key and presented.startswith(prefix) and hmac.compare_digest(
+            hashlib.sha256(presented[len(prefix):]).digest(), verifier,
+        ):
+            return
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
     if not current_api_key:
         raise HTTPException(status_code=500, detail="Server API_KEY is not configured")
 
@@ -45,7 +53,7 @@ def enforce_peer_rate_limit(
     rate_limiter: FixedWindowRateLimiter,
 ) -> None:
     """Apply the shared protected-HTTP peer budget."""
-    if not settings.rate_limit_enabled or not settings.api_key.get_secret_value():
+    if not settings.rate_limit_enabled or not (settings.api_key.get_secret_value() or settings._machine_key_verifier):
         return
 
     decision = rate_limiter.check(peer_host)

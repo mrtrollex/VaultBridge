@@ -22,6 +22,7 @@ from app.services.account_state import (
     valid_username,
 )
 from app.services.rate_limiter import FixedWindowRateLimiter
+from app.services.workspace_settings import WorkspaceSettings, configured
 from app.space_read_transport import InvalidReadRequest, strict_json
 from app.ui.router import _ASSET_ROOT, _UI_ROOT, UI_SECURITY_HEADERS
 
@@ -33,11 +34,24 @@ _FIELDS = {
     "login": {"username", "password", "remember"},
     "password": {"current", "password"},
     "logout": set(),
+    "import": {"serial", "baseline", "mounts", "preview_token"},
+    "save": {"serial", "spaces", "features", "hosts", "origins", "mounts"},
+    "activate": {"serial"},
+    "discard": {"serial"},
+    "recover_configuration": {"serial"},
+    "permissions": {"serial", "decision", "grants", "current"},
+    "provision": {"serial", "current"},
+}
+_CONFIGURATION_ACTIONS = {
+    "configuration", "import", "save", "activate", "discard", "recover_configuration", "permissions", "provision",
 }
 _ASSETS = {
     _PREFIX + "/": (_UI_ROOT / "account.html", "text/html"),
     _PREFIX + "/account.js": (_ASSET_ROOT / "account.js", "text/javascript"),
     _PREFIX + "/app.css": (_ASSET_ROOT / "app.css", "text/css"),
+    _PREFIX + "/settings": (_UI_ROOT / "workspace_settings.html", "text/html"),
+    _PREFIX + "/integrations": (_UI_ROOT / "workspace_settings.html", "text/html"),
+    _PREFIX + "/workspace-settings.js": (_ASSET_ROOT / "workspace-settings.js", "text/javascript"),
 }
 _BODY_LIMIT = 4096
 _HASH_CONCURRENCY = 2
@@ -77,18 +91,19 @@ def _token(request):
 
 
 async def _payload(request, action):
+    limit = 49152 if action in _CONFIGURATION_ACTIONS else _BODY_LIMIT
     if not is_ui_json_request(request):
         raise AccountError("invalid_content_type", 415)
     lengths = request.headers.getlist("content-length")
     if lengths and (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
         raise AccountError("invalid_request", 400)
-    if lengths and int(lengths[0]) > _BODY_LIMIT:
+    if lengths and int(lengths[0]) > limit:
         raise AccountError("request_too_large", 413)
     raw = bytearray()
     try:
         async with asyncio.timeout(5):
             async for chunk in request.stream():
-                if len(raw) + len(chunk) > _BODY_LIMIT:
+                if len(raw) + len(chunk) > limit:
                     raise AccountError("request_too_large", 413)
                 raw.extend(chunk)
     except TimeoutError:
@@ -103,10 +118,13 @@ async def _payload(request, action):
 
 
 class AccountUI:
-    def __init__(self, app, *, settings):
+    def __init__(self, app, *, settings, configuration_host=None):
         self.app = app
         self.origin, self.host = account_origin(settings)
-        self.store = AccountStore(settings) if self.origin is not None else None
+        configuration_host = configuration_host or settings
+        self.store = AccountStore(configuration_host) if self.origin is not None else None
+        self.configuration = WorkspaceSettings(configuration_host) if configured(configuration_host) else None
+        self.generation = settings._managed_revision
         self.requests = BoundedSemaphore(8)
         self.hashes = BoundedSemaphore(_HASH_CONCURRENCY)
         # One global bucket per operation class protects the single account
@@ -123,6 +141,13 @@ class AccountUI:
             return
         path = get_route_path(scope)
         if path != _PREFIX and not path.startswith(_PREFIX + "/"):
+            if self.configuration is not None and path != "/health/live" and scope["type"] == "http":
+                try:
+                    await run_read(lambda _cancel: self.configuration.require_generation(self.generation))
+                except AccountError as error:
+                    response = JSONResponse({"detail": error.code}, status_code=error.status, headers=_HEADERS)
+                    await response(scope, receive, send)
+                    return
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":
@@ -151,7 +176,7 @@ class AccountUI:
             file, media_type = _ASSETS[path]
             return FileResponse(file, media_type=media_type, headers=_HEADERS)
         action = path.removeprefix(_PREFIX + "/api/")
-        if action == "status":
+        if action in {"status", "configuration"}:
             method = "GET"
         elif action in _FIELDS:
             method = "POST"
@@ -173,6 +198,12 @@ class AccountUI:
                 if not decision.allowed:
                     return self.busy(decision.retry_after_seconds)
             data = {} if method == "GET" else await _payload(request, action)
+            if action == "configuration":
+                baselines = request.query_params.getlist("baseline")
+                if (set(request.query_params) - {"baseline"} or len(baselines) > 1
+                        or (baselines and baselines[0] not in {"v1.6.0", "development"})):
+                    raise AccountError("invalid_upgrade_baseline", 422)
+                data["baseline"] = baselines[0] if baselines else "v1.6.0"
             values = headers.getlist("x-vaultbridge-account-csrf")
             csrf = values[0] if len(values) == 1 and re.fullmatch(r"[0-9a-f]{64}", values[0]) else None
             token = _token(request)
@@ -197,6 +228,10 @@ class AccountUI:
             if status["phase"] == "account":
                 status["csrf"] = _session_csrf(token)
             return JSONResponse(status, headers=_HEADERS)
+        if action in _CONFIGURATION_ACTIONS:
+            if not _safe_equals(_session_csrf(token), csrf):
+                raise authenticated_required()
+            return self.execute_configuration(action, data, digest)
         if action in {"logout", "password"} and not _safe_equals(_session_csrf(token), csrf):
             raise authenticated_required()
         if action == "password":
@@ -214,6 +249,23 @@ class AccountUI:
             return self.busy()
         try:
             return self.verify(action, data, digest, csrf)
+        finally:
+            self.hashes.release()
+
+    def execute_configuration(self, action, data, digest):
+        if self.configuration is None:
+            raise AccountError("state_unavailable", 503)
+        if action != "provision" and not (action == "permissions" and data["decision"] == "expand"):
+            return JSONResponse(self.configuration.execute(action, data, digest), headers=_HEADERS)
+        self.store.require_session(digest)
+        decision = self.throttles["password"].check("account")
+        if not decision.allowed:
+            return self.busy(decision.retry_after_seconds)
+        if not self.hashes.acquire(blocking=False):
+            return self.busy()
+        try:
+            password = password_bytes(data["current"])
+            return JSONResponse(self.configuration.execute(action, data, digest, password=password), headers=_HEADERS)
         finally:
             self.hashes.release()
 

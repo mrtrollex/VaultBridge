@@ -2,7 +2,7 @@
 
 VaultBridge's local administrator uses `/ui/account/` at the installation's canonical HTTPS origin.
 On an upgrade, the Dashboard continues to accept the existing browser API key and Quick Capture grant.
-The administrator cookie authorizes only the account endpoints in this phase. Keep existing REST and MCP
+The administrator cookie authorizes the account and managed settings endpoints. Keep existing REST and MCP
 keys, MCP stdio settings, and workspace configuration in place.
 
 ## Prepare the host
@@ -85,6 +85,8 @@ verifier with 600,000 iterations. See the [OWASP password storage guidance](http
    including sessions saved in the backup, is revoked.
 
 Use the same `recover` command for a forgotten password. Add `--username <new-name>` if needed.
+A missing or unreadable continuity record blocks recovery until the trusted record and a matching
+database are available. See [managed state recovery](VB161D_MANAGED_SETTINGS.md#state-recovery).
 A missing or unreadable database requires a verified backup. Before the account has been claimed,
 preserve any failed initialization files and investigate their loss or corruption before repeating
 an explicitly authorized initialization in new empty state and continuity directories.

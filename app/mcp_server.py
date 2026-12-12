@@ -41,7 +41,7 @@ from app.services.adapter_composition import legacy_operations, validate_legacy_
 from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.indexer import BackgroundSemanticIndexer
 from app.services.knowledge_hygiene import KnowledgeHygieneError, KnowledgeHygieneService
-from app.services.knowledge_spaces import SpaceError
+from app.services.knowledge_spaces import SpaceError, machine_tool
 from app.services.note_writes import (
     clean_note_tags,
     clean_note_title,
@@ -358,6 +358,8 @@ def _scoped_read_middleware(adapter):
         operations.update(create_note="create", append_note="append", update_note_section="update_section")
     if adapter is not None and adapter.capture_enabled:
         operations["capture_note"] = "capture"
+    inventory = (adapter.settings._machine_tools
+                 if adapter is not None and adapter.transport == "streamable-http" else None)
 
     @contextmanager
     def read_lifetime(context):
@@ -369,7 +371,7 @@ def _scoped_read_middleware(adapter):
             with lifetime.read() as token:
                 yield {"cancel": token, "disconnected": lifetime.is_disconnected}
 
-    async def dispatch(context, call_next):
+    async def execute_request(context, call_next):
         params = context.params if isinstance(context.params, dict) else {}
         if INVALID_SCOPED_JSON in params:
             raise MCPError(code=INVALID_PARAMS,
@@ -445,6 +447,21 @@ def _scoped_read_middleware(adapter):
                 return await run_async_read(lambda: _privacy_error_middleware(context, call_next), **cancellation)
         return await _privacy_error_middleware(context, call_next)
 
+    async def dispatch(context, call_next):
+        if inventory is None:
+            return await execute_request(context, call_next)
+        params = context.params if isinstance(context.params, dict) else {}
+        tool = params.get("name") if context.method == "tools/call" else "read_note"
+        if context.method == "tools/call" and (type(tool) is not str or tool not in inventory):
+            return CallToolResult(is_error=True, content=[TextContent(
+                type="text", text="unsupported_capability: Operation failed.",
+            )])
+        token = machine_tool.set(tool)
+        try:
+            return await execute_request(context, call_next)
+        finally:
+            machine_tool.reset(token)
+
     return dispatch
 
 
@@ -480,7 +497,9 @@ class VaultBridgeMCPAdapter:
 
     @property
     def capture_enabled(self) -> bool:
-        return self.settings.mcp_write_enabled and self.settings.knowledge_spaces_json is not None
+        return self.settings.mcp_write_enabled and (
+            self.settings.knowledge_spaces_json is not None or self.settings._managed
+        )
 
     def _execute(self, operation: str, action: Callable[[], T], *, result_count: Callable[[T], int]) -> T:
         request_id = uuid4().hex
@@ -881,7 +900,11 @@ def create_mcp_server(
     transport: MCPTransport = "stdio",
     space_operations: SpaceOperations | None = None,
 ) -> MCPServer:
-    app_settings = settings if settings is not None else Settings.from_env()
+    if settings is None:
+        from app.services.workspace_settings import bootstrap_settings, select_configuration
+
+        settings = select_configuration(bootstrap_settings())
+    app_settings = settings
     injected = any(owner is not None for owner in (
         vault_service, semantic_search_service, duplicate_candidate_service,
         relationship_service, knowledge_hygiene_service, semantic_indexer,
@@ -917,7 +940,10 @@ def create_mcp_server(
                 await run_read(lambda _cancel: runtime.shutdown())
 
         adapter = VaultBridgeMCPAdapter(
-            settings=app_settings, operations=space_operations, vault_service=None,
+            settings=app_settings,
+            operations=space_operations.for_machine(app_settings._machine_permissions, "mcp")
+            if transport == "streamable-http" else space_operations,
+            vault_service=None,
             semantic_search_service=None, duplicate_candidate_service=None, relationship_service=None,
             knowledge_hygiene_service=None, semantic_indexer=None, transport=transport,
             operation_rate_limiter=limiter,
@@ -1217,13 +1243,20 @@ def _read_server(adapter, *, lifespan=None):
         tool.parameters = scoped_request_schema(operation, tool.parameters)
         tool.fn_metadata.output_schema = schema_union(tool.fn_metadata.output_schema, scoped_output)
 
+    if adapter.transport == "streamable-http" and app_settings._machine_tools is not None:
+        for tool in server._tool_manager.list_tools():
+            if tool.name not in app_settings._machine_tools:
+                server._tool_manager.remove_tool(tool.name)
+
     return server
 
 
 def main() -> int:
     configure_application_logging()
     try:
-        settings = Settings.from_env()
+        from app.services.workspace_settings import bootstrap_settings, select_configuration
+
+        settings = select_configuration(bootstrap_settings())
         server = create_mcp_server(settings=settings)
     except Exception:
         log_event(logger, logging.ERROR, "mcp_startup_failed", "VaultBridge MCP stdio startup failed",
