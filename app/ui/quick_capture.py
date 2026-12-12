@@ -42,6 +42,10 @@ async def _request_data(request):
         data = strict_json(bytes(raw))
     except InvalidReadRequest:
         raise HTTPException(422, "invalid_request") from None
+    return capture_request(data)
+
+
+def capture_request(data):
     if type(data) is not dict or not _REQUIRED <= data.keys() or data.keys() - (_REQUIRED | _OPTIONAL):
         raise HTTPException(422, "invalid_request")
     title = data["title"]
@@ -90,6 +94,10 @@ async def quick_capture(request: Request):
         log_event(_logger, logging.ERROR, "capture_outcome_unknown", "Capture outcome unconfirmed",
                   error_type=type(exc).__name__)
         raise HTTPException(503, "commit_unknown") from None
+    return capture_response(envelope)
+
+
+def capture_response(envelope):
     result = envelope.result
     if result.committed:
         return {"space_id": envelope.space_id.value, "capture_id": result.capture_id,

@@ -1,3 +1,5 @@
+import "./theme.js";
+
 const status = document.getElementById("account-status");
 const retry = document.getElementById("account-retry");
 const username = document.getElementById("account-username");
@@ -62,6 +64,10 @@ async function refresh(message = "") {
     if (current !== revision || document.hidden) return;
     if (!Object.hasOwn(phases, next.phase) || (next.phase !== "setup" && !csrfFormat.test(next.csrf))) throw Error();
     if (next.phase === "account") {
+      if (location.search === "?open=capture" || location.search === "?open=home") {
+        location.replace(location.search === "?open=capture" ? "../#quick-capture" : "../");
+        return;
+      }
       const remaining = next.expires_in * 1000 - (Date.now() - started);
       if (typeof next.username !== "string" || !Number.isFinite(remaining) || remaining <= 0) throw Error();
       username.textContent = next.username;

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-161e/qualification.json",
+      "sha256": "9e6e515db128205a6f3656fc70660cca2fdfc3dcffef27c8d7f1c1718128ea6c"
+    },
+    {
+      "path": "docs/evidence/vb-161e/README.md",
+      "sha256": "21697e796befd9793d5ea92d8ed1a1c85d068295178b42153598215e0921c6e7"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/capture.png",
+      "sha256": "107971bdd193f86eedd4f44ec1da6d454a85dad3b77c537d0362c37d325b2c9a"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/home.png",
+      "sha256": "6096a69014b551e9fde579a5b4806fbc4912f409528780deb24aba68f60a2f60"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/integrations.png",
+      "sha256": "357a159cbf5f235384953c3bbd5a2df29953e309fd44f006a46538bd68219b4c"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/menu.png",
+      "sha256": "5024bb4867c43b84129f26df78ef6fabfd31e3e75eec495482e1fe0d110cf0b2"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/mobile-capture.png",
+      "sha256": "ed86a77ddd26f2959ac90c502cbada959e2c9d85a63a727e2d47bf9cadfb1f05"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/mobile-reader.png",
+      "sha256": "2980c3336648464782e17dec4427d4ef2bb794491e6ed6cb0454f49bd92625fc"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/reader.png",
+      "sha256": "76f556e76c340be0ac267c25114e227140c407e631361d0dff66af434b5c4c6d"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/search.png",
+      "sha256": "3a32443deae770495122284102cd8b9a000086b54478af6e13e5fd3bb511550d"
+    },
+    {
+      "path": "docs/evidence/vb-161e/windows/settings.png",
+      "sha256": "0590ad6990d22c24390aa2d8c68359e576ffa5b9d5a51b2eb86ca49d72b04d10"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/capture.png",
+      "sha256": "e03b125f718609fda0a84139fa3d6d2c661854a5f4c85d4473494846008ad3c0"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/home.png",
+      "sha256": "e57c78371117ceaa76daa19e23271aff6f248b4ce4abc984f459230690ffdb6f"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/integrations.png",
+      "sha256": "e45c5d995fd846e9cbf333074ba75d7f03ffddec9d1247920799e4f702c6898d"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/menu.png",
+      "sha256": "6a6bcd51f0b8493c42fb3a319426b8b22901b979085af84e770e93807ea3ea8b"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/mobile-capture.png",
+      "sha256": "77b6cd5e2ed2ca2f2b7230d3865c1b468c158fbbd2f95299c786fd48712d8a1e"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/mobile-reader.png",
+      "sha256": "8b43bc8a03afdaa863d7dacf07255821f93b0e203955519643f3f5f580aaf88c"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/reader.png",
+      "sha256": "0a4a974948eb242adb77898665f7333b10e19d9fccb2d8520b2c7ab9677e116a"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/search.png",
+      "sha256": "1bc2e9d69d6b142283b1c9b79aaef1a8614fe76cf74d96300559f3bd63f0f713"
+    },
+    {
+      "path": "docs/evidence/vb-161e/wsl/settings.png",
+      "sha256": "97a93e0a91870d9e888957c7297288088bcd1c69452efe8efe370eb65082ae92"
+    },
+    {
+      "path": "docs/evidence/vb-161e/review-remediation.md",
+      "sha256": "a032389acdd509afaae6eb2891f8963c2bc9f1df25299de2e5d1bbfd2bbc1173",
+      "references": [
+        "docs/evidence/vb-161e/remediation-qualification.json",
+        "docs/evidence/vb-161e/qualification.json",
+        "docs/evidence/vb-161e/README.md"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb-161e/remediation-qualification.json",
+      "sha256": "989f69f4779c2b491f49159727eac8b2de5ed8653f03a2e757422b0a804fee19"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "windows": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "e43394c7b7d0a92f68f4a8de619436ec7e9d67579673fd6ed8c400ed299793e3",
+      "file_count": 298
+    },
+    "system": "Windows",
+    "wsl": false,
+    "kernel": "11",
+    "filesystem": "NTFS",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.2.0",
+      "playwright": "1.63.0",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.10",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_quick_capture.py",
+      "tests/e2e/test_admin_library.py",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T12:04:02.273320+00:00",
+    "end": "2026-12-12T12:05:31.015628+00:00",
+    "elapsed_seconds": 88.748,
+    "counts": {
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0
+    },
+    "exit_code": 0
+  },
+  "wsl": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "e43394c7b7d0a92f68f4a8de619436ec7e9d67579673fd6ed8c400ed299793e3",
+      "file_count": 298
+    },
+    "system": "Linux",
+    "wsl": true,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "filesystem": "ext2/ext3",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.3.0",
+      "playwright": "1.65.2",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.15",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_quick_capture.py",
+      "tests/e2e/test_admin_library.py",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T12:04:04.495824+00:00",
+    "end": "2026-12-12T12:04:41.426369+00:00",
+    "elapsed_seconds": 36.931,
+    "counts": {
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0
+    },
+    "exit_code": 0
+  },
+  "reproduction": {
+    "reviewed_run_id": "359fda36-9607-4f32-b273-4caa6a4d87a4",
+    "original_controller_sha256": {
+      "library.js": "ec76b694aaa365c1a47ddaaa334a876848d01929a74e24305a803ca3b13ff8e4",
+      "quick-capture.js": "af7af4f627a8a09ce2628b874a73e3ea6c64cf2cdae929078e68cf2bce37010c",
+      "workspace-settings.js": "1459838b8667766fb7d72528259516c2ea3989be084af860560ef8c28c3e9993"
+    },
+    "windows_failure_log_sha256": "b4931f38383c2b69412f50593aa2b9a12d73aa53f104ac06592c07eb4c4f09d1",
+    "failed": 5,
+    "passed": 1
+  }
+}
