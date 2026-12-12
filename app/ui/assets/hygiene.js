@@ -101,7 +101,7 @@ function row(list, name, value) {
   list.append(container);
 }
 
-function render(results, payload) {
+export function render(results, payload) {
   const { scan, candidates, derived_index: derived, findings, findings_truncated: truncated } = payload;
   append(results, "h3", "Scan summary");
   const summary = append(results, "dl", "");

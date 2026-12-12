@@ -1,0 +1,188 @@
+{
+  "windows": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "b64e36897c46c5ef2558491b1cb8e4d561a542650bf2878c9435710220bb9e75",
+      "file_count": 298
+    },
+    "system": "Windows",
+    "wsl": false,
+    "kernel": "11",
+    "filesystem": "NTFS",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.2.0",
+      "playwright": "1.63.0",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.10",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_mcp_http.py",
+      "tests/test_quick_capture.py",
+      "tests/test_ui.py",
+      "tests/e2e/test_admin_library.py",
+      "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T11:17:22.747363+00:00",
+    "end": "2026-12-12T11:19:05.793922+00:00",
+    "elapsed_seconds": 103.046,
+    "counts": {
+      "passed": 95,
+      "failed": 1,
+      "skipped": 0
+    },
+    "exit_code": 1,
+    "failure": "tests/test_mcp_read_input_security.py:158 \u2022 asyncio.run() cannot be called from a running event loop"
+  },
+  "ordered-windows": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "b64e36897c46c5ef2558491b1cb8e4d561a542650bf2878c9435710220bb9e75",
+      "file_count": 298
+    },
+    "system": "Windows",
+    "wsl": false,
+    "kernel": "11",
+    "filesystem": "NTFS",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.2.0",
+      "playwright": "1.63.0",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.10",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_mcp_http.py",
+      "tests/test_quick_capture.py",
+      "tests/test_ui.py",
+      "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+      "tests/e2e/test_admin_library.py",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T11:18:47.920236+00:00",
+    "end": "2026-12-12T11:20:25.879757+00:00",
+    "elapsed_seconds": 97.96,
+    "counts": {
+      "passed": 96,
+      "failed": 0,
+      "skipped": 0
+    },
+    "exit_code": 0
+  },
+  "wsl": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "b64e36897c46c5ef2558491b1cb8e4d561a542650bf2878c9435710220bb9e75",
+      "file_count": 298
+    },
+    "system": "Linux",
+    "wsl": true,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "filesystem": "ext2/ext3",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.3.0",
+      "playwright": "1.65.2",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.15",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_mcp_http.py",
+      "tests/test_quick_capture.py",
+      "tests/test_ui.py",
+      "tests/e2e/test_admin_library.py",
+      "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T11:17:29.763524+00:00",
+    "end": "2026-12-12T11:18:10.078678+00:00",
+    "elapsed_seconds": 40.315,
+    "counts": {
+      "passed": 95,
+      "failed": 1,
+      "skipped": 0
+    },
+    "exit_code": 1,
+    "failure": "tests/test_mcp_read_input_security.py:158 \u2022 asyncio.run() cannot be called from a running event loop"
+  },
+  "ordered-wsl": {
+    "source": {
+      "head": "d1b7740e811c5b4a32db6adbc6e3185e32168502",
+      "raw_app_tests_scripts_sha256": "b64e36897c46c5ef2558491b1cb8e4d561a542650bf2878c9435710220bb9e75",
+      "file_count": 298
+    },
+    "system": "Linux",
+    "wsl": true,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "filesystem": "ext2/ext3",
+    "tools": {
+      "pytest": "8.4.2",
+      "mcp": "2.3.0",
+      "playwright": "1.65.2",
+      "fastembed": "0.8.0"
+    },
+    "python": "3.12.15",
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q",
+      "--tb=short",
+      "--browser=chromium",
+      "tests/test_workspace_settings.py",
+      "tests/test_local_account.py",
+      "tests/test_admin_library.py",
+      "tests/test_mcp_http.py",
+      "tests/test_quick_capture.py",
+      "tests/test_ui.py",
+      "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+      "tests/e2e/test_admin_library.py",
+      "tests/e2e/test_local_account.py"
+    ],
+    "start": "2026-12-12T11:18:54.366327+00:00",
+    "end": "2026-12-12T11:19:33.251450+00:00",
+    "elapsed_seconds": 38.885,
+    "counts": {
+      "passed": 96,
+      "failed": 0,
+      "skipped": 0
+    },
+    "exit_code": 0
+  }
+}

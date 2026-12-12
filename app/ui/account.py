@@ -7,6 +7,7 @@ import re
 from threading import BoundedSemaphore
 
 from starlette._utils import get_route_path
+from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 
@@ -21,9 +22,11 @@ from app.services.account_state import (
     password_bytes,
     valid_username,
 )
+from app.services.frontmatter import FrontmatterParser
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.workspace_settings import WorkspaceSettings, configured
-from app.space_read_transport import InvalidReadRequest, strict_json
+from app.space_read_transport import InvalidReadRequest, execute_scoped, public_error, selection, strict_json
+from app.ui.quick_capture import _MAX_BODY_BYTES, capture_request, capture_response
 from app.ui.router import _ASSET_ROOT, _UI_ROOT, UI_SECURITY_HEADERS
 
 _PREFIX = "/ui/account"
@@ -54,6 +57,12 @@ _ASSETS = {
     _PREFIX + "/workspace-settings.js": (_ASSET_ROOT / "workspace-settings.js", "text/javascript"),
 }
 _BODY_LIMIT = 4096
+_LIBRARY = {"spaces", "index", "list", "literal", "related", "query", "read",
+            "links", "backlinks", "hygiene", "capture"}
+_MEDIA = {"css": "text/css", "js": "text/javascript", "webp": "image/webp"}
+for _asset in ("library.js", "library.css", "theme.js", "markdown.js", "quick-capture.js", "scoped-client.js",
+               "coverage.js", "hygiene.js", "vaultbridge-logo.webp"):
+    _ASSETS[_PREFIX + "/" + _asset] = (_ASSET_ROOT / _asset, _MEDIA[_asset.split(".")[-1]])
 _HASH_CONCURRENCY = 2
 
 
@@ -92,6 +101,8 @@ def _token(request):
 
 async def _payload(request, action):
     limit = 49152 if action in _CONFIGURATION_ACTIONS else _BODY_LIMIT
+    if action in _LIBRARY:
+        limit = _MAX_BODY_BYTES if action == "capture" else 65536
     if not is_ui_json_request(request):
         raise AccountError("invalid_content_type", 415)
     lengths = request.headers.getlist("content-length")
@@ -112,7 +123,7 @@ async def _payload(request, action):
         data = strict_json(bytes(raw))
     except InvalidReadRequest:
         raise AccountError("invalid_request", 422) from None
-    if type(data) is not dict or set(data) != _FIELDS[action]:
+    if type(data) is not dict or (action not in _LIBRARY and set(data) != _FIELDS[action]):
         raise AccountError("invalid_request", 422)
     return data
 
@@ -125,6 +136,7 @@ class AccountUI:
         self.store = AccountStore(configuration_host) if self.origin is not None else None
         self.configuration = WorkspaceSettings(configuration_host) if configured(configuration_host) else None
         self.generation = settings._managed_revision
+        self.capture_enabled = settings.dashboard_quick_capture_enabled
         self.requests = BoundedSemaphore(8)
         self.hashes = BoundedSemaphore(_HASH_CONCURRENCY)
         # One global bucket per operation class protects the single account
@@ -140,7 +152,8 @@ class AccountUI:
             await self.app(scope, receive, send)
             return
         path = get_route_path(scope)
-        if path != _PREFIX and not path.startswith(_PREFIX + "/"):
+        shell = path == "/ui/" and self.store is not None
+        if not shell and path != _PREFIX and not path.startswith(_PREFIX + "/"):
             if self.configuration is not None and path != "/health/live" and scope["type"] == "http":
                 try:
                     await run_read(lambda _cancel: self.configuration.require_generation(self.generation))
@@ -168,17 +181,19 @@ class AccountUI:
         headers = request.headers
         if request.scope["scheme"] != "https" or headers.getlist("host") != [self.host]:
             raise AccountError("canonical_https_required", 403)
-        if path in _ASSETS or path == _PREFIX:
+        if path in _ASSETS or path in {_PREFIX, "/ui/"}:
             if request.method not in {"GET", "HEAD"}:
                 return self.method_denied("GET, HEAD")
             if path == _PREFIX:
                 return RedirectResponse("account/", headers=_HEADERS)
+            if path == "/ui/":
+                return FileResponse(_UI_ROOT / "library.html", media_type="text/html", headers=_HEADERS)
             file, media_type = _ASSETS[path]
             return FileResponse(file, media_type=media_type, headers=_HEADERS)
         action = path.removeprefix(_PREFIX + "/api/")
         if action in {"status", "configuration"}:
             method = "GET"
-        elif action in _FIELDS:
+        elif action in _FIELDS or action in _LIBRARY:
             method = "POST"
         else:
             raise AccountError("not_found", 404)
@@ -197,6 +212,11 @@ class AccountUI:
                 decision = self.throttles[action].check("account")
                 if not decision.allowed:
                     return self.busy(decision.retry_after_seconds)
+            values = headers.getlist("x-vaultbridge-account-csrf")
+            csrf = values[0] if len(values) == 1 and re.fullmatch(r"[0-9a-f]{64}", values[0]) else None
+            token = _token(request)
+            if action in _LIBRARY and (request.query_params or not _safe_equals(_session_csrf(token), csrf)):
+                raise authenticated_required()
             data = {} if method == "GET" else await _payload(request, action)
             if action == "configuration":
                 baselines = request.query_params.getlist("baseline")
@@ -204,12 +224,57 @@ class AccountUI:
                         or (baselines and baselines[0] not in {"v1.6.0", "development"})):
                     raise AccountError("invalid_upgrade_baseline", 422)
                 data["baseline"] = baselines[0] if baselines else "v1.6.0"
-            values = headers.getlist("x-vaultbridge-account-csrf")
-            csrf = values[0] if len(values) == 1 and re.fullmatch(r"[0-9a-f]{64}", values[0]) else None
-            token = _token(request)
+            if action in _LIBRARY:
+                return await run_read(
+                    lambda cancel: self.library(request.app.state, action, data, _digest(token), cancel),
+                    disconnected=None if action == "capture" else request.is_disconnected,
+                )
             return await run_read(lambda _cancel: self.execute(action, data, token, csrf))
         finally:
             self.requests.release()
+
+    def library(self, state, action, data, digest, cancel):
+        self.store.require_session(digest)
+        if self.configuration is not None:
+            self.configuration.require_generation(self.generation)
+        operations = getattr(state, "space_operations", None)
+        if operations is None:
+            raise AccountError("state_unavailable", 503)
+        try:
+            if action == "spaces" and not data:
+                result = {"spaces": operations.readable_spaces(), "capture": self.capture_enabled}
+            elif action == "index" and set(data) == {"spaces"}:
+                scope = selection("list", data)
+                result = {"spaces": operations.selected_space_status(scope, cancel=cancel)}
+            elif action in {"spaces", "index"} or (action == "query" and "spaces" not in data):
+                raise InvalidReadRequest()
+            elif action == "capture":
+                if not self.capture_enabled:
+                    raise HTTPException(404, "capture_disabled")
+                scope, payload = capture_request(data)
+                result = capture_response(operations.scoped_capture(scope, payload))
+            else:
+                result = execute_scoped(operations, action, data, cancel=cancel)
+                if action == "read":
+                    content = result["result"]["content"]
+                    front = FrontmatterParser.parse(content)
+                    if front.state == "valid":
+                        title = front.metadata.get("title")
+                        result["result"].update(
+                            title=title if isinstance(title, str) else None,
+                            frontmatter=content[:front.body_offset],
+                        )
+            response = JSONResponse(result, headers=_HEADERS)
+        except HTTPException as error:
+            raise AccountError(error.detail, error.status_code) from None
+        except Exception as error:
+            code, status, _ = public_error(error)
+            if action == "capture" and status == 500:
+                code, status = "commit_unknown", 503
+            raise AccountError(code, status) from None
+        if action != "capture":
+            self.store.require_session(digest)
+        return response
 
     @staticmethod
     def busy(delay=1):

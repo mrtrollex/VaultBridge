@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>VaultBridge</title>
+    <link rel="stylesheet" href="./account/library.css" />
+    <script type="module" src="./account/library.js"></script>
+  </head>
+  <body>
+    <aside hidden>
+      <div class="brand">
+        <img alt="" src="./account/vaultbridge-logo.webp" />VaultBridge
+        <button class="mobile" data-action="close" aria-label="Close navigation">×</button>
+      </div>
+      <button class="primary" data-action="capture">Quick Capture <kbd>C</kbd></button>
+      <nav aria-label="Main"></nav>
+      <div class="spacer"></div>
+      <button data-action="theme">Dark theme</button>
+    </aside>
+    <header hidden>
+      <button class="mobile" data-action="menu" aria-label="Open navigation">☰</button>
+      <span id="workspace" class="muted desktop"></span>
+      <select id="scope" aria-label="Workspace" hidden></select>
+      <b id="page"></b>
+      <div class="spacer"></div>
+      <a class="desktop" href="./account/">Account</a>
+      <button class="mobile primary" data-action="capture">Quick Capture</button>
+    </header>
+    <main tabindex="-1"><p role="status">Checking your account…</p></main>
+    <dialog id="drawer" aria-label="Navigation"></dialog>
+    <dialog id="quick-capture" aria-labelledby="heading" hidden>
+      <div class="between">
+        <h2 id="heading">Quick Capture</h2>
+        <button data-action="close" aria-label="Close capture">×</button>
+      </div>
+      <div class="destination">Inbox / Captures</div>
+      <form method="dialog">
+        <fieldset disabled>
+          <label>Destination workspace<select required></select></label>
+          <label>Title<input required maxlength="256" /></label>
+          <label>Content<textarea rows="5" placeholder="Write a thought or paste text…"></textarea></label>
+          <label
+            >Source URL <small>· optional with content</small
+            ><input type="url" maxlength="2048" placeholder="https://"
+          /></label>
+          <label>Tags <small>· optional</small><input placeholder="Separate with commas" /></label>
+          <footer>
+            <button type="button" data-action="close">Cancel</button><button class="primary">Save to Inbox</button>
+          </footer>
+        </fieldset>
+      </form>
+      <details>
+        <summary>Paste a Web Clipper clip</summary>
+        <label>Paste a copied clip here<textarea id="capture-clip" disabled></textarea></label>
+      </details>
+      <p role="status"></p>
+      <button id="capture-reconciled" hidden>I checked the outcome. Clear draft.</button>
+    </dialog>
+  </body>
+</html>

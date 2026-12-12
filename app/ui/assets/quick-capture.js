@@ -38,7 +38,7 @@ const failures = {
   503: {write_unavailable: "The capture could not be saved. Check the destination and retry explicitly."},
 };
 
-export function createQuickCapture(session, base) {
+export function createQuickCapture(session, base, admin = null) {
   const panel = document.querySelector("#quick-capture"), form = panel.querySelector("form");
   const fields = panel.querySelector("fieldset"), status = panel.querySelector('[role="status"]');
   const [space, title, content, source, tags] = form.querySelectorAll("select, input, textarea");
@@ -65,7 +65,7 @@ export function createQuickCapture(session, base) {
     if (pending?.sent) {
       unresolved = true;
       unknown();
-    } else if (pending) status.textContent = "";
+    } else if (pending || (admin && !unresolved)) status.textContent = "";
     pending = null;
     controls();
   }
@@ -90,6 +90,7 @@ export function createQuickCapture(session, base) {
     const selected = space.value;
     space.replaceChildren(new Option("Choose a space", ""), ...choices.map(row => new Option(row.space_id, row.space_id)));
     space.value = choices.some(row => row.space_id === selected) ? selected : "";
+    if (admin && choices.length === 1) space.value = choices[0].space_id;
     if (unresolved) unknown();
     controls();
   }
@@ -105,7 +106,8 @@ export function createQuickCapture(session, base) {
       reference = ` Space ${attempt.space}, capture ID ${body.capture_id}.`;
       status.textContent = `Saving capture…${reference}`;
       const response = await fetch(url, {method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
-        headers: {"X-VaultBridge-UI-Request": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
+        headers: admin ? admin.headers() : {"X-VaultBridge-UI-Request": "1", "Content-Type": "application/json"},
+        body: JSON.stringify(body)});
       if (!current(attempt)) return;
       if (response.status === 401) {
         // The adapter rejected authentication before dispatching to an owner.
@@ -119,9 +121,13 @@ export function createQuickCapture(session, base) {
           data.space_id === attempt.space && data.capture_id === body.capture_id &&
           data.path === `Inbox/Captures/${body.capture_id}.md` && ["index_pending", "index_unavailable"].includes(data.index_state)) {
         clearDraft();
+        admin?.saved(attempt.space);
         status.textContent = `Saved to ${attempt.space}. ${data.index_state === "index_pending" ?
           "Index update queued." : "Index update unavailable."}`;
-      } else if (response.status === 429 && exact(data, ["detail"]) && data.detail === "Rate limit exceeded") {
+      } else if (admin && response.status === 413 && exact(data, ["detail"]) && data.detail === "request_too_large") {
+        status.textContent = failures[413].size_limit;
+      } else if (response.status === 429 && exact(data, ["detail"]) &&
+                 (data.detail === "Rate limit exceeded" || (admin && data.detail === "try_again"))) {
         status.textContent = "Rate limited. Wait before retrying explicitly.";
       } else if (exact(data, ["detail"]) && Object.hasOwn(failures[response.status] || {}, data.detail)) {
         status.textContent = failures[response.status][data.detail];
@@ -161,9 +167,11 @@ export function createQuickCapture(session, base) {
     title.value = clip.title;
     content.value = clip.content;
     source.value = clip.source;
-    tags.value = space.value = "";
-    status.textContent = "Clip imported. Review it and choose a Knowledge Space before saving.";
-    space.focus();
+    tags.value = "";
+    if (!admin || space.options.length !== 2) space.value = "";
+    status.textContent = space.value ? "Clip imported. Review it before saving." :
+      "Clip imported. Review it and choose a Knowledge Space before saving.";
+    (space.value ? title : space).focus();
   });
 
   form.addEventListener("submit", async event => {
@@ -176,7 +184,7 @@ export function createQuickCapture(session, base) {
       status.textContent = "Choose a space and enter a title, then provide content or a source URL.";
       return;
     }
-    const url = new URL("ui/capture", base);
+    const url = new URL(admin ? "ui/account/api/capture" : "ui/capture", base);
     if (url.origin !== location.origin) return;
     body.capture_id = crypto.randomUUID();
     const attempt = pending = {epoch: session.epoch, snapshot: session.snapshot, space: body.space_id, sent: false};

@@ -1,3 +1,5 @@
+import "./theme.js";
+
 ﻿const get = id => document.getElementById(id);
 const integration = window.location.pathname.endsWith("/integrations");
 const accountChannel = "vaultbridge.admin-account.v1";
@@ -36,6 +38,8 @@ let busy = false;
 let refreshing = false;
 let refreshRequested = false;
 let generation = 0;
+let deadline = 0;
+let expiration;
 
 get("heading").textContent = integration ? "Integrations" : "Settings";
 document.title = `VaultBridge ${get("heading").textContent}`;
@@ -51,6 +55,7 @@ async function request(action, data) {
     },
     ...(post ? {body: JSON.stringify(data)} : {}),
   });
+  if (response.status === 401 || response.status === 403) throw Error("authentication_required");
   const result = await response.json();
   if (!response.ok) throw Error(errors[result.detail] ?? result.detail ?? "The request failed.");
   return result;
@@ -205,19 +210,36 @@ function render() {
 
 function clear() {
   generation++;
+  clearTimeout(expiration);
+  deadline = 0;
+  refreshRequested = false;
   csrf = snapshot = draft = undefined;
   get("management").hidden = true;
-  get("preview").textContent = "";
-  get("workspaces").replaceChildren();
-  get("machine-permissions").textContent = "";
-  get("grants").replaceChildren();
+  for (const id of ["preview", "workspaces", "features", "machine-permissions", "grants",
+    "revisions", "credential-source", "permission-summary", "status"]) get(id).replaceChildren();
+  get("attach").reset();
+  for (const select of document.querySelectorAll(".operator-mount")) select.replaceChildren();
+  get("confirm-mounts").checked = false;
   get("hosts").value = get("origins").value = get("key").value = get("current").value = "";
   get("key-result").hidden = true;
 }
 
+function expire() {
+  clear();
+  get("signin").hidden = false;
+  get("status").textContent = "Sign in as the administrator to manage VaultBridge.";
+}
+
+function live(current) {
+  if (current !== generation || document.hidden) return false;
+  if (Date.now() < deadline) return true;
+  expire();
+  return false;
+}
+
 async function refresh() {
-  if (document.hidden || busy) return;
-  if (refreshing) {
+  if (document.hidden) return;
+  if (busy || refreshing) {
     refreshRequested = true;
     return;
   }
@@ -225,23 +247,24 @@ async function refresh() {
   const current = generation;
   const baseline = get("baseline").value;
   try {
+    const started = Date.now();
     const session = await request("status");
     if (current !== generation) return;
-    if (session.phase !== "account") {
-      clear();
-      get("signin").hidden = false;
-      get("status").textContent = "Sign in as the administrator to manage VaultBridge.";
-      return;
-    }
+    if (session.phase !== "account" || !Number.isFinite(session.expires_in)) return expire();
+    deadline = started + session.expires_in * 1000;
+    if (!live(current)) return;
+    clearTimeout(expiration);
+    expiration = setTimeout(expire, Math.min(deadline - Date.now(), 2147483647));
     csrf = session.csrf;
     const result = await request("configuration?baseline=" + encodeURIComponent(baseline));
-    if (current !== generation) return;
+    if (!live(current)) return;
     snapshot = result;
     get("status").textContent = "";
     get("signin").hidden = true;
     render();
   } catch (error) {
     if (current === generation) {
+      if (error.message === "authentication_required") return expire();
       clear();
       get("status").textContent = error.message;
     }
@@ -255,7 +278,7 @@ async function refresh() {
 }
 
 async function mutate(action, data = {}) {
-  if (busy || !snapshot || document.hidden) return;
+  if (busy || !snapshot || !live(generation)) return;
   const current = generation;
   busy = true;
   get("key").value = "";
@@ -263,7 +286,7 @@ async function mutate(action, data = {}) {
   get("status").textContent = "Validating…";
   try {
     const result = await request(action, {...data, serial: snapshot.serial});
-    if (current !== generation) return;
+    if (!live(current)) return;
     snapshot = result;
     render();
     get("status").textContent = "Changes saved.";
@@ -274,11 +297,17 @@ async function mutate(action, data = {}) {
       delete result.machine_key;
     }
   } catch (error) {
-    if (current === generation) get("status").textContent = error.message;
+    if (live(current)) {
+      if (error.message === "authentication_required") return expire();
+      get("status").textContent = error.message;
+    }
   } finally {
     busy = false;
     get("current").value = "";
-    if (current !== generation) void refresh();
+    if (refreshRequested) {
+      refreshRequested = false;
+      void refresh();
+    }
   }
 }
 

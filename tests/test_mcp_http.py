@@ -108,6 +108,25 @@ def test_enabled_transport_is_exactly_mcp_and_schema_hidden(tmp_path):
     assert "/mcp" not in application.openapi()["paths"]
 
 
+def test_admin_browser_headers_never_replace_mcp_bearer(tmp_path):
+    from app.services.account_state import AccountStore
+    from tests.test_local_account import POST, claim, client_for, login_data, post, settings, status
+
+    configuration = settings.__wrapped__(tmp_path)
+    store = AccountStore(configuration)
+    claim(store, store.issue_proof("fresh"))
+    with client_for(configuration) as client:
+        assert post(client, "login", login_data(), status(client)["csrf"]).status_code == 200
+        csrf = status(client)["csrf"]
+        assert post(client, "spaces", {}, csrf).status_code == 200
+        headers = {**POST, "X-VaultBridge-Account-CSRF": csrf}
+        assert client.post("/mcp", headers=headers, json={}).status_code == 401
+        for secret in ("fixture-machine-current", "fixture-machine-prior"):
+            assert client.post("/mcp", headers=auth(secret)).status_code != 401
+            denied = client.post("/ui/account/api/spaces", headers={**headers, **auth(secret)}, json={})
+            assert denied.status_code == 403
+
+
 def test_http_auth_accepts_current_and_previous_then_rejects_removed_previous(tmp_path):
     with capture_logs("vaultbridge") as log_stream:
         with TestClient(application_for(tmp_path)) as client:
