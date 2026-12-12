@@ -19,7 +19,7 @@ SUITES = (
     "test_space_runtime_source_binding", "test_space_runtime_offline_cleanup", "test_shared_watcher_integrity_repairs",
     "test_shared_watcher_subtree_repairs", "test_public_space_composition", "test_authorized_write_adapters",
     "test_cli", "test_cli_knowledge_hygiene", "test_mcp_note_sections", "test_mcp_read_notes",
-    "test_mcp_output_schema_compatibility", "test_named_dashboard", "test_quick_capture",
+    "test_mcp_output_schema_compatibility", "test_named_dashboard", "test_admin_library",
 )
 REMEDIATION_SUITES = (
     "test_vb161b_runtime", "test_api_knowledge_hygiene", "test_cli_knowledge_hygiene",

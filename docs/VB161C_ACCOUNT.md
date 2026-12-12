@@ -1,8 +1,7 @@
 # Local administrator account
 
 VaultBridge's local administrator uses `/ui/account/` at the installation's canonical HTTPS origin.
-On an upgrade, the Dashboard continues to accept the existing browser API key and Quick Capture grant.
-The administrator cookie authorizes the account and managed settings endpoints. Keep existing REST and MCP
+The administrator cookie authorizes protected library and configuration operations. Keep existing REST and MCP
 keys, MCP stdio settings, and workspace configuration in place.
 
 ## Prepare the host
@@ -77,7 +76,7 @@ verifier with 600,000 iterations. See the [OWASP password storage guidance](http
    [SQLite guidance on pairing databases and journals](https://www.sqlite.org/howtocorrupt.html#_mispairing_database_files_and_hot_journals).
 3. Copy the verified, standalone DELETE-mode backup into the cleared location as
    `application.sqlite3`. Retain the existing continuity record in `APP_STATE_GUARD_PATH`.
-   If the continuity directory was lost, supply a protected empty directory at its configured path.
+   If continuity was lost, stop until the trusted record and matching backup are available.
 4. With the service still stopped, run `python -m app.account_admin recover` from an authorized
    interactive terminal using the same settings. It checks the restored database, prompts for a new
    password without echo, deletes every saved session and records new continuity. Start the service

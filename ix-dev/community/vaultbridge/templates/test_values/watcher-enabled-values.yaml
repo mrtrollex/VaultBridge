@@ -1,17 +1,16 @@
-# The production image map is inherited from ix_values.yaml. All configurable
-# values below remain synthetic and disposable.
+resources:
+  limits:
+    cpus: 2.0
+    memory: 4096
 
 vaultbridge:
+  https_host: vaultbridge.example.test
+  proxy_peer: 192.0.2.15
   api_key: vb081-development-placeholder-not-a-secret
   api_key_previous: ""
   watch_enabled: true
   watch_debounce_seconds: 1
-
-mcp:
-  http_enabled: false
-  write_enabled: false
-  allowed_hosts: 127.0.0.1:*,localhost:*,[::1]:*
-  allowed_origins: http://127.0.0.1:*,http://localhost:*,http://[::1]:*
+  additional_envs: []
 
 run_as:
   user: 568
@@ -20,31 +19,32 @@ run_as:
 network:
   web_port:
     bind_mode: published
-    port_number: 30486
-    host_ips: []
-  networks: []
+    port_number: 8080
 
 ix_volumes:
+  state: /opt/tests/mnt/vaultbridge/state
+  continuity: /opt/tests/mnt/vaultbridge/continuity
   data: /opt/tests/mnt/vaultbridge/data
+  vault: /opt/tests/mnt/vaultbridge/vault
 
 storage:
   vault:
-    type: host_path
-    read_only: false
-    host_path_config:
-      acl_enable: false
-      auto_permissions: false
-      path: /opt/tests/mnt/vaultbridge/vault
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: vault
+      create_host_path: true
   data:
     type: ix_volume
     ix_volume_config:
-      acl_enable: false
       dataset_name: data
       create_host_path: true
-
-labels: []
-
-resources:
-  limits:
-    cpus: 2
-    memory: 4096
+  state:
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: state
+      create_host_path: true
+  continuity:
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: continuity
+      create_host_path: true

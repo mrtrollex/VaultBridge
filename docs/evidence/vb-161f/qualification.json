@@ -1,0 +1,163 @@
+{
+  "inputs": [
+    "app",
+    "tests",
+    "scripts",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "extensions",
+    "ix-dev",
+    "docker-compose.yml",
+    "compose.truenas.yml",
+    "Dockerfile",
+    ".env.example",
+    ".env.truenas.example",
+    ".github",
+    ".dockerignore",
+    "action_openapi.yaml",
+    "docs/V150_RC_RUNBOOK.md"
+  ],
+  "focused": [
+    {
+      "source": {
+        "head": "38687c043d23efded8bdfc045aca8e9edc46f3dd",
+        "raw_app_tests_scripts_sha256": "3c27f8c96a1136e04cee6ab70ad94bd0096130b48ee7ffe7b127f4ad1810d753",
+        "file_count": 438
+      },
+      "system": "Windows",
+      "wsl": false,
+      "kernel": "11",
+      "filesystem": "NTFS",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.63.0",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.13",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T13:52:29.807494+00:00",
+      "end": "2026-12-12T13:55:02.978468+00:00",
+      "elapsed_seconds": 153.172,
+      "counts": {
+        "passed": 314,
+        "failed": 0,
+        "skipped": 4
+      },
+      "exit_code": 0
+    },
+    {
+      "source": {
+        "head": "38687c043d23efded8bdfc045aca8e9edc46f3dd",
+        "raw_app_tests_scripts_sha256": "3c27f8c96a1136e04cee6ab70ad94bd0096130b48ee7ffe7b127f4ad1810d753",
+        "file_count": 438
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_admin_library.py",
+        "tests/test_mcp_http.py",
+        "tests/test_mcp_server.py",
+        "tests/test_api.py",
+        "tests/test_health.py",
+        "tests/test_cli.py",
+        "tests/test_public_space_composition.py::test_exported_named_read_rejects_raw_owner_before_composition",
+        "tests/test_truenas_package.py",
+        "tests/test_docker_cache.py",
+        "tests/test_named_image.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_config.py",
+        "tests/e2e"
+      ],
+      "start": "2026-12-12T13:52:36.418591+00:00",
+      "end": "2026-12-12T13:53:43.670364+00:00",
+      "elapsed_seconds": 67.252,
+      "counts": {
+        "passed": 318,
+        "failed": 0,
+        "skipped": 0
+      },
+      "exit_code": 0
+    }
+  ],
+  "local_named": {
+    "cleanup": "removed containers and disposable root",
+    "expected_revision": "38687c043d23efded8bdfc045aca8e9edc46f3dd",
+    "image_id": "sha256:dabb2552176c9c6677233e2edf5c79fa59d32eb46fc1aa3dd202fbc6f9c88c9f",
+    "input": "vaultbridge:vb161f-local",
+    "mode": "local-mechanics-only",
+    "semantic_model_index_watcher": "NOT EXERCISED",
+    "vault_hashes": {
+      "default": {
+        "Inbox/Captures/12345678-1234-4123-8123-123456789abc.md": "b56d99cf7147b747c89519ea00f6d52d79a03c05171cb6b2d6a78f111259906e",
+        "Inbox/MCP.md": "1571062022b3b5ce0c4d2cd8f8a8210fca9c3ea68934fd3d84c4aab6ccee4665",
+        "Notes/Promoted.md": "b63e7cd5f6e799999d2ed38fdae534244f8beab47e45e2d49163d32fc6bb7e42",
+        "same.md": "b86f0ecc96e0df23e65963f8bccfeec4949afb055cb971421c81e8a92fe6ae1c"
+      },
+      "denied": {
+        "same.md": "04944db086bacdd0f02d48d52d63e44223a6eba3aa27143b07f4478c7a92d186"
+      },
+      "research": {
+        "Inbox/Captures/12345678-1234-4123-8123-123456789abc.md": "95ddbc89cd9a9cc9b27c2403202e83c8632abe2d6c618009e6e14d8953a5d6aa",
+        "Inbox/REST.md": "770b92574009cad078164bb2d708f0fdd0b366244aa678e43d6e90017bec54a0",
+        "Notes/Promoted.md": "8edaa24a7d9a2b06438dba313c38b20386f048074d119e361855daf7c13f51e3",
+        "same.md": "f7426f022cd6cddadfa6b6813fcb5cf0abf9ac45c06383a3545142619b5c0865"
+      }
+    },
+    "version": "1.6.0"
+  },
+  "mount_probe": {
+    "image_user": "568:568",
+    "data_cache_writable": true,
+    "forwarded_default_empty": true,
+    "readonly_vault": "EROFS",
+    "private_state_and_guard": true,
+    "replacement_setup_proof": true,
+    "generic_compose": "pass",
+    "custom_compose": "pass"
+  }
+}

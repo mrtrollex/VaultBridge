@@ -8,7 +8,6 @@ from io import BytesIO, StringIO
 import pytest
 from mcp import Client
 
-from app.api.private_reads import create_private_read_app
 from app.cli import _query_cli_input, _run_scoped_cli, main, run_knowledge_query
 from app.knowledge_query_transport import knowledge_query_schema, parse_knowledge_query
 from app.mcp_server import create_private_read_server
@@ -19,6 +18,7 @@ from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import compose_space_runtime
 from app.services.vault import VaultService
 from app.space_read_transport import execute_scoped, public_error, scoped_resource_uri
+from tests.private_reads import create_private_read_app
 from tests.test_mcp_read_input_security import invoke as raw_invoke
 from tests.test_policy_read_adapters import AUTH, rest, tool
 from tests.test_policy_read_adapters import local_backend as local_backend

@@ -584,14 +584,11 @@ def test_public_composition_guards_run_before_owners(tmp_path, monkeypatch):
     settings = settings_for(record(tmp_path))  # Missing root: guard precedes startup probes too.
     def forbidden(*args, **kwargs):
         pytest.fail("direct-owner composition was reached")
-    for module in (cli, main, mcp_server):
-        monkeypatch.setattr(module, "VaultService", forbidden)
-        monkeypatch.setattr(module, "semantic_search_service_from_settings", forbidden)
+    monkeypatch.setattr("app.services.space_runtime._runtime_owners", forbidden)
     assert not main.create_app(settings=settings).state.space_runtime.registry._owners
     assert not mcp_server.create_mcp_server(settings=settings)._vaultbridge_runtime.registry._owners
     assert_category("invalid_configuration", lambda: mcp_http.create_mcp_http_transport(
-        settings=settings, vault_service=None, semantic_search_service=None, duplicate_candidate_service=None,
-        relationship_service=None, knowledge_hygiene_service=None, semantic_indexer=None, rate_limiter=None))
+        settings=settings, rate_limiter=None))
     for run in (cli.run_status, cli.run_index_check, cli.run_index, cli.run_index_rebuild, cli.run_reindex):
         assert_category("invalid_configuration", lambda: run(settings))
     # Unavailable bindings remain closed without making valid configuration a startup error.

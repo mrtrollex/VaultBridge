@@ -15,7 +15,6 @@ from app import cli
 from app.core.config import Settings
 from app.services.capture import CaptureService
 from app.services.frontmatter import FrontmatterParser
-from app.services.indexer import BackgroundSemanticIndexer
 from app.services.vault import NoteConflictError, NoteNotFoundError, VaultService
 from tests.storage_confirmation import confirmed_settings
 
@@ -323,13 +322,18 @@ def test_post_commit_index_evidence_and_retry(tmp_path, outcome, caplog):
     def sync(_event):
         raise OSError("private index failure")
 
-    worker = BackgroundSemanticIndexer(sync, emit_note_paths=False)
+    from concurrent.futures import ThreadPoolExecutor
+    worker = ThreadPoolExecutor(max_workers=1)
+    failures = []
 
     def enqueue(path):
         assert path == TARGET
         if outcome == "failed":
             raise OSError("private metadata URL")
-        return worker.enqueue(path) if outcome == "later_failed" else outcome == "accepted"
+        if outcome == "later_failed":
+            failures.append(worker.submit(sync, None))
+            return True
+        return outcome == "accepted"
 
     try:
         capture = service(tmp_path, enqueue=enqueue)
@@ -340,7 +344,7 @@ def test_post_commit_index_evidence_and_retry(tmp_path, outcome, caplog):
         )
         if outcome == "later_failed":
             with pytest.raises(OSError):
-                worker.wait()
+                failures[0].result()
         assert capture.capture(REQUEST).category == "already_applied"
         assert list(tmp_path.rglob("*.md")) == [tmp_path / TARGET]
         assert TARGET not in caplog.text and "private" not in caplog.text
@@ -382,9 +386,16 @@ def test_filesystem_programming_error_is_not_an_expected_failure(tmp_path, monke
 )
 def test_cli_bounded_private_invalid_input(tmp_path, raw, category):
     output = io.StringIO()
-    assert cli.run_capture(Settings(), input_stream=io.BytesIO(raw), output=output, service=service(tmp_path)) == 1
+    assert cli.run_capture(capture_settings(tmp_path), input_stream=io.BytesIO(raw), output=output) == 1
     assert json.loads(output.getvalue()) == {"category": category, "committed": False}
     assert not list(tmp_path.iterdir())
+
+
+def capture_settings(tmp_path):
+    settings = confirmed_settings(Settings(vault_path=tmp_path, semantic_data_path=tmp_path.with_suffix(".data")),
+                                  tmp_path.with_suffix(".json"))
+    settings._automatic_indexing = False
+    return settings
 
 
 def test_cli_success_and_retry_echo_only_authorized_evidence(tmp_path):
@@ -392,10 +403,9 @@ def test_cli_success_and_retry_echo_only_authorized_evidence(tmp_path):
         output = io.StringIO()
         assert (
             cli.run_capture(
-                Settings(),
+                capture_settings(tmp_path),
                 input_stream=io.BytesIO(json.dumps(REQUEST).encode()),
                 output=output,
-                service=service(tmp_path),
             )
             == 0
         )
@@ -477,7 +487,7 @@ def test_existing_target_io_denial_has_private_diagnostics(tmp_path, monkeypatch
     output = io.StringIO()
     assert (
         cli.run_capture(
-            Settings(), input_stream=io.BytesIO(json.dumps(REQUEST).encode()), output=output, service=service(tmp_path)
+            capture_settings(tmp_path), input_stream=io.BytesIO(json.dumps(REQUEST).encode()), output=output
         )
         == 1
     )

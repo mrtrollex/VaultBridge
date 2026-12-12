@@ -373,6 +373,5 @@ def test_project_state_current_mcp_and_dashboard_contract():
         assert f"`{name}`" in current
     assert "with five MCP tools" not in current and "with seven MCP tools" not in current
     assert "operator-supplied Bearer-key validation" not in current
-    for description in ("`/ui/session`", "signed HttpOnly session cookie", "`X-VaultBridge-UI-Request: 1`",
-                        "no raw request credential in sessionStorage/localStorage", "Logout", "`401`"):
+    for description in ("`/ui/`", "local administrator", "HttpOnly cookie", "session-bound CSRF", "Logout", "`401`"):
         assert description in current

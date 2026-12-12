@@ -129,6 +129,8 @@ def request_status(
     )
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
+            if path == "/health/live":
+                assert "Set-Cookie" not in response.headers
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()

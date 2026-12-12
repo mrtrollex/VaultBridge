@@ -1,4 +1,10 @@
 <p align="center">
+
+For the unreleased v2.0 source use [deployment, upgrade and rollback](docs/VB161F_DEPLOYMENT.md).
+The remaining instructions describe earlier releases only. Their browser authentication and
+mount layouts do not apply to the development image.
+
+## Earlier releases
   <a href="README.md"><img src="docs/assets/vaultbridge-logo.webp" alt="VaultBridge logo" width="180"></a>
 </p>
 

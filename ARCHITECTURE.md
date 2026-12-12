@@ -56,13 +56,10 @@ cache, or query projection are disposable derived data and must be rebuildable.
 
 ### Authentication
 
-All protected legacy and `/api/v1` routes share one authentication dependency. Bearer integrations
-use current/previous keys; same-origin Dashboard requests can instead use the signed session cookie
-with `X-VaultBridge-UI-Request: 1` when no Authorization header is present. `API_KEY` is the
-required current credential. An optional secret-safe `API_KEY_PREVIOUS` is accepted only during an
-operator-controlled rotation window; removing it and restarting/redeploying ends that window. Both
-configured candidates are checked with standard-library constant-time comparison. Authentication
-does not log or return either credential, and public health endpoints remain outside this dependency.
+REST and MCP HTTP accept machine Bearer credentials under the active workspace ceilings.
+MCP stdio uses local OS trust and authorized operations. The browser uses only the local
+administrator account, a live HTTPS session and session-bound CSRF for private operations.
+See [account security](docs/VB161C_ACCOUNT.md).
 
 ### Rate limiting
 
@@ -117,11 +114,10 @@ app/services/markdown_links.py bounded inline Markdown note-link parsing and sou
 app/services/duplicate_candidates.py live-title and verified semantic candidate composition
 app/services/knowledge_query.py bounded immutable live Knowledge Query domain orchestration
 app/services/semantic_search.py embedding, incremental indexing, hybrid ranking and semantic health state
-app/services/indexer.py one in-process full/targeted synchronization worker and deduplicating path queue
+app/services/semantic_scheduler.py shared full and targeted synchronization
 app/services/filesystem_watcher.py optional recursive Markdown event interpretation and debounce
 app/services/rate_limiter.py bounded process-local fixed-window request allowance
 app/repositories/semantic.py SQLite schema, semantic index persistence and read-only status statistics
-app/semantic.py      compatibility facade for the pre-VB-005 internal API
 ```
 
 ### HTTP API versioning
@@ -293,9 +289,7 @@ owner until completion, cancellation or failure. `SyncStep` returns cumulative d
 an explicit `incomplete` or `complete` state; exceptions terminalize the handle as `cancelled` or
 `failed`. Foreign, forged, terminal and concurrently executing handles are rejected. The legacy
 `sync`, `sync_paths` and `rebuild` methods drive these turns to genuine completion, retaining their
-count dictionaries and failure behavior. `BackgroundSemanticIndexer` retains its synchronous job
-contract and recovery queue behavior; explicit named runtime activation belongs to E6 below.
-Legacy synchronous entry points serialize whole operations with an owner-local mutex outside
+count dictionaries and failure behavior. Legacy synchronous entry points serialize whole operations with an owner-local mutex outside
 per-turn locks and embedding generation admission. Queued shared-resource callers can cancel
 without acquiring a pin or backend lease. Their lifecycle admissions let close fence and drain
 waiters as well as the active operation, without running the remaining synchronization work.
@@ -317,9 +311,8 @@ reconciliation. Full failure/cancellation retains recovery debt and pauses that 
 new submission or explicit retry, without a hot retry loop. Healthy owners continue independently.
 Shutdown rejects submissions and signals every owner before discarding queues, draining only the
 active safe boundary, closing E3 continuations/workspaces and stopping the executor. The process
-composer closes the E2 resource afterward. Legacy `BackgroundSemanticIndexer` also accepts a
-process-owned executor without shutting it down; its default behavior still owns its own worker.
-The shared scheduler does not wrap eight legacy whole-sync loops. Disabled owners receive no
+composer closes the E2 resource afterward.
+Disabled owners receive no
 scheduler work, and the existing deferred registry lifecycle remains unchanged. E5 supplies the
 internal shared watcher described below; E6 composes these primitives for the accepted public
 named composition through VB-152 adapters.
@@ -460,144 +453,15 @@ vault or index, but they are local filesystem/SQLite readers rather than a remot
 
 ## Web Dashboard and platform packaging
 
-VB-071 implements the dashboard shell and authenticated session boundary accepted in
-[ADR 0003](docs/adr/0003-web-dashboard-architecture-and-security.md), VB-072 implements the public
-health-backed Overview, VB-073 implements protected literal and semantic Search, and VB-074
-completes usability, accessibility, privacy, browser, and normal-image hardening. VB-080 defines the
-version-neutral [TrueNAS Community App packaging design](docs/TRUENAS_COMMUNITY_APP_DESIGN.md).
-VaultBridge `v1.1.0` provides the published dashboard-capable image. VB-081 validated its catalog
-adapter, and VB-083 completed upstream review/merge through `truenas/apps` PR #5805. The accepted
-source and generated catalog entry exist upstream, and Discover Apps availability is confirmed.
-VB-082 remains the separate partial lifecycle-validation gate.
-
 ### Current dashboard relationship
 
-VaultBridge remains one universal application in one core repository. The Web Dashboard is a small
-first-party browser client bundled with that application, not a separate product and not a
-TrueNAS-specific UI.
-
-```text
-Browser
-   |
-   v
-VaultBridge Web Dashboard (`/ui/`)
-   |
-   | existing/stable application boundaries
-   v
-VaultBridge services / API
-   |
-   +-- Markdown vault (authoritative)
-   +-- local semantic index (derived)
-
-ChatGPT / curl / scripts / integrations
-   |
-   +----------------------------------> VaultBridge API
-```
-
-The current shell contains Overview, Search, Hygiene, API / Integration, and About areas. Overview
-automatically reads the existing public `GET /health` contract. Search uses the existing protected
-`POST /api/v1/notes/search` and `POST /api/v1/notes/related` contracts. After a selected note is read,
-its bounded Relationships section uses protected `GET /api/v1/notes/links` and
-`GET /api/v1/notes/backlinks`. Browser code formats and presents returned facts but does not duplicate
-health, lifecycle, counting, ranking, filtering, containment, relationship resolution, thresholding,
-or live-note verification ownership. The API and CLI remain first-class and independently usable.
-
-The dashboard is served by the existing FastAPI application from the same repository and origin.
-Public `GET`/`HEAD /ui` redirects temporarily to canonical
-`/ui/`; the entry document is at `/ui/`, bundled assets use the explicit `/ui/assets/` namespace,
-and unknown UI paths return `404` rather than an SPA fallback. It uses relative URLs, same-origin API
-calls, and lightweight static HTML/CSS/vanilla JavaScript without a mandatory Node/npm pipeline,
-React/Vue/Svelte dependency, second service, second container, or new frontend dependency. The root
-Dockerfile's existing `COPY app ./app` instruction includes these assets without a Dockerfile change.
-The small browser module boundary keeps shell/session/navigation behavior and the authenticated
-fetch helper in `app.js`, public health fetching/validation/rendering in `overview.js`, and protected
-  search mode/request/lifecycle/result rendering plus selected-note relationship presentation in
-  `search.js`. Relationship requests share the note-reader logout/abort/generation lifecycle, while
-  each group independently reports loading, empty, failure, and ready states. Rendering preserves
-  server order and duplicates, caps each group at 20 visible items, uses text-only DOM APIs, and adds
-  no browser persistence, relationship parsing, graph ownership, or mutation.
-
-Hygiene uses a focused `hygiene.js` presentation module and the existing protected
-`POST /api/v1/knowledge/hygiene/scan` contract. Only Run scan / Refresh scan initiates a scan.
-The panel renders every returned finding (up to 500) with safe typed evidence and canonical paths,
-groups returned counts by kind, and displays scan, candidate and derived-index coverage separately.
-No diagnostic rules, repairs, mutation, persistence or automatic polling are added.
-Navigation away cancels pending scan presentation; generation checks suppress late results/failures.
-
-The public shell contains no configured credential. Unlock, restore and logout use the existing
-`/ui/session` boundary and signed HttpOnly cookie; JavaScript does not store the API key. Unlock posts it as JSON, never a URL parameter.
-The cookie has path `/`, `HttpOnly`, `SameSite=Strict`, a seven-day refreshed lifetime, and `Secure`
-when the request scheme is HTTPS. Sessions are signed using the current key; rotating that key
-invalidates them even during previous-key Bearer overlap. Logout deletes the browser cookie without
-a server-side revocation list; a copied token remains valid until expiry or current-key rotation.
-The authenticated fetch helper uses same-origin credentials and `X-VaultBridge-UI-Request: 1`.
-Logout and `401` invalidate requests and clear protected Hygiene data immediately; `429`, `503`
-and network failures retain the session.
-The UI receives the ADR 0003 CSP, `nosniff`, and no-referrer headers, loads no third-party resources,
-and renders dynamic strings through text-only DOM APIs. No account, OAuth or secret-return endpoint
-is introduced by Hygiene.
-
-The Overview displays only facts already exposed by `/health`: application/vault status, semantic
-lifecycle/readiness/search availability, vault/index/chunk counts, last successful full sync,
-process-local indexer running state, and full-sync recovery debt. Its display-only overall status is
-Ready when the vault and a ready searchable index are healthy, Indexing when the lifecycle state is
-`indexing`, Unavailable when health cannot be fetched or the vault is missing, and Degraded for the
-remaining responding states. Lifecycle and search availability remain separate factual rows.
-
-The same-origin health request is deliberately public and never receives the stored dashboard
-Bearer credential. Initial load and manual refresh provide explicit loading, malformed-response,
-and unavailable states without polling, WebSocket, SSE, or changes to authentication state. Counts
-and timestamps are presentation-formatted only; no inferred percentage or synchronization progress
-is calculated. Watcher enabled/running state is not exposed by the current HTTP contract and is
-omitted. The UI exposes no live rebuild/mutation action. The stopped-service CLI and existing
-single-process index ownership remain authoritative. Any future HTTP/UI index mutation requires a
-separate design proving it is safe while the serving process runs.
-
-Literal Search sends only `query`, `folder`, and `limit`; Semantic Search sends only `text`,
-`folder`, `limit`, and `min_score`. Returned order is rendered unchanged. Semantic rank is the array
-position, score fields are presentation-formatted without normalization, and null optional fields
-receive text-only fallbacks. Mode changes and newer searches abort/invalidate older controlled
-requests. Search terms and results remain memory-only: they are not stored, placed in URLs, logged
-for UI analytics, or restored on reload. Logout and `401` clear protected form/results; `429`, safe
-validation errors, connectivity errors, and semantic `503` do not invalidate an authenticated
-session. The selected-note viewer uses the existing protected note-read endpoint. Search and its viewer
-perform no mutations and expose no duplicate or index operation.
+[Deep Ocean](docs/DASHBOARD.md) serves the administrator application under the proxy-aware
+`/ui/` path. Its requests delegate to scoped operations on the running SpaceRuntime.
 
 ### Deployment relationship
 
-The normal VaultBridge image is the one distributable application across platforms:
-
-```text
-                 one VaultBridge image
-                          |
-             +------------+-------------+
-             |                          |
-       Docker / Compose       TrueNAS catalog adapter
-             |                          |
-             +------------+-------------+
-                          |
-                     VaultBridge
-                     /api/v1 + /ui/
-```
-
-TrueNAS Community App packaging is a configuration/distribution adapter around a published,
-dashboard-capable VaultBridge image. It may define metadata, storage, ports, environment/secrets,
-health checks, resources, and a Web Portal target, but it does not own API, CLI, vault, semantic,
-authentication, or other domain behavior. TrueNAS-specific code must not enter core services, and
-VaultBridge must remain deployable without TrueNAS.
-
-Repository ownership is deliberately separated:
-
-- `mrtrollex/VaultBridge` owns the application runtime, API, semantic behavior, CLI, bundled
-  dashboard, Dockerfile, GHCR image, and generic deployment documentation;
-- `truenas/apps` owns the accepted upstream TrueNAS Community App definition;
-- `ghcr.io/mrtrollex/vaultbridge:<released-version>` is the interface between those repositories.
-
-Temporary packaging/test fixtures may live in the core repository when useful for reproducibility,
-but there must be no permanent `VaultBridge-TrueNAS` runtime fork or two authoritative copies of the
-upstream catalog definition. The accepted Community App is the preferred ordinary TrueNAS path; the
-documented source-built Custom App remains an advanced/manual compatibility path. VB-082 continues
-to own the unresolved post-merge lifecycle evidence.
+[Deployment and migration](docs/VB161F_DEPLOYMENT.md) covers the single non-root service,
+operator storage confirmations, persistent administrator state and independent continuity.
 
 ### MCP transports
 
@@ -624,7 +488,7 @@ MCP stdio adapter
 ```
 
 With `MCP_WRITE_ENABLED=false`, the stdio entry point constructs only existing read services. It
-does not start FastAPI, `BackgroundSemanticIndexer`, `SemanticFilesystemWatcher`, synchronization,
+does not start FastAPI, the shared scheduler or watcher, synchronization,
 rebuild, or any semantic storage writer. Immutable SQLite status/chunk reads avoid creating schema objects or WAL/SHM
 sidecars. This preserves the current no-cross-process-index-writer boundary while allowing
 local MCP clients to list, read, search, find related notes, and request duplicate candidates without
@@ -646,11 +510,7 @@ No Prompts are included.
 Streamable HTTP is mounted through the official MCP SDK at fixed `/mcp` only when
 `MCP_HTTP_ENABLED=true`. The SDK owns protocol framing and DNS-rebinding protection through typed
 Host/Origin allowlists. VaultBridge applies its current/previous Bearer verification and the running
-application's direct-peer limiter before SDK dispatch. The adapter reuses the exact `VaultService`,
-`SemanticSearchService`, `DuplicateCandidateService`, `RelationshipService`, and
-`BackgroundSemanticIndexer` objects wired by
-`create_app()`, so it sees the live index lifecycle and relationship behavior without creating
-another owner. The route remains outside REST OpenAPI.
+application's direct-peer limiter before SDK dispatch. The adapter shares the active runtime and scoped operations. The route remains outside REST OpenAPI.
 
 HTTP uses stateless JSON responses and the same default ten read-only tools and contained Resources. It has
 no MCP operation limiter inside the adapter, preventing double counting with the HTTP boundary. The
@@ -967,24 +827,6 @@ dependencies and the MCP HTTP ASGI boundary.
 - protected `GET /api/v1/notes/links` and `GET /api/v1/notes/backlinks` adapters only
 - explicit safe response schemas over the injected `RelationshipService`
 - no unversioned aliases, relationship derivation, writes, or persistence
-
-### `services/indexer.py`
-
-- one in-process background synchronization worker
-- duplicate full-job prevention and coalesced vault-relative targeted paths within one application process
-- background failure capture and explicit retry entry point
-- cooperative cancellation at synchronization batch boundaries
-- shutdown waiting for any already-running uninterruptible third-party call
-
-Batching, lifecycle-state transitions and index contents remain owned by
-`SemanticSearchService` and `SemanticRepository`.
-
-### `services/filesystem_watcher.py`
-
-- disabled-by-default recursive `watchdog` observer
-- safe create/modify/delete/move interpretation through vault containment rules
-- one monotonic debounce dispatcher feeding the existing indexer queue
-- watcher-first shutdown with accepted-path flush before indexer shutdown
 
 ### `services/shared_filesystem_watcher.py` (private VB-151 E5)
 

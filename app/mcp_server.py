@@ -37,10 +37,8 @@ from app.mcp_note_sections import (
 from app.mcp_read_input import HTTP_READ_LIFETIME, INVALID_SCOPED_JSON, StrictScopedLines
 from app.mcp_read_notes import READ_NOTES_PARAMETERS, ReadNotesOutput, execute_read_notes
 from app.read_execution import run_async_read, run_read
-from app.services.adapter_composition import legacy_operations, validate_legacy_operations, validate_private_operations
-from app.services.duplicate_candidates import DuplicateCandidateService
-from app.services.indexer import BackgroundSemanticIndexer
-from app.services.knowledge_hygiene import KnowledgeHygieneError, KnowledgeHygieneService
+from app.services.adapter_composition import validate_private_operations
+from app.services.knowledge_hygiene import KnowledgeHygieneError
 from app.services.knowledge_spaces import SpaceError, machine_tool
 from app.services.note_writes import (
     clean_note_tags,
@@ -48,12 +46,9 @@ from app.services.note_writes import (
 )
 from app.services.persisted_space_reads import compose_persisted_space_reads
 from app.services.rate_limiter import FixedWindowRateLimiter
-from app.services.relationships import RelationshipService
 from app.services.semantic_search import (
     IndexState,
-    SemanticSearchService,
     SemanticSearchUnavailableError,
-    semantic_search_service_from_settings,
 )
 from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import compose_space_runtime
@@ -62,7 +57,6 @@ from app.services.vault import (
     NoteNotFoundError,
     NoteTooLargeError,
     SectionWriteError,
-    VaultService,
     VaultValidationError,
 )
 from app.space_read_transport import (
@@ -470,28 +464,12 @@ class VaultBridgeMCPAdapter:
         self,
         *,
         settings: Settings,
-        vault_service: VaultService,
-        semantic_search_service: SemanticSearchService,
-        duplicate_candidate_service: DuplicateCandidateService,
-        relationship_service: RelationshipService,
-        knowledge_hygiene_service: KnowledgeHygieneService,
-        semantic_indexer: BackgroundSemanticIndexer | None,
         transport: MCPTransport,
         operation_rate_limiter: FixedWindowRateLimiter | None,
         operations: SpaceOperations,
     ) -> None:
-        if settings.knowledge_spaces_json is not None:
-            validate_private_operations(operations, settings=settings, vault=vault_service,
-                semantic=semantic_search_service, duplicates=duplicate_candidate_service,
-                relationships=relationship_service, hygiene=knowledge_hygiene_service, indexer=semantic_indexer)
         self.settings = settings
         self.operations = operations
-        self.vault_service = vault_service
-        self.semantic_search_service = semantic_search_service
-        self.duplicate_candidate_service = duplicate_candidate_service
-        self.relationship_service = relationship_service
-        self.knowledge_hygiene_service = knowledge_hygiene_service
-        self.semantic_indexer = semantic_indexer
         self.transport = transport
         self.operation_rate_limiter = operation_rate_limiter
 
@@ -610,8 +588,7 @@ class VaultBridgeMCPAdapter:
             exc_info=exc_info,
         )
 
-    def _require_semantic_index(self, service=None) -> None:
-        semantic = service if service is not None else self.semantic_search_service
+    def _require_semantic_index(self, semantic) -> None:
         try:
             if self.settings.knowledge_spaces_json is not None:
                 if semantic.probe_search_availability():
@@ -841,7 +818,7 @@ class VaultBridgeMCPAdapter:
         tags: list[str],
     ) -> NoteWriteResult:
         def action() -> NoteWriteResult:
-            result = self.operations.compatibility_write("create", canonical_enqueue=True, request=dict(
+            result = self.operations.compatibility_write("create", request=dict(
                 title=clean_note_title(title),
                 folder=folder,
                 content=content,
@@ -860,7 +837,7 @@ class VaultBridgeMCPAdapter:
         dedupe_key: str | None,
     ) -> NoteWriteResult:
         def action() -> NoteWriteResult:
-            result = self.operations.compatibility_write("append", canonical_enqueue=True, request=dict(
+            result = self.operations.compatibility_write("append", request=dict(
                 path=path,
                 content=content,
                 dedupe_key=dedupe_key,
@@ -890,12 +867,6 @@ class VaultBridgeMCPAdapter:
 def create_mcp_server(
     *,
     settings: Settings | None = None,
-    vault_service: VaultService | None = None,
-    semantic_search_service: SemanticSearchService | None = None,
-    duplicate_candidate_service: DuplicateCandidateService | None = None,
-    relationship_service: RelationshipService | None = None,
-    knowledge_hygiene_service: KnowledgeHygieneService | None = None,
-    semantic_indexer: BackgroundSemanticIndexer | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
     transport: MCPTransport = "stdio",
     space_operations: SpaceOperations | None = None,
@@ -905,98 +876,45 @@ def create_mcp_server(
 
         settings = select_configuration(bootstrap_settings())
     app_settings = settings
-    injected = any(owner is not None for owner in (
-        vault_service, semantic_search_service, duplicate_candidate_service,
-        relationship_service, knowledge_hygiene_service, semantic_indexer,
-    ))
-    if app_settings.knowledge_spaces_json is not None or not injected:
-        if injected or transport not in {"stdio", "streamable-http"} or (
-            (space_operations is None) != (transport == "stdio")
-        ):
-            raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
-        runtime = None
-        if space_operations is None:
-            if app_settings.knowledge_spaces_json is None and not app_settings.mcp_write_enabled:
-                runtime = compose_persisted_space_reads(app_settings, verify_storage=True, compatibility=True)
-            else:
-                profile = "on_demand" if app_settings.knowledge_spaces_json is None else "serving"
-                runtime = compose_space_runtime(app_settings, verify_storage=True, profile=profile)
-            space_operations = runtime.operations
-        validate_private_operations(space_operations, settings=app_settings)
-        limiter = rate_limiter
-        if transport == "stdio" and limiter is None:
-            limiter = FixedWindowRateLimiter(
-                requests=app_settings.rate_limit_requests,
-                window_seconds=app_settings.rate_limit_window_seconds, max_clients=1,
-            )
-
-        @asynccontextmanager
-        async def owned_lifespan(_server):
-            try:
-                await run_read(lambda _cancel: runtime.start())
-                yield
-            finally:
-                runtime.begin_shutdown()
-                await run_read(lambda _cancel: runtime.shutdown())
-
-        adapter = VaultBridgeMCPAdapter(
-            settings=app_settings,
-            operations=space_operations.for_machine(app_settings._machine_permissions, "mcp")
-            if transport == "streamable-http" else space_operations,
-            vault_service=None,
-            semantic_search_service=None, duplicate_candidate_service=None, relationship_service=None,
-            knowledge_hygiene_service=None, semantic_indexer=None, transport=transport,
-            operation_rate_limiter=limiter,
-        )
-        server = _read_server(adapter, lifespan=owned_lifespan if runtime is not None else None)
-        server._vaultbridge_runtime = runtime
-        return server
-    app_vault_service = vault_service or VaultService(
-        vault_root=app_settings.vault_path,
-        max_note_bytes=app_settings.max_note_bytes,
-    )
-    app_semantic_service = semantic_search_service or semantic_search_service_from_settings(app_settings)
-    app_duplicate_service = duplicate_candidate_service or DuplicateCandidateService(
-        vault_service=app_vault_service,
-        semantic_search_service=app_semantic_service,
-    )
-    app_relationship_service = relationship_service or RelationshipService(app_vault_service)
-    app_hygiene_service = (
-        knowledge_hygiene_service if knowledge_hygiene_service is not None else KnowledgeHygieneService(
-            vault_service=app_vault_service,
-            relationship_service=app_relationship_service,
-            duplicate_candidate_service=app_duplicate_service,
-            semantic_search_service=app_semantic_service,
-        )
-    )
-    if app_settings.mcp_write_enabled and semantic_indexer is None:
-        raise ValueError("MCP writes require an owned semantic indexer")
-    operation_rate_limiter = rate_limiter
-    if transport == "stdio" and operation_rate_limiter is None:
-        operation_rate_limiter = FixedWindowRateLimiter(
+    if transport not in {"stdio", "streamable-http"} or (
+        (space_operations is None) != (transport == "stdio")
+    ):
+        raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
+    runtime = None
+    if space_operations is None:
+        if app_settings.knowledge_spaces_json is None and not app_settings.mcp_write_enabled:
+            runtime = compose_persisted_space_reads(app_settings, verify_storage=True, compatibility=True)
+        else:
+            profile = "on_demand" if app_settings.knowledge_spaces_json is None else "serving"
+            runtime = compose_space_runtime(app_settings, verify_storage=True, profile=profile)
+        space_operations = runtime.operations
+    validate_private_operations(space_operations, settings=app_settings)
+    limiter = rate_limiter
+    if transport == "stdio" and limiter is None:
+        limiter = FixedWindowRateLimiter(
             requests=app_settings.rate_limit_requests,
-            window_seconds=app_settings.rate_limit_window_seconds,
-            max_clients=1,
+            window_seconds=app_settings.rate_limit_window_seconds, max_clients=1,
         )
+
+    @asynccontextmanager
+    async def owned_lifespan(_server):
+        try:
+            await run_read(lambda _cancel: runtime.start())
+            yield
+        finally:
+            runtime.begin_shutdown()
+            await run_read(lambda _cancel: runtime.shutdown())
+
     adapter = VaultBridgeMCPAdapter(
         settings=app_settings,
-        vault_service=app_vault_service,
-        semantic_search_service=app_semantic_service,
-        duplicate_candidate_service=app_duplicate_service,
-        relationship_service=app_relationship_service,
-        knowledge_hygiene_service=app_hygiene_service,
-        semantic_indexer=semantic_indexer,
+        operations=space_operations.for_machine(app_settings._machine_permissions, "mcp")
+        if transport == "streamable-http" else space_operations,
         transport=transport,
-        operation_rate_limiter=operation_rate_limiter,
-        operations=(validate_legacy_operations(
-            app_settings, space_operations, vault=app_vault_service, semantic=app_semantic_service,
-            relationships=app_relationship_service, duplicates=app_duplicate_service, hygiene=app_hygiene_service,
-        ) if space_operations is not None else legacy_operations(
-            app_settings, indexer=semantic_indexer, vault=app_vault_service, semantic=app_semantic_service,
-            relationships=app_relationship_service, duplicates=app_duplicate_service, hygiene=app_hygiene_service,
-        )),
+        operation_rate_limiter=limiter,
     )
-    return _read_server(adapter)
+    server = _read_server(adapter, lifespan=owned_lifespan if runtime is not None else None)
+    server._vaultbridge_runtime = runtime
+    return server
 
 
 def create_private_read_server(*, settings, operations, transport="stdio", rate_limiter=None, **raw_owners):
@@ -1006,9 +924,7 @@ def create_private_read_server(*, settings, operations, transport="stdio", rate_
         limiter = FixedWindowRateLimiter(requests=settings.rate_limit_requests,
                                         window_seconds=settings.rate_limit_window_seconds, max_clients=1)
     adapter = VaultBridgeMCPAdapter(
-        settings=settings, operations=operations, vault_service=None, semantic_search_service=None,
-        duplicate_candidate_service=None, relationship_service=None, knowledge_hygiene_service=None,
-        semantic_indexer=None, transport=transport, operation_rate_limiter=limiter,
+        settings=settings, operations=operations, transport=transport, operation_rate_limiter=limiter,
     )
     return _read_server(adapter)
 

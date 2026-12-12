@@ -16,7 +16,6 @@ import pytest
 from mcp import Client
 from pydantic import SecretStr
 
-from app.api.private_reads import create_private_read_app
 from app.cli import _run_write_cli, main, run_capture, run_promote_apply, run_promote_review
 from app.core.config import Settings
 from app.main import create_app
@@ -35,6 +34,7 @@ from app.services.space_admission import ScopedOperationAdmission
 from app.services.space_runtime import RuntimeSpaceIndexLifecycle, compose_space_runtime
 from app.services.vault import AtomicCaptureError, VaultService
 from app.space_write_transport import execute_note_write
+from tests.private_reads import create_private_read_app
 from tests.storage_confirmation import confirmed_settings
 from tests.test_policy_read_adapters import AUTH, rest, tool
 from tests.test_policy_read_repairs import request as http_request
@@ -427,8 +427,9 @@ def test_cli_singular_selection(settings, capsys, command):
 ])
 def test_exported_named_cli_guard(settings, runner, arguments):
     output = StringIO()
-    assert runner(settings, space="research", service=object(), output=output, **arguments) == 2
-    assert json.loads(output.getvalue()) == {"category": "invalid_configuration"}
+    with pytest.raises(TypeError, match="service"):
+        runner(settings, space="research", service=object(), output=output, **arguments)
+    assert not output.getvalue()
 
 
 @pytest.mark.parametrize("operation", ["create", "append"])

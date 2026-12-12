@@ -211,13 +211,11 @@ def test_auth_configuration_rate_limit_and_docs(tmp_path):
         assert client.get(path).status_code == 404
 
 
-def test_ui_session_auth_uses_existing_dependency(tmp_path):
-    from app.core.ui_session import UI_SESSION_COOKIE_NAME, create_ui_session_token
-
+def test_obsolete_browser_cookie_cannot_scan(tmp_path):
     client = client_for(tmp_path)
-    client.cookies.set(UI_SESSION_COOKIE_NAME, create_ui_session_token(client.app.state.settings))
+    client.cookies.set("vaultbridge_ui_session", "obsolete")
     response = client.post(ROUTE, json={}, headers={"X-VaultBridge-UI-Request": "1"})
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize("state", ["not_requested", "complete", "partial", "unavailable"])
@@ -242,25 +240,6 @@ def test_real_domain_availability_failure_is_503(tmp_path, monkeypatch):
     response = client.post(ROUTE, json={}, headers=auth())
     assert response.status_code == 503
     assert response.json() == {"detail": "scan_unavailable"}
-
-
-def test_create_app_accepts_injected_hygiene_owner(tmp_path):
-    from fastapi.testclient import TestClient
-
-    from app.main import create_app
-
-    original = client_for(tmp_path).app
-    service = Mock(spec=d.KnowledgeHygieneService)
-    service.scan.return_value = result_fixture()
-    application = create_app(
-        settings=original.state.settings,
-        semantic_search_service=original.state.semantic_search_service,
-        knowledge_hygiene_service=service,
-    )
-    assert application.state.knowledge_hygiene_service is service
-    response = TestClient(application).post(ROUTE, json={}, headers=auth())
-    assert response.json() == wire_json(service.scan.return_value)
-    service.scan.assert_called_once_with(d.KnowledgeHygieneRequest())
 
 
 @pytest.mark.parametrize("options", [

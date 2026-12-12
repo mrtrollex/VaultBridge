@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import DEFAULT_SEMANTIC_MODEL, Settings
-from app.services.semantic_search import FastEmbedder, semantic_search_service_from_settings
 
 
 def test_configuration_defaults_match_existing_behavior():
@@ -103,19 +102,24 @@ def test_semantic_search_service_uses_typed_configuration(tmp_path):
         semantic_index_batch_size=10,
     )
 
-    service = semantic_search_service_from_settings(settings)
+    from app.services.space_runtime import compose_space_runtime
+    settings.vault_path.mkdir()
+    runtime = compose_space_runtime(settings)
+    service = next(iter(runtime.registry._owners.values())).semantic
 
     assert service.vault_root == (tmp_path / "vault").resolve()
     assert service.repository.db_path == tmp_path / "semantic-data" / "semantic-index.sqlite3"
-    assert service.cache_dir == tmp_path / "semantic-data" / "models"
+    assert runtime.resource.cache_dir == tmp_path / "semantic-data" / "models"
     assert service.model_name == "example/model"
     assert service.max_note_bytes == 4096
     assert service.chunk_chars == 800
     assert service.chunk_overlap == 200
     assert service.index_batch_size == 10
-    assert isinstance(service.embedder, FastEmbedder)
-    assert service.embedder.batch_size == 32
-    assert service.embedder.enable_cpu_mem_arena is False
+    assert service.embedder is runtime.resource
+    assert runtime.resource._backend is None
+    assert runtime.resource._batch_size == 32
+    assert runtime.resource._cpu_mem_arena is False
+    runtime.shutdown()
 
 
 @pytest.mark.parametrize(

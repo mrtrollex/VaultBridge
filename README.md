@@ -9,7 +9,7 @@ Use it to connect Obsidian notes to AI clients, scripts and automations while ke
 portable. Markdown remains the source of truth; local CPU embeddings and a rebuildable SQLite
 index provide semantic retrieval. Your vault stays usable without VaultBridge.
 
-[Stable v1.5.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.5.0) ·
+[Release v1.6.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.6.0) ·
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container
 
 - Read, list, search, create and append notes through a small authenticated API.
@@ -18,99 +18,27 @@ index provide semantic retrieval. Your vault stays usable without VaultBridge.
 - Start with one vault and the bundled Web Dashboard; opt into isolated Knowledge Spaces when needed.
 - Keep embeddings local, note paths vault-relative and indexes disposable.
 
-**Install:** follow the [Docker quick start](#quick-start), or use the
-[TrueNAS Community App](README_TRUENAS.md#preferred-installation-truenas-community-app).
-[Detailed setup and operations](docs/DOCKER.md) cover configuration, permissions and recovery.
-
-**Product website:** [VaultBridge on GitHub Pages](https://mrtrollex.github.io/VaultBridge/)
-is pending its first manual deployment. See the [local preview instructions](website/README.md).
-
 ## Quick start
 
-This Linux/macOS shell example runs the published stable image in legacy single-vault mode.
-Use Docker Engine/Desktop with Compose and an existing vault directory accessible to Docker.
-The first start downloads the local embedding model; allow disk space and initial network access.
+For the **unreleased v2.0 source**, follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
+Prepare verified storage, persistent application state, continuity and a dedicated HTTPS proxy
+before starting Compose. Claim the administrator at `/ui/account/`, review Settings, activate
+and restart. Use `/ui/` for the library and Quick Capture. Machine clients retain separate credentials.
 
-```bash
-git clone https://github.com/mrtrollex/VaultBridge.git
-cd VaultBridge
-git checkout v1.5.0
-cp .env.example .env
-docker run --rm python:3.12-slim python -c 'import secrets; print(secrets.token_urlsafe(48))'
-```
-
-Using a local editor, put the generated key in `.env` and set the absolute host vault path:
-
-```env
-API_KEY=YOUR_GENERATED_API_KEY
-OBSIDIAN_VAULT_PATH=/path/to/your/Obsidian/Vault
-API_PORT=8765
-PUID=1000
-PGID=1000
-```
-
-On Linux, use the vault owner's `id -u` / `id -g` for `PUID` / `PGID`; grant deliberate read/write
-access to the vault and derived-data directory. Docker Desktop mediates host permissions differently.
-See [permissions and source-build setup](docs/DOCKER.md#quick-start) for Windows/Compose details.
-Keep `.env` private and untracked. Do not paste resolved Compose configuration or container environments.
-
-Create `compose.release.yml` beside `docker-compose.yml`:
-
-```yaml
-services:
-  obsidian-api:
-    image: ghcr.io/mrtrollex/vaultbridge:1.5.0
-```
-
-```bash
-docker compose -f docker-compose.yml -f compose.release.yml pull
-docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build
-curl -fsS http://127.0.0.1:8765/health/live
-curl -i http://127.0.0.1:8765/health/ready
-```
-
-The service binds to host loopback port `8765`. Open `http://127.0.0.1:8765/ui/` for the legacy
-Dashboard and unlock it with your key. Readiness may return `503` during initial indexing/model download;
-inspect `/health` and Compose logs. A compatible existing index can remain searchable during refresh.
-
-To test a read without changing notes, replace the placeholder with the key from `.env`:
-
-```bash
-curl -fsS 'http://127.0.0.1:8765/api/v1/notes/list?limit=5' \
-  -H 'Authorization: Bearer YOUR_API_KEY'
-```
-
-Use the same two `-f` arguments for subsequent release-image Compose operations. To build from source
-instead, follow [the generic Docker guide](docs/DOCKER.md). For immutable deployment, replace the image
-tag with the verified digest from the [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence).
-Back up Markdown, configuration and artifacts with writers stopped before upgrading an existing setup.
-
-## Choose a mode
-
-| | Legacy single vault (default) | Named Knowledge Spaces (advanced opt-in) |
-| --- | --- | --- |
-| Configuration | Omit `KNOWLEDGE_SPACES_JSON` | Explicit validated JSON and independent root/data mounts |
-| Selection | Existing path-only/omitted-scope behavior | Explicit scopes; omission still selects default only |
-| REST / MCP / CLI | Supported | Supported within configured policies and capabilities |
-| Web Dashboard | Bundled `/ui/` | Deliberately unavailable, including assets/session routes |
-| Index maintenance | Stopped-service CLI | Named status/index maintenance unsupported |
-
-Named mode supports one to eight spaces, including exactly one `default`. A Bearer key authenticates
-the deployment; configured server policy governs spaces. It does not create per-user permissions.
-Generic Compose does not forward named JSON automatically.
-See [Knowledge Spaces setup and limits](docs/KNOWLEDGE_SPACES.md) before opting in.
+For an existing release use the instructions from its exact tag, for example
+[v1.6.0](https://github.com/mrtrollex/VaultBridge/tree/v1.6.0).
 
 ## Setup and integration guides
 
 | I want to… | Start here |
 | --- | --- |
-| Install with Docker / use legacy mode | [Docker setup and operations](docs/DOCKER.md) |
+| Install with Docker | [Docker setup and operations](docs/DOCKER.md) |
 | Install the TrueNAS Community App | [TrueNAS runbook](README_TRUENAS.md) |
 | Configure named roots, policies and scopes | [Knowledge Spaces](docs/KNOWLEDGE_SPACES.md) |
 | Use REST, health or semantic retrieval | [REST API guide](docs/API.md) |
 | Connect an MCP client (stdio or HTTP) | [MCP integration](docs/MCP.md) |
 | Use Query, Capture, Promotion or index maintenance | [CLI guide](docs/CLI.md) |
-| Understand Dashboard sessions and privacy | [Legacy Dashboard](docs/DASHBOARD.md) |
+| Understand Dashboard sessions and privacy | [Administrator application](docs/DASHBOARD.md) |
 | Develop or contribute | [Contributing](CONTRIBUTING.md), [development setup](DEVELOPMENT.md) |
 
 ## Security and operational limits

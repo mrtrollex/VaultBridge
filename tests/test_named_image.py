@@ -57,7 +57,9 @@ def test_named_configuration_and_explicit_docker_injection(tmp_path):
     assert env["MCP_WRITE_ENABLED"] == "false"
     assert all(row["indexing"] == "disabled" and "semantic_retrieval" not in row["capabilities"] for row in records)
     assert records[-1]["read"] == records[-1]["write"] == "deny"
-    assert args[:4] == ["--user", "568:568", "--cap-drop", "ALL"]
+    import os
+    owner = f"{os.getuid()}:{os.getgid()}" if os.name == "posix" and os.getuid() else "568:568"
+    assert args[:4] == ["--user", owner, "--cap-drop", "ALL"]
     assert f"type=bind,src={tmp_path},dst=/qualification" in args
     # Container POSIX paths are validated inside Linux by the actual image run.
     # The native settings parser must receive native absolute paths on Windows.
@@ -71,10 +73,10 @@ def test_named_configuration_and_explicit_docker_injection(tmp_path):
 
 def test_generic_compose_requires_explicit_named_delivery():
     service = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["obsidian-api"]
-    assert "KNOWLEDGE_SPACES_JSON" not in service["environment"]
+    assert service["environment"]["KNOWLEDGE_SPACES_JSON"] is None
     assert "env_file" not in service
     assert service["environment"]["VAULT_PATH"] == "/vault"
-    assert service["environment"]["SEMANTIC_DATA_PATH"] == "/vault/.obsidian-chatgpt-data"
+    assert service["environment"]["SEMANTIC_DATA_PATH"] == "/data"
     assert service["volumes"][0]["target"] == "/vault"
     doc = (ROOT / "docs/V150_RC_RUNBOOK.md").read_text(encoding="utf-8")
     assert "adding JSON to `.env` alone does not forward it" in doc

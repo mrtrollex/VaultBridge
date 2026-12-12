@@ -61,7 +61,8 @@ def worker(mode):
 
     semantic_resources.FastEmbedder = semantic_search.FastEmbedder = FixtureBackend
     if mode == "seed":
-        semantic_search.semantic_search_service_from_settings(Settings.from_env()).sync()
+        from tests.eval.semantic_fixture import semantic_search_service_from_settings
+        semantic_search_service_from_settings(Settings.from_env()).sync()
         return None
 
     start = time.perf_counter()

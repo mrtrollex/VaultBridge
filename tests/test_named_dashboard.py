@@ -1,13 +1,11 @@
 """ADR 0011 foundation security, using disposable production compositions."""
 
 import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.core.ui_session import UI_SESSION_COOKIE_NAME, create_ui_session_token
 from app.main import create_app
 from app.repositories.semantic import SemanticRepository
 from app.repositories.semantic_binding import IndexBindingUnavailableError
@@ -16,7 +14,6 @@ from app.services.scoped_budget import CancellationToken
 from app.services.semantic_scheduler import SharedSemanticScheduler
 from app.services.space_operations import SpaceOperations
 from app.services.vault import VaultService
-from app.ui.named_router import NAMED_UI_PATHS
 from tests.test_public_space_composition import policy
 from tests.test_public_space_composition import settings as settings_fixture
 from tests.test_space_runtime import backend as backend_fixture
@@ -37,131 +34,6 @@ def backend(monkeypatch):
 
 def session_client(settings):
     return TestClient(create_app(settings=settings), base_url="https://testserver")
-
-
-def test_named_nonrenewing_and_rotation(settings):
-    settings = settings.model_copy(update={"previous_api_key": SecretStr("previous-synthetic-key")})
-    with session_client(settings) as client:
-        response = client.post("/ui/session", headers=MARKER, json={"api_key": "previous-synthetic-key"})
-        assert response.status_code == 200
-        token = client.cookies.get(UI_SESSION_COOKIE_NAME)
-        for _ in range(2):
-            response = client.get("/ui/session", headers=MARKER)
-            assert response.json() == {"authenticated": True}
-            assert "set-cookie" not in response.headers
-            assert client.cookies.get(UI_SESSION_COOKIE_NAME) == token
-        client.app.state.settings = settings.model_copy(update={"api_key": SecretStr("rotated-synthetic-key")})
-        response = client.get("/ui/session", headers=MARKER)
-        assert response.status_code == 401 and "set-cookie" not in response.headers
-    # A new production composition has no authentication database or memory of
-    # the issuer. The unchanged signing key validates the exact original token.
-    with session_client(settings) as restarted:
-        restarted.cookies.set(UI_SESSION_COOKIE_NAME, token)
-        response = restarted.get("/ui/session", headers=MARKER)
-        assert response.json() == {"authenticated": True}
-        assert "set-cookie" not in response.headers
-        assert restarted.cookies.get(UI_SESSION_COOKIE_NAME) == token
-
-
-@pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {},
-        {**MARKER, "Origin": "null"},
-        {**MARKER, "Origin": "https://testserver:443/"},
-        {**MARKER, "Origin": "https://testserver:"},
-        {**MARKER, "Origin": "https://testserver?"},
-        {**MARKER, "Origin": "https://testserver:444"},
-        {**MARKER, "Origin": "https://sibling.testserver"},
-        {**MARKER, "Sec-Fetch-Site": "same-site"},
-        {**MARKER, "Sec-Fetch-Site": "none"},
-        [("X-VaultBridge-UI-Request", "1"), ("X-VaultBridge-UI-Request", "1")],
-        [*MARKER.items(), ("Origin", "https://testserver"), ("Origin", "https://testserver")],
-    ],
-)
-def test_named_session_guard_before_issuance(settings, method, headers):
-    with session_client(settings) as client:
-        response = client.request(method, "/ui/session", headers=headers, json={"api_key": KEY})
-        assert response.status_code == 403
-        assert response.json() == {"detail": "invalid_ui_request"}
-        assert response.headers["cache-control"] == "no-store"
-        assert "set-cookie" not in response.headers
-
-
-@pytest.mark.parametrize("token", ["forged", "", "expired"])
-def test_named_invalid_get_never_mutates(settings, token):
-    if token == "expired":
-        token = create_ui_session_token(settings, now=int(time.time()) - 8 * 86400)
-    with session_client(settings) as client:
-        client.cookies.set(UI_SESSION_COOKIE_NAME, token)
-        response = client.get("/ui/session", headers=MARKER)
-        assert response.status_code == 401 and "set-cookie" not in response.headers
-
-
-@pytest.mark.parametrize(
-    "content_type,body,status",
-    [
-        ("text/plain", b"{}", 415),
-        ("application/json; boundary=unexpected", b"{}", 415),
-        ("application/x-www-form-urlencoded", b"api_key=secret", 415),
-        ("application/json", b'{"api_key":"PRIVATE","extra":true}', 422),
-        ("application/json", b"{broken PRIVATE", 422),
-    ],
-)
-def test_named_unlock_safe_errors(settings, content_type, body, status):
-    with session_client(settings) as client:
-        response = client.post("/ui/session", headers={**MARKER, "Content-Type": content_type}, content=body)
-        assert response.status_code == status and b"PRIVATE" not in response.content
-        assert "set-cookie" not in response.headers
-
-
-@pytest.mark.parametrize("content_type", ["application/json; charset=utf-8", 'application/json; charset="UTF-8"'])
-def test_named_json_optional_charset(settings, content_type):
-    with session_client(settings) as client:
-        response = client.post(
-            "/ui/session", content='{"api_key":"' + KEY + '"}', headers={**MARKER, "Content-Type": content_type}
-        )
-        assert response.status_code == 200
-
-
-@pytest.mark.parametrize(
-    "path,method,expected",
-    [
-        ("/api/v1/notes/list", "GET", 200),
-        ("/notes/list", "GET", 401),
-        ("/api/v1/notes", "POST", 401),
-        ("/api/v1/notes/append", "POST", 401),
-        ("/api/v1/notes/duplicates", "POST", 401),
-        ("/api/v1/knowledge/hygiene/scan", "POST", 401),
-    ],
-)
-def test_named_cookie_exact_boundary(settings, path, method, expected):
-    with TestClient(create_app(settings=settings)) as client:
-        client.cookies.set(UI_SESSION_COOKIE_NAME, create_ui_session_token(settings))
-        response = client.request(method, path, headers=MARKER, json={} if method == "POST" else None)
-        assert response.status_code == expected
-        if expected == 200:
-            assert client.get(path, headers={**MARKER, "Authorization": "Bearer invalid"}).status_code == 401
-
-
-@pytest.mark.parametrize("prefix", ["", "/proxy"])
-@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE", "PUT", "OPTIONS"])
-def test_named_route_matrix(settings, prefix, method):
-    with TestClient(create_app(settings=settings), root_path=prefix, base_url="https://testserver") as client:
-        for path in NAMED_UI_PATHS:
-            response = client.request(method, prefix + path, follow_redirects=False)
-            if path == "/ui/session":
-                expected = 403 if method in {"POST", "GET", "DELETE"} else 405
-            else:
-                expected = (307 if path == "/ui" else 200) if method in {"GET", "HEAD"} else 405
-            assert response.status_code == expected, (method, path, response.text)
-            assert response.headers["cache-control"] == "no-store"
-            assert "set-cookie" not in response.headers
-        if method == "GET":
-            assert client.get(prefix + "/ui", follow_redirects=False).headers["location"] == prefix + "/ui/"
-            shell = client.get(prefix + "/ui/").text
-            assert "overview.js" not in shell and "search.js" not in shell and "hygiene.js" not in shell
 
 
 @pytest.mark.parametrize("denied", [(), ("default",), ("default", "research")])
@@ -209,16 +81,16 @@ def test_discovery_status_strict_cache_auth_and_zero_probes(settings, monkeypatc
         for route in ("/api/v1/knowledge/spaces", "/api/v1/knowledge/spaces/status"):
             client.cookies.clear()
             assert client.get(route, headers=MARKER).status_code == 401
-            client.cookies.set(UI_SESSION_COOKIE_NAME, create_ui_session_token(settings))
+            client.cookies.set("vaultbridge_ui_session", "obsolete")
             assert client.get(route).status_code == 401
-            response = client.get(route, headers=MARKER)
+            auth = {"Authorization": "Bearer " + KEY}
+            response = client.get(route, headers=auth)
             assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
             assert "set-cookie" not in response.headers
-            assert client.get(route, headers={**MARKER, "Origin": "https://testserver:444"}).status_code == 403
-            assert client.get(route + "?unknown=PRIVATE", headers=MARKER).json() == {"detail": "invalid_request"}
-            assert client.request("GET", route, content=b"PRIVATE", headers=MARKER).status_code == 422
-            assert client.post(route, headers=MARKER).status_code == 405
-        result = client.get("/api/v1/knowledge/spaces/status?spaces=research&spaces=default", headers=MARKER)
+            assert client.get(route + "?unknown=PRIVATE", headers=auth).json() == {"detail": "invalid_request"}
+            assert client.request("GET", route, content=b"PRIVATE", headers=auth).status_code == 422
+            assert client.post(route, headers=auth).status_code == 405
+        result = client.get("/api/v1/knowledge/spaces/status?spaces=research&spaces=default", headers=auth)
         assert result.json() == {
             "spaces": [
                 dict(space_id=sid, index_state="disabled", search_available=False, refresh_required=False)
@@ -226,7 +98,7 @@ def test_discovery_status_strict_cache_auth_and_zero_probes(settings, monkeypatc
             ]
         }
         for query in ("spaces=", "space=default", "spaces=*", "&".join(["spaces=default"] * 9)):
-            response = client.get("/api/v1/knowledge/spaces/status?" + query, headers=MARKER)
+            response = client.get("/api/v1/knowledge/spaces/status?" + query, headers=auth)
             assert response.status_code == 422 and response.json() == {"detail": "invalid_scope"}
 
 
@@ -243,17 +115,6 @@ def test_status_whole_selection_denied_before_owner(settings, monkeypatch):
                 "/api/v1/knowledge/spaces/status?spaces=" + values, headers={"Authorization": "Bearer " + KEY}
             )
             assert response.status_code == 403 and response.json() == {"detail": "scope_not_allowed"}
-
-
-def test_session_limiter_once_guard_before_body(settings, monkeypatch):
-    settings = settings.model_copy(update={"rate_limit_enabled": True, "rate_limit_requests": 3})
-    with session_client(settings) as client:
-        for method in ("POST", "GET", "DELETE"):
-            response = client.request(method, "/ui/session", content=b"PRIVATE")
-            assert response.status_code == 403
-        response = client.get("/api/v1/knowledge/spaces", headers={"Authorization": "Bearer " + KEY})
-        assert response.status_code == 429 and response.headers["retry-after"]
-        assert response.headers["cache-control"] == "no-store" and "set-cookie" not in response.headers
 
 
 def test_status_cancelled_and_stopped(settings):
@@ -410,12 +271,11 @@ def test_additive_openapi_and_legacy_no_discovery(settings, tmp_path):
         ("/api/v1/knowledge/query", "POST", {"spaces": ["default"], "literal_text": "Independent"}),
     ],
 )
-def test_every_allowed_cookie_read_never_mutates(settings, path, method, payload):
+def test_obsolete_cookie_cannot_read(settings, path, method, payload):
     with session_client(settings) as client:
-        client.cookies.set(UI_SESSION_COOKIE_NAME, create_ui_session_token(settings))
+        client.cookies.set("vaultbridge_ui_session", "obsolete")
         response = client.request(method, path, headers=MARKER, **({"json": payload} if payload else {}))
-        assert response.status_code in {200, 409}
-        assert "set-cookie" not in response.headers and response.headers["cache-control"] == "no-store"
+        assert response.status_code == 401
         denied = client.request(
             method,
             path,
@@ -428,7 +288,7 @@ def test_every_allowed_cookie_read_never_mutates(settings, path, method, payload
 def test_cookie_cannot_authenticate_mcp(settings):
     settings = settings.model_copy(update={"mcp_http_enabled": True})
     with session_client(settings) as client:
-        client.cookies.set(UI_SESSION_COOKIE_NAME, create_ui_session_token(settings))
+        client.cookies.set("vaultbridge_ui_session", "obsolete")
         response = client.post(
             "/mcp",
             headers={**MARKER, "Accept": "application/json, text/event-stream"},

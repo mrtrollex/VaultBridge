@@ -985,6 +985,8 @@ class SemanticRepository(DescriptorDisposal):
                 for path, identity in sidecars.items():
                     if ordinary_identity(path) != identity:
                         raise IndexBindingUnavailableError
+        except sqlite3.ProgrammingError:
+            raise
         except (OSError, sqlite3.DatabaseError, IndexBindingUnavailableError):
             raise IndexBindingUnavailableError from None
 

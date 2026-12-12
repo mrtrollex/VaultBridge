@@ -28,3 +28,7 @@ models
 build
 dist
 *.zip
+
+.agent
+.agents
+ix-dev

@@ -142,8 +142,16 @@ def service_for(settings: Settings, *, embedder=None) -> SemanticSearchService:
 
 
 def inject_index_rebuild(monkeypatch, service):
-    rebuild = cli.run_index_rebuild
-    monkeypatch.setattr(cli, "run_index_rebuild", lambda settings: rebuild(settings, service=service))
+    from types import SimpleNamespace
+    original = cli._default_owners
+    monkeypatch.setattr(cli, "_default_owners", lambda runtime: SimpleNamespace(
+        vault=original(runtime).vault, semantic=service))
+
+
+def maintenance(command, settings, *, service, **options):
+    with pytest.MonkeyPatch.context() as patch:
+        inject_index_rebuild(patch, service)
+        return command(settings, **options)
 
 
 def fixture_persisted_embedder(monkeypatch):
@@ -454,7 +462,7 @@ def test_index_rebuild_replaces_stale_data_and_uses_current_chunk_and_embedding_
     recorder.calls.clear()
     output = io.StringIO()
 
-    exit_code = run_index_rebuild(settings, output=output, service=service)
+    exit_code = maintenance(run_index_rebuild, settings, output=output, service=service)
 
     assert exit_code == EXIT_SUCCESS
     status = service.inspect_index()
@@ -487,7 +495,7 @@ def test_index_rebuild_replaces_incompatible_signature_with_current_signature(tm
     current_settings = settings_for(tmp_path, model="current/model")
     current_service = service_for(current_settings)
 
-    assert run_index_rebuild(current_settings, output=io.StringIO(), service=current_service) == 0
+    assert maintenance(run_index_rebuild, current_settings, output=io.StringIO(), service=current_service) == 0
     assert current_service.repository.get_metadata("index_signature") == current_service.index_signature
     assert current_service.repository.get_metadata("index_state") == IndexState.READY.value
 
@@ -503,7 +511,7 @@ def test_index_rebuild_recovers_sqlite_reported_as_corrupt(tmp_path):
     database.write_bytes(b"not a SQLite database")
     service = service_for(settings)
 
-    exit_code = run_index_rebuild(settings, output=io.StringIO(), service=service)
+    exit_code = maintenance(run_index_rebuild, settings, output=io.StringIO(), service=service)
 
     assert exit_code == EXIT_SUCCESS
     assert service.repository.get_metadata("index_state") == IndexState.READY.value
@@ -643,7 +651,7 @@ def test_failed_full_sync_finalization_rolls_back_timestamp_and_ready_together(
         failing_finalize,
     )
 
-    assert run_index_rebuild(
+    assert maintenance(run_index_rebuild,
         settings,
         output=io.StringIO(),
         error_output=io.StringIO(),
@@ -669,7 +677,7 @@ def test_failed_rebuild_retains_completed_batches_but_not_stale_old_chunks(tmp_p
 
     service = service_for(settings, embedder=FailSecondEmbedder())
 
-    assert run_index_rebuild(
+    assert maintenance(run_index_rebuild,
         settings,
         output=io.StringIO(),
         error_output=io.StringIO(),
@@ -684,7 +692,7 @@ def test_index_rebuild_empty_vault_produces_ready_empty_index(tmp_path):
     settings = settings_for(tmp_path)
     service = service_for(settings)
 
-    exit_code = run_index_rebuild(settings, output=io.StringIO(), service=service)
+    exit_code = maintenance(run_index_rebuild, settings, output=io.StringIO(), service=service)
 
     assert exit_code == EXIT_SUCCESS
     status = service.inspect_index()
@@ -754,7 +762,7 @@ def test_status_is_the_existing_read_only_index_check(tmp_path):
     before = storage_snapshot(settings.semantic_data_path)
     output = io.StringIO()
 
-    assert run_status(settings, output=output, service=service) == EXIT_SUCCESS
+    assert maintenance(run_status, settings, output=output, service=service) == EXIT_SUCCESS
     assert "Status:                   healthy" in output.getvalue()
     assert storage_snapshot(settings.semantic_data_path) == before
 
@@ -784,7 +792,7 @@ def test_index_runs_incremental_sync_without_resetting_compatible_data(tmp_path,
     monkeypatch.setattr(service.repository, "reset_index", forbidden_reset)
     output = io.StringIO()
 
-    assert run_index(settings, output=output, service=service) == EXIT_SUCCESS
+    assert maintenance(run_index, settings, output=output, service=service) == EXIT_SUCCESS
     assert {chunk.path for chunk in service.repository.load_chunks()} == {"First.md", "Second.md"}
     assert {path: path.read_bytes() for path in (first, second)} == source_before
     assert "Status: ready" in output.getvalue()
@@ -798,7 +806,7 @@ def test_reindex_alias_uses_clean_rebuild_and_preserves_markdown(tmp_path):
     service.sync()
     note_before = note.read_bytes()
 
-    assert run_reindex(settings, output=io.StringIO(), service=service) == EXIT_SUCCESS
+    assert maintenance(run_reindex, settings, output=io.StringIO(), service=service) == EXIT_SUCCESS
     assert note.read_bytes() == note_before
     assert service.repository.get_metadata("index_state") == IndexState.READY.value
 
@@ -818,7 +826,7 @@ def test_literal_search_is_deterministic_folder_scoped_limited_and_embedder_free
         raise AssertionError("literal search must not construct a semantic service")
 
     monkeypatch.setattr(
-        "app.cli.semantic_search_service_from_settings",
+        "app.services.persisted_space_reads.SemanticSearchService",
         forbidden_semantic_service,
     )
     output = io.StringIO()
@@ -902,6 +910,27 @@ def test_literal_search_redacts_configured_secrets_and_local_roots(tmp_path):
     assert "[redacted]" in rendered
 
 
+def run_with_owner(command, settings, *args, service=None, **options):
+    from unittest.mock import patch
+
+    from app import cli
+
+    compose = cli.compose_persisted_space_reads
+
+    def profile(*args, **kwargs):
+        runtime = compose(*args, **kwargs)
+        owners = next(iter(runtime.registry._owners.values()))
+        if command is cli.run_related:
+            owners.semantic.search = service.search
+            owners.semantic.use_persisted_index_for_read_only_search = service.use_persisted_index_for_read_only_search
+        else:
+            owners.query.query = service.query
+        return runtime
+
+    with patch.object(cli, "compose_persisted_space_reads", profile):
+        return command(settings, *args, **options)
+
+
 class FakeRelatedService:
     def __init__(self, results: list[SemanticResult], *, available: bool = True) -> None:
         self.results = results
@@ -935,7 +964,7 @@ def test_related_preserves_rank_applies_options_and_filters_non_live_candidates(
     output = io.StringIO()
 
     assert (
-        run_related(
+        run_with_owner(run_related,
             settings,
             "concept",
             folder="Area",
@@ -961,7 +990,7 @@ def test_related_unavailable_index_is_an_expected_operational_failure(tmp_path):
     error = io.StringIO()
 
     assert (
-        run_related(
+        run_with_owner(run_related,
             settings,
             "concept",
             error_output=error,
@@ -976,6 +1005,7 @@ def test_related_redacts_secrets_and_absolute_roots(tmp_path):
     settings = Settings.model_validate(
         {
             **settings_for(tmp_path).model_dump(),
+            "storage_identity_file": tmp_path / "storage.json",
             "api_key": "active-secret",
             "previous_api_key": "previous-secret",
         }
@@ -995,7 +1025,7 @@ def test_related_redacts_secrets_and_absolute_roots(tmp_path):
     )
     output = io.StringIO()
 
-    assert run_related(settings, "concept", output=output, service=fake) == EXIT_SUCCESS
+    assert run_with_owner(run_related, settings, "concept", output=output, service=fake) == EXIT_SUCCESS
     rendered = output.getvalue()
     for private_value in (
         "active-secret",
@@ -1022,7 +1052,7 @@ def test_related_uses_persisted_index_without_sync_or_storage_mutation(tmp_path,
     output = io.StringIO()
 
     assert (
-        run_related(
+        run_with_owner(run_related,
             settings,
             "TrueNAS backup",
             min_score=-1.0,
@@ -1068,7 +1098,7 @@ def test_knowledge_query_maps_supported_fields_and_prints_only_domain_evidence(t
     output = io.StringIO()
 
     assert (
-        run_knowledge_query(
+        run_with_owner(run_knowledge_query,
             settings,
             semantic_text=" private semantic text ",
             literal_text="exact private literal",
@@ -1104,6 +1134,7 @@ def test_knowledge_query_preserves_canonical_path_spacing_and_full_supported_len
     settings = Settings.model_validate(
         {
             **settings_for(tmp_path).model_dump(),
+            "storage_identity_file": tmp_path / "storage.json",
             "api_key": "vault",
         }
     )
@@ -1124,7 +1155,7 @@ def test_knowledge_query_preserves_canonical_path_spacing_and_full_supported_len
     output = io.StringIO()
 
     assert (
-        run_knowledge_query(
+        run_with_owner(run_knowledge_query,
             settings,
             literal_text="value",
             output=output,
@@ -1154,7 +1185,7 @@ def test_knowledge_query_preserves_safe_domain_failure_categories(tmp_path, fail
     service = RecordingKnowledgeQueryService(failure=failure)
 
     assert (
-        run_knowledge_query(
+        run_with_owner(run_knowledge_query,
             settings,
             literal_text="private query text",
             folder="../private-scope",

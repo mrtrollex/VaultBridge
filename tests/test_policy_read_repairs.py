@@ -9,12 +9,12 @@ from contextlib import asynccontextmanager, contextmanager
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.private_reads import create_private_read_app
 from app.mcp_http import create_private_read_http_transport
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.scoped_budget import CancellationToken
 from app.services.space_admission import ScopedOperationAdmission
 from app.services.vault import VaultService
+from tests.private_reads import create_private_read_app
 from tests.test_policy_read_adapters import AUTH
 from tests.test_policy_read_adapters import local_backend as local_backend
 from tests.test_policy_read_adapters import runtime as runtime
@@ -427,12 +427,8 @@ def test_named_root_loss_cli_projection_and_public_fence(settings, runtime, monk
 
 @pytest.mark.parametrize("error_type", [OSError, RuntimeError])
 def test_legacy_owner_errors_and_named_programming_errors_are_preserved(settings, runtime, monkeypatch, error_type):
-    from app.core.config import Settings
-    from app.services.adapter_composition import legacy_operations
-    from tests.test_space_runtime import binding
 
-    owner = binding(runtime, "default")._owners.vault
-    legacy = legacy_operations(Settings(**settings.model_dump()), vault=owner)
+    legacy = runtime.operations
     failure = error_type("synthetic private failure")
 
     def fail(*args, **kwargs):
@@ -455,16 +451,22 @@ def test_legacy_root_loss_retains_note_and_cli_behavior(settings):
 
     from app.cli import run_search
     from app.core.config import Settings
-    from app.services.adapter_composition import legacy_operations
+    from app.services.knowledge_spaces import SpaceError
+    from app.services.space_runtime import compose_space_runtime
     from app.services.vault import NoteNotFoundError
-
-    legacy_settings = Settings(**settings.model_dump())
-    owner = VaultService(vault_root=settings.vault_path, max_note_bytes=settings.max_note_bytes)
+    from tests.storage_confirmation import confirmed_settings
+    legacy_settings = confirmed_settings(Settings(vault_path=settings.vault_path,
+        semantic_data_path=settings.vault_path.parent / "index"), settings.vault_path.parent / "legacy.json")
+    runtime = compose_space_runtime(legacy_settings, verify_storage=True)
+    runtime.admission.open()
     settings.vault_path.rename(settings.vault_path.with_name("removed-default"))
-    with pytest.raises(NoteNotFoundError):
-        legacy_operations(legacy_settings, vault=owner).compatibility_read("read", path="same.md")
+    try:
+        with pytest.raises((NoteNotFoundError, SpaceError)):
+            runtime.operations.compatibility_read("read", path="same.md")
+    finally:
+        runtime.shutdown()
     output, errors = StringIO(), StringIO()
-    assert run_search(legacy_settings, "Independent", vault_service=owner, output=output, error_output=errors) == 1
+    assert run_search(legacy_settings, "Independent", output=output, error_output=errors) == 1
     assert output.getvalue() == ""
     assert errors.getvalue() == "Search not started: configured vault is unavailable.\n"
 

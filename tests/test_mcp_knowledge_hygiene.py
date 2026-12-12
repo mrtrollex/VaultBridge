@@ -19,7 +19,7 @@ from tests.test_api import auth, client_for
 from tests.test_api_knowledge_hygiene import PRIVATE, ROUTE, injected_client, result_fixture, wire_json
 from tests.test_mcp_http import application_for
 from tests.test_mcp_http import auth as http_auth
-from tests.test_mcp_server import RecordingIndexer, capture_mcp_logs, run_client, settings_for
+from tests.test_mcp_server import capture_mcp_logs, run_client, settings_for
 
 TOOL = "knowledge_hygiene_scan"
 
@@ -27,10 +27,11 @@ TOOL = "knowledge_hygiene_scan"
 def server_for(tmp_path, result=None, **kwargs):
     service = Mock(spec=d.KnowledgeHygieneService)
     service.scan.return_value = result if result is not None else result_fixture()
-    server = create_mcp_server(
-        settings=settings_for(tmp_path, RATE_LIMIT_ENABLED=False),
-        knowledge_hygiene_service=service, **kwargs,
-    )
+    from tests.storage_confirmation import confirmed_settings
+    settings = settings_for(tmp_path, RATE_LIMIT_ENABLED=False, SEMANTIC_DATA_PATH=tmp_path.with_suffix(".data"))
+    server = create_mcp_server(settings=confirmed_settings(settings, tmp_path.with_suffix(".json")), **kwargs)
+    owners = next(iter(server._vaultbridge_runtime.registry._owners.values()))
+    owners.hygiene.scan = service.scan
     return server, service
 
 
@@ -118,7 +119,6 @@ def test_serialization_failure_is_internal(tmp_path, caplog):
 def test_schema_registration_and_read_only_metadata(tmp_path, writes):
     server = create_mcp_server(
         settings=settings_for(tmp_path, MCP_WRITE_ENABLED=writes),
-        semantic_indexer=RecordingIndexer() if writes else None,
     )
     tools = run_client(server, lambda client: client.list_tools()).tools
     assert sum(tool.name == TOOL for tool in tools) == 1
@@ -159,6 +159,7 @@ def test_http_uses_same_injected_hygiene_instance(tmp_path):
     application = application_for(tmp_path)
     service = application.state.knowledge_hygiene_service
     service.scan = Mock(return_value=result_fixture())
+    application.state.space_runtime.admission.open()
     result = invoke(application.state.mcp_server, {})
     assert result.is_error is False
     service.scan.assert_called_once_with(d.KnowledgeHygieneRequest())
@@ -179,6 +180,7 @@ def test_real_scan_is_read_only_and_semantic_unavailable(tmp_path, monkeypatch):
     for name in ("_connect", "prepare_index", "reset_index", "transaction", "set_metadata"):
         monkeypatch.setattr(repository, name, forbidden)
     before = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    state.space_runtime.admission.open()
     result = invoke(state.mcp_server, {"semantic_candidates": True, "duplicate_source_limit": 1,
                                        "inspect_derived_index": True})
     assert result.is_error is False
@@ -209,13 +211,7 @@ def test_real_rest_mcp_parity(tmp_path):
     (tmp_path / "a.md").write_text("---\naliases: [private, private]\n---\n[[missing]]")
     rest = client_for(tmp_path)
     state = rest.app.state
-    mcp = create_mcp_server(
-        settings=state.settings, vault_service=state.vault_service,
-        semantic_search_service=state.semantic_search_service,
-        duplicate_candidate_service=state.duplicate_candidate_service,
-        relationship_service=state.relationship_service,
-        knowledge_hygiene_service=state.knowledge_hygiene_service,
-    )
+    mcp = create_mcp_server(settings=state.settings)
     arguments = {"duplicate_source_limit": 1, "semantic_candidates": True, "inspect_derived_index": True}
     response = rest.post(ROUTE, json=arguments, headers=auth())
     result = invoke(mcp, arguments)

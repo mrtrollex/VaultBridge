@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import re
+from pathlib import Path
 from threading import BoundedSemaphore
 
 from starlette._utils import get_route_path
@@ -11,7 +12,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app.core.ui_session import _origin, is_ui_json_request
+from app.core.browser_requests import _origin, is_ui_json_request
 from app.read_execution import run_read
 from app.services.account_state import (
     TOKEN_PATTERN,
@@ -27,7 +28,27 @@ from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.workspace_settings import WorkspaceSettings, configured
 from app.space_read_transport import InvalidReadRequest, execute_scoped, public_error, selection, strict_json
 from app.ui.quick_capture import _MAX_BODY_BYTES, capture_request, capture_response
-from app.ui.router import _ASSET_ROOT, _UI_ROOT, UI_SECURITY_HEADERS
+
+_UI_ROOT = Path(__file__).resolve().parent
+_ASSET_ROOT = _UI_ROOT / "assets"
+
+UI_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+UI_SECURITY_HEADERS = {
+    "Content-Security-Policy": UI_CONTENT_SECURITY_POLICY,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
 
 _PREFIX = "/ui/account"
 _COOKIE = "__Host-vaultbridge-admin"
@@ -51,7 +72,6 @@ _CONFIGURATION_ACTIONS = {
 _ASSETS = {
     _PREFIX + "/": (_UI_ROOT / "account.html", "text/html"),
     _PREFIX + "/account.js": (_ASSET_ROOT / "account.js", "text/javascript"),
-    _PREFIX + "/app.css": (_ASSET_ROOT / "app.css", "text/css"),
     _PREFIX + "/settings": (_UI_ROOT / "workspace_settings.html", "text/html"),
     _PREFIX + "/integrations": (_UI_ROOT / "workspace_settings.html", "text/html"),
     _PREFIX + "/workspace-settings.js": (_ASSET_ROOT / "workspace-settings.js", "text/javascript"),
@@ -130,6 +150,7 @@ async def _payload(request, action):
 
 class AccountUI:
     def __init__(self, app, *, settings, configuration_host=None):
+        self.settings = settings
         self.app = app
         self.origin, self.host = account_origin(settings)
         configuration_host = configuration_host or settings
@@ -152,8 +173,23 @@ class AccountUI:
             await self.app(scope, receive, send)
             return
         path = get_route_path(scope)
-        shell = path == "/ui/" and self.store is not None
-        if not shell and path != _PREFIX and not path.startswith(_PREFIX + "/"):
+        if (scope["type"] == "http" and self.settings.knowledge_spaces_json is not None
+                and path in {"/api/v1/knowledge/spaces", "/api/v1/knowledge/spaces/status"}):
+            if scope["method"] != "GET":
+                await JSONResponse({"detail": "Method Not Allowed"}, status_code=405,
+                                   headers={**_HEADERS, "Allow": "GET"})(scope, receive, send)
+                return
+            original_send = send
+
+            async def no_store(message):
+                if message["type"] == "http.response.start":
+                    from starlette.datastructures import MutableHeaders
+                    MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+                await original_send(message)
+
+            send = no_store
+        shell = path == "/ui" or path.startswith("/ui/")
+        if not shell:
             if self.configuration is not None and path != "/health/live" and scope["type"] == "http":
                 try:
                     await run_read(lambda _cancel: self.configuration.require_generation(self.generation))
@@ -176,14 +212,16 @@ class AccountUI:
         await response(scope, receive, send)
 
     async def route(self, request, path):
-        if self.store is None:
+        if self.store is None or (path not in {"/ui", "/ui/", _PREFIX} and not path.startswith(_PREFIX + "/")):
             raise AccountError("not_found", 404)
         headers = request.headers
         if request.scope["scheme"] != "https" or headers.getlist("host") != [self.host]:
             raise AccountError("canonical_https_required", 403)
-        if path in _ASSETS or path in {_PREFIX, "/ui/"}:
+        if path in _ASSETS or path in {_PREFIX, "/ui", "/ui/"}:
             if request.method not in {"GET", "HEAD"}:
                 return self.method_denied("GET, HEAD")
+            if path == "/ui":
+                return RedirectResponse("ui/", headers=_HEADERS)
             if path == _PREFIX:
                 return RedirectResponse("account/", headers=_HEADERS)
             if path == "/ui/":

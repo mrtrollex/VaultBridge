@@ -25,8 +25,7 @@ from tests.test_mcp_knowledge_hygiene import invoke, server_for
 def injected_runner(monkeypatch, fixture=None):
     service = Mock(spec=d.KnowledgeHygieneService)
     service.scan.return_value = fixture if fixture is not None else result_fixture()
-    original = cli.run_hygiene_scan
-    monkeypatch.setattr(cli, "run_hygiene_scan", lambda *a, **kw: original(*a, **kw, service=service))
+    monkeypatch.setattr(d.KnowledgeHygieneService, "scan", service.scan)
     return service
 
 
@@ -75,8 +74,7 @@ def test_valid_mapping(tmp_path, monkeypatch, capsys, flags, changes):
 def test_invalid_arguments_are_private_and_never_scan(tmp_path, monkeypatch, capsys, flags):
     service = injected_runner(monkeypatch)
     owners = Mock(side_effect=AssertionError("constructed owners on invalid request"))
-    monkeypatch.setattr(cli, "_vault_service", owners)
-    monkeypatch.setattr(cli, "semantic_search_service_from_settings", owners)
+    monkeypatch.setattr("app.services.persisted_space_reads.VaultService", owners)
     try:
         code = cli.main(["hygiene", "scan", *flags], settings=settings_for(tmp_path))
     except SystemExit as exc:
@@ -108,7 +106,7 @@ def test_programmatic_requests_keep_strict_domain_validation(tmp_path, changes):
     output, errors = io.StringIO(), io.StringIO()
     assert cli.run_hygiene_scan(settings_for(tmp_path),
                                 request=replace(d.KnowledgeHygieneRequest(), **changes),
-                                service=service, output=output, error_output=errors) == 2
+                                output=output, error_output=errors) == 2
     assert output.getvalue() == ""
     assert errors.getvalue() == "Knowledge hygiene failed: invalid_request.\n"
     service.scan.assert_not_called()
@@ -264,21 +262,11 @@ def test_real_domain_cli_transport_parity(tmp_path, monkeypatch, capsys):
     (state.settings.vault_path / "a.md").write_text("---\naliases: [private, private]\n---\n[[missing]]")
     request = d.KnowledgeHygieneRequest(duplicate_source_limit=1, semantic_candidates=True, inspect_derived_index=True)
     direct = state.knowledge_hygiene_service.scan(request)
-    original = cli.run_hygiene_scan
-    monkeypatch.setattr(cli, "run_hygiene_scan", lambda *a, **kw: original(
-        *a, **kw, service=state.knowledge_hygiene_service,
-    ))
     assert cli.main(["hygiene", "scan", "--json", "--duplicate-source-limit", "1",
                      "--semantic-candidates", "--inspect-derived-index"], settings=state.settings) == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out) == wire_json(direct) == serialize_hygiene_result(direct).model_dump(mode="json")
-    mcp = create_mcp_server(
-        settings=state.settings, vault_service=state.vault_service,
-        semantic_search_service=state.semantic_search_service,
-        duplicate_candidate_service=state.duplicate_candidate_service,
-        relationship_service=state.relationship_service,
-        knowledge_hygiene_service=state.knowledge_hygiene_service,
-    )
+    mcp = create_mcp_server(settings=state.settings)
     arguments = {"duplicate_source_limit": 1, "semantic_candidates": True, "inspect_derived_index": True}
     response = rest.post(ROUTE, json=arguments, headers=auth())
     result = invoke(mcp, arguments)

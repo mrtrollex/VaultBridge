@@ -290,8 +290,8 @@ def test_public_transports_read_same_bytes_and_edit_exact_space(settings, transp
     if transport == "stdio":
         results = stdio(configured, calls)
     else:
-        owners = {} if named else {"semantic_indexer": RecordingIndexer()}
-        with TestClient(create_app(settings=configured, **owners)) as client:
+        from tests.test_api import runtime_app
+        with TestClient(create_app(settings=configured) if named else runtime_app(configured)) as client:
             results = [http(client, call, version=version).json() for call in calls]
     default_read, explicit_false, revision, revision_lf, updated = (
         value["result"]["structuredContent"] for value in results[:5]
@@ -388,7 +388,8 @@ def test_legacy_enqueue_failure_cannot_erase_confirmed_result(settings):
     path = settings.vault_path / "same.md"
     original = b"# Target\nold\n"
     path.write_bytes(original)
-    with TestClient(create_app(settings=configured, semantic_indexer=indexer)) as client:
+    from tests.test_api import runtime_app
+    with TestClient(runtime_app(configured, indexer=indexer)) as client:
         result = http(client, frame("update_note_section", edit(original))).json()["result"]
     assert not result.get("isError")
     assert result["structuredContent"]["status"] == "updated"
@@ -405,8 +406,8 @@ def test_only_confirmed_changed_commit_enqueues_exact_binding(settings, monkeypa
     selected = WriteScope(SpaceId("research"))
     hits = []
 
-    def fail_enqueue(binding, path, *, legacy):
-        hits.append((QualifiedPath(binding.space_id, path), legacy))
+    def fail_enqueue(binding, path):
+        hits.append(QualifiedPath(binding.space_id, path))
         return False
 
     monkeypatch.setattr("app.services._space_writes.enqueue", fail_enqueue)
@@ -421,4 +422,4 @@ def test_only_confirmed_changed_commit_enqueues_exact_binding(settings, monkeypa
         observe_dispatch(monkeypatch, after=fail_dispatch)
         with pytest.raises(SectionWriteError, match="commit_unknown"):
             runtime.operations.update_note_section(selected, edit(authority.read_bytes(), "Uncertain"))
-    assert hits == [(QualifiedPath(SpaceId("research"), "same.md"), False)]
+    assert hits == [QualifiedPath(SpaceId("research"), "same.md")]

@@ -1,4 +1,6 @@
 """Private browser operations use the existing administrator boundary."""
+from datetime import UTC, datetime
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -110,3 +112,56 @@ def test_expired_admin_and_disabled_capture(settings, monkeypatch):  # noqa: F81
         assert post(client, "list", {"spaces": ["default"]}, csrf).status_code == 401
         assert not (settings.vault_path / "Inbox").exists()
 
+
+
+def test_shell_asset_boundary_and_retired_credentials(settings, backend):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.ui.account import _ASSETS
+
+    store = AccountStore(settings)
+    claim(store, store.issue_proof("upgrade"))
+    with TestClient(create_app(settings=settings), base_url=ORIGIN, root_path="/prefix") as client:
+        client.cookies.set("vaultbridge_ui_session", "v2-capture.obsolete")
+        assert client.get("/prefix/ui").url.path == "/prefix/ui/"
+        for path in ["/ui/", *_ASSETS]:
+            for method in ("GET", "HEAD"):
+                response = client.request(method, "/prefix" + path)
+                assert response.status_code == 200 and "set-cookie" not in response.headers
+                assert response.headers["cache-control"] == "no-store"
+                assert response.headers["x-content-type-options"] == "nosniff"
+                assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+                assert b"fixture-machine" not in response.content
+                assert b"vaultbridge_ui_session" not in response.content
+        for path in ("session", "capture", "assets/app.js", "assets/named-app.js", "account/app.css", "unknown"):
+            for method in ("POST", "GET", "DELETE"):
+                response = client.request(method, "/prefix/ui/" + path, json={"api_key": "fixture-machine-current"})
+                assert response.status_code == 404 and "set-cookie" not in response.headers
+        assert client.get("/prefix/notes/list", headers={"X-VaultBridge-UI-Request": "1"}).status_code == 401
+        assert "set-cookie" not in client.get("/prefix/health/live").headers
+        assert client.post("/prefix" + ROOT + "spaces", headers=POST, json={}).status_code == 401
+
+
+def test_capture_retry_and_malformed_payload_preserve_bytes(library, settings):  # noqa: F811
+    client, csrf = library
+    data = {"space_id": "default", "title": "Sample", "capture_id": str(uuid4()), "source": "https://example.test/"}
+    with patch("app.ui.quick_capture.datetime") as clock:
+        clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
+        response = post(client, "capture", data, csrf)
+        assert response.status_code == 200
+        note = settings.vault_path / response.json()["path"]
+        original = note.read_bytes()
+        assert b"https://example.test/" in original and b"2026-01-01T00:00:00Z" in original
+        replay = post(client, "capture", data, csrf)
+        assert replay.status_code == 200 and replay.json()["path"] == response.json()["path"]
+        assert note.read_bytes() == original
+        assert post(client, "capture", {**data, "title": "Different"}, csrf).status_code == 409
+        assert note.read_bytes() == original
+        clock.now.return_value = datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC)
+        assert post(client, "capture", data, csrf).status_code == 409
+        assert note.read_bytes() == original
+    for extra in ({"source": "file:///private"}, {"path": "../other.md"}, {"title": ""}):
+        assert post(client, "capture", data | extra, csrf).status_code == 422
+    assert note.read_bytes() == original
+    assert list(note.parent.glob("*.md")) == [note]

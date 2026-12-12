@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from io import StringIO
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -21,7 +22,6 @@ from app.core.logging import (
     request_id_context,
 )
 from app.core.observability import RequestObservabilityMiddleware
-from app.services.indexer import BackgroundSemanticIndexer
 from tests.test_api import RecordingIndexer, auth, client_for
 
 logger = logging.getLogger("vaultbridge.test.request_observability")
@@ -440,47 +440,6 @@ def test_explicit_safe_request_id_is_not_overwritten_by_context():
     assert record["request_id"] == "explicit-safe-id"
 
 
-def test_background_indexer_worker_does_not_inherit_request_context(tmp_path):
-    worker_finished = threading.Event()
-
-    def sync_paths(paths, _cancel_event):
-        log_event(
-            logger,
-            logging.INFO,
-            "background_worker_event",
-            "Background worker event",
-            indexed_notes=len(paths),
-        )
-        worker_finished.set()
-        return {"indexed": len(paths), "unchanged": 0, "removed": 0}
-
-    indexer = BackgroundSemanticIndexer(
-        lambda _cancel_event: {"indexed": 0, "unchanged": 0, "removed": 0},
-        sync_paths,
-    )
-    client = client_for(tmp_path, semantic_indexer=indexer)
-    try:
-        with capture_application_logs() as stream:
-            response = client.post(
-                "/notes",
-                headers=auth(),
-                json={"title": "Background boundary", "content": "Body", "tags": []},
-            )
-            assert worker_finished.wait(timeout=2)
-            indexer.wait(timeout=2)
-
-        request_id = response.headers["x-request-id"]
-        records = parsed_records(stream)
-        note_created = next(record for record in records if record["event"] == "note_created")
-        queued = next(record for record in records if record["event"] == "targeted_reindex_queued")
-        worker = next(record for record in records if record["event"] == "background_worker_event")
-        assert note_created["request_id"] == request_id
-        assert queued["request_id"] == request_id
-        assert "request_id" not in worker
-    finally:
-        indexer.shutdown()
-
-
 def test_queue_failure_keeps_committed_write_and_request_correlation(tmp_path):
     class FailingIndexer:
         def __init__(self) -> None:
@@ -529,7 +488,7 @@ def test_queue_failure_keeps_committed_write_and_request_correlation(tmp_path):
     assert (tmp_path / "Inbox" / "Queue degradation.md").read_text(encoding="utf-8").endswith(
         f"{note_content}\n"
     )
-    assert indexer.paths == [response.json()["path"]]
+    assert indexer.paths == [Path(response.json()["path"]).as_posix()]
     assert [record["event"] for record in correlated_events] == [
         "request_started",
         "note_created",

@@ -248,10 +248,10 @@ def test_hygiene_and_duplicate_evidence_is_local(tmp_path):
 def test_inspection_and_construction_never_initialize_search_or_load_model(tmp_path, monkeypatch, indexing, storage):
     def forbidden(*args, **kwargs):
         pytest.fail("semantic initialization/search/model/worker work")
-    from app.services.indexer import BackgroundSemanticIndexer
+    from app.services.semantic_scheduler import SharedSemanticScheduler
 
     monkeypatch.setattr(FastEmbedder, "__init__", forbidden)
-    monkeypatch.setattr(BackgroundSemanticIndexer, "__init__", forbidden)
+    monkeypatch.setattr(SharedSemanticScheduler, "__init__", forbidden)
     monkeypatch.setattr(SemanticRepository, "_connect", forbidden)
     monkeypatch.setattr(SemanticSearchService, "search", forbidden)
     monkeypatch.setattr(SemanticSearchService, "sync", forbidden)

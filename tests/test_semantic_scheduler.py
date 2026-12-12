@@ -11,7 +11,6 @@ import pytest
 from app.core.config import Settings
 from app.repositories.semantic import SemanticRepository
 from app.repositories.semantic_binding import ExpectedIndexBinding
-from app.services.indexer import BackgroundSemanticIndexer
 from app.services.knowledge_spaces import (
     Capability,
     Dialect,
@@ -509,19 +508,6 @@ def test_shutdown_signals_all_before_active_boundary_and_racing_enqueue(tmp_path
     finally:
         owner.release.set()
         scheduler.shutdown()
-
-
-def test_legacy_external_executor_is_not_closed(tmp_path):
-    executor = ThreadPoolExecutor(max_workers=1)
-    indexer = BackgroundSemanticIndexer(lambda event: "done", executor=executor)
-    try:
-        assert indexer.start()
-        assert indexer.wait(3) == "done"
-        indexer.shutdown()
-        assert executor.submit(lambda: "still owned by process").result(3) == "still owned by process"
-    finally:
-        indexer.shutdown()
-        executor.shutdown()
 
 
 def test_real_e3_owners_share_lazy_e2_and_cleanup_leases(tmp_path, shared):
