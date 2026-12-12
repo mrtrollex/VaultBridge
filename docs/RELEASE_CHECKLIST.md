@@ -16,6 +16,90 @@ Never reuse a published tag; historical procedures below do not authorize repeat
 Catalog image versions update automatically; form/migration changes and live lifecycle proof are
 separate work. A failed or required-but-unavailable gate remains incomplete.
 
+## v2.0.0 published image verification
+
+**RELEASE VERIFIED · 2026-12-12 UTC.** [GitHub's latest stable release](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0)
+was published at 18:26:17 UTC. Its description retains the earlier preparation wording.
+The annotated tag peels to `4065c83285bc08e50cced9d155b716a21279f090`, with the same
+tree as reviewed checkout `258bb0055f79813b5d40e222a5ade8918f13258f`.
+[CI](https://github.com/mrtrollex/VaultBridge/actions/runs/49009712239) passed python,
+dashboard-e2e and docker. [Publication](https://github.com/mrtrollex/VaultBridge/actions/runs/49009921002)
+passed source verification, build and push, and stable alias reconciliation on that release SHA.
+The published manifest job reported the index below.
+
+| GHCR object | SHA-256 |
+| --- | --- |
+| `ghcr.io/mrtrollex/vaultbridge` OCI index | `831c549773e2acb7be660cfad993fbff10a75a9796c4642eb342bc4bb62f6152` |
+| linux/amd64 manifest | `310f10408eb08ab3772b6602122b9595d4cf45962589e4d28774742aa525bb7b` |
+| Configuration | `cb23098c86848cd92269684af3ee8086b78b6d10dc74f2557ced73687575667a` |
+
+An anonymous Docker pull by index digest with an empty client configuration succeeded.
+Independent anonymous pull-scope GHCR reads verified the SHA-256 of each object against
+its reference. The index had one runnable platform. Docker matched the index ID, all ten
+ordered rootfs DiffIDs, user `568:568` and configuration labels. OCI source and URL were
+`https://github.com/mrtrollex/VaultBridge`, revision was the peeled SHA, version was
+`v2.0.0`, title was VaultBridge, license was MIT and creation time was 18:32:51.240 UTC.
+All 99 files under the image's `/app/app` matched the release Git blobs byte for byte.
+The release pyproject, application, FastAPI and MCP versions agreed on `2.0.0`.
+
+### Tag readback
+
+All 26 listed GHCR tags resolved anonymously. Hashing the returned manifests gave
+the stable index for `2.0.0`, `2.0`, `2` and `latest`. The earlier G2 observations
+still matched for the following tags.
+
+| Preserved tags | Index SHA-256 |
+| --- | --- |
+| `2.0.0-rc.1` | `6f9cf37944044c98d24f559c77c6a8f91cb448f5453e483442fb718bf0b7f9c6` |
+| `1.6.0`, `1.6`, `1` | `f1f94e9e0d51b2225a88045b742695635527fc4ed062d7d5ead82ccf09f7d497` |
+
+All 13 v1 Git release tags matched local commit targets. The other exact GHCR tags
+matched the historical digests in this ledger or the original publication logs for
+[1.2.1](https://github.com/mrtrollex/VaultBridge/actions/runs/35507290152),
+[1.4.0-rc.1](https://github.com/mrtrollex/VaultBridge/actions/runs/38045669465)
+and [1.5.0-rc.1](https://github.com/mrtrollex/VaultBridge/actions/runs/43269828552).
+Minor aliases 1.0 through 1.5 matched their latest stable patch, including 1.2.1 for 1.2.
+
+### Bounded stable smoke
+
+Native Ubuntu 26.04 WSL2 dockerd 29.1.3, linux/amd64, exact digest, no published
+ports, dropped capabilities, two CPUs, 3 GiB limit, disposable tmpfs vault and data.
+The first offline attempt without a mount receipt returned 503 for a valid read.
+With a matching receipt the read succeeded, but offline startup with an empty model
+cache left the semantic index in error and readiness at 503.
+
+For the passing runs, the disposable harness compared two same-container mount
+observations before starting Uvicorn and allowed normal model download with an empty
+vault. This fixture procedure does not authorize automatic receipt approval in service.
+Within the 165-second probe limit, liveness and readiness returned 200 and health
+reported semantic search available. After sync, the probe added one synthetic note.
+Missing and invalid credentials returned 401, and a random valid key read the exact
+content over loopback REST. With MCP HTTP enabled and writes disabled, anonymous
+access returned 401, initialization reported 2.0.0, tools included read_note and
+excluded create_note, and read_note returned the marker. Clean stop exited 0 without
+OOM. Containers and temporary data were gone at final inspection. The pulled image
+remains cached. No stable migration or semantic ranking suite ran.
+
+### Qualification carried forward
+
+- [G1 local RC1](evidence/vb-161g1/README.md) owns the v1.6.0 and development
+  migration and rollback checks with deterministic embeddings.
+- G2 tested the [published RC1](https://github.com/mrtrollex/VaultBridge/actions/runs/48994709947)
+  on native WSL Docker. The retained local G2 bundle passed its checksum check.
+  It records v1.6.0 import, real MiniLM-L12-v2 semantic ranking, reuse of both
+  384-dimensional embedding rows, capture and restart. The ONNX SHA-256 was
+  `634d0f66c29dc934c8fa72b8a4fe91dd4d420a22f1d82a241058d4316e659a99`.
+- RC1 failed TrueNAS storage preflight. The [owner's G3 probe](evidence/vb-161g3/README.md)
+  verified stable, distinct ZFS identities through restart and recreation on the
+  unpublished RC2 candidate. Direct readback of `app/core/storage_identity.py` from
+  that retained OCI index and the published stable image matched the release source
+  at SHA-256 `0701178903db9c7ade92b39b0a6c7ea955dd25b139ea4857542892b3b7f33cc2`.
+  This confirms inclusion of the reviewed descriptor-based ZFS fallback.
+
+The [owner exception](adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200)
+still applies. Stable TrueNAS service behavior, installed app lifecycle, appliance
+reboot and pool import remain unverified. No deployment or catalog change occurred.
+
 ## v1.6.0 preparation
 
 The [candidate release notes](V160_RELEASE_NOTES.md) cover the delivered Dashboard, legacy upgrade,
