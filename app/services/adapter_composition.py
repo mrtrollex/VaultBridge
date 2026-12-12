@@ -52,7 +52,7 @@ def validate_private_operations(operations, *, settings=None, **raw_owners):
     if (registry._storage_checks is None
             and any(type(registry._owners.get(d.space_id)) is not SpaceOwners for d in registry._definitions)):
         raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
-    if settings is not None and settings.knowledge_spaces_json is not None:
+    if settings is not None and (settings.knowledge_spaces_json is not None or settings._managed):
         from app.services.space_admission import ScopedOperationAdmission
         configured = {definition.space_id: definition for definition in settings._knowledge_space_definitions}
         if (type(operations._admission) is not ScopedOperationAdmission

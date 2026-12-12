@@ -32,6 +32,10 @@
       </form>
       <div id="account" hidden>
         <p>Signed in as <strong id="account-username"></strong></p>
+        <nav aria-label="Administration">
+          <a href="./settings">Settings</a>
+          <a href="./integrations">Integrations</a>
+        </nav>
         <form id="password" method="post">
           <label>Current password <input name="current" type="password" maxlength="256" autocomplete="current-password" required></label>
           <label>New password <input name="password" type="password" minlength="15" maxlength="256" autocomplete="new-password" required></label>

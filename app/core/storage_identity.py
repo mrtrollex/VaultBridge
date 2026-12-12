@@ -28,6 +28,29 @@ def ordinary_directory(path: Path):
     return info
 
 
+def directory_writable(path: Path) -> bool:
+    """Check proposed Markdown creation without adding a probe file to the vault."""
+    try:
+        ordinary_directory(path)
+        if os.name != "nt":
+            return os.access(path, os.W_OK | os.X_OK)
+        from ctypes.wintypes import BOOL, DWORD, HANDLE, LPCWSTR
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = kernel.CreateFileW
+        create.argtypes = (LPCWSTR, DWORD, DWORD, ctypes.c_void_p, DWORD, DWORD, HANDLE)
+        create.restype = HANDLE
+        # FILE_ADD_FILE and FILE_ADD_SUBDIRECTORY on an existing ordinary directory.
+        handle = create(str(path), 0x6, 0x7, None, 3, 0x02200000, None)
+        if handle == ctypes.c_void_p(-1).value:
+            return False
+        kernel.CloseHandle.argtypes = (HANDLE,)
+        kernel.CloseHandle.restype = BOOL
+        return bool(kernel.CloseHandle(handle))
+    except (OSError, StorageUnavailableError):
+        return False
+
+
 class _StatxTimestamp(ctypes.Structure):
     _fields_ = [("seconds", ctypes.c_int64), ("nanoseconds", ctypes.c_uint32), ("reserved", ctypes.c_int32)]
 

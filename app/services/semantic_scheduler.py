@@ -177,7 +177,7 @@ class SharedSemanticScheduler:
         # E1 validates index identity/compatibility before preparation; E3 repeats
         # root/database/signature/generation validation at every resumed step.
 
-    def start(self, *, startup: bool = False) -> None:
+    def start(self, *, startup: bool = False, activation_gate=None) -> None:
         with self._condition:
             if self._closed:
                 raise RuntimeError("Semantic scheduler is shut down")
@@ -191,7 +191,14 @@ class SharedSemanticScheduler:
                 for entry in self._owners.values():
                     entry.full_needed = True
             self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vaultbridge-shared-sync")
-            self._future = self._executor.submit(self._run)
+            if activation_gate is None:
+                self._future = self._executor.submit(self._run)
+            else:
+                self._future = self._executor.submit(self._run_after_activation, activation_gate)
+
+    def _run_after_activation(self, gate):
+        gate.wait()
+        self._run()
 
     def _canonical_entry(self, binding, path):
         entry = self._entry(binding)  # Authorization precedes path/owner access.

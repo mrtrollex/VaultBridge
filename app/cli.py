@@ -1357,10 +1357,9 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     try:
         configure_application_logging()
         maintenance = args.action in {"status", "index", "index_check", "index_rebuild", "reindex"}
-        if maintenance and settings is None and "KNOWLEDGE_SPACES_JSON" in os.environ:
-            # A named maintenance invocation must not even resolve configured roots.
-            raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
-        app_settings = settings or Settings.from_env()
+        from app.services.workspace_settings import bootstrap_settings, select_configuration
+
+        app_settings = select_configuration(bootstrap_settings(settings, maintenance=maintenance))
         if maintenance:
             app_settings.require_legacy_composition()
         configured = True

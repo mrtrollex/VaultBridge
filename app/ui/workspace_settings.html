@@ -1,0 +1,91 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>VaultBridge configuration</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./workspace-settings.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-header__identity"><h1>VaultBridge</h1></div>
+    <nav aria-label="Administration">
+      <a href="./">Account</a>
+      <a href="./settings">Settings</a>
+      <a href="./integrations">Integrations</a>
+    </nav>
+  </header>
+  <main class="main-content workspace-management">
+    <section class="panel" aria-labelledby="heading">
+      <h2 id="heading">Settings</h2>
+      <p id="status" role="status">Checking administrator session…</p>
+      <a id="signin" href="./" hidden>Open administrator account</a>
+      <div id="management" hidden>
+        <p id="revisions"></p>
+        <div id="import" hidden>
+          <label id="baseline-label">Previous installation
+            <select id="baseline">
+              <option value="v1.6.0">v1.6.0 release</option>
+              <option value="development">VB-161B / VB-161C development baseline</option>
+            </select>
+          </label>
+          <pre id="preview"></pre>
+          <label><input id="confirm-mounts" type="checkbox"> I confirm the resolved paths and mount allowlist</label>
+          <button type="button" id="import-button">Save imported configuration</button>
+        </div>
+        <div id="settings" hidden>
+          <h3>Workspaces</h3>
+          <div id="workspaces"></div>
+          <details>
+            <summary>Attach a workspace</summary>
+            <form id="attach" method="post">
+              <label>New workspace ID <input name="space_id" maxlength="64" required></label>
+              <label>Display name <input name="label" maxlength="128"></label>
+              <label>Vault directory <select name="root" class="operator-mount" required></select></label>
+              <label>Semantic storage directory <select name="semantic_data_path" class="operator-mount" required></select></label>
+              <button type="submit">Add to draft</button>
+            </form>
+          </details>
+          <h3>Features</h3>
+          <div id="features"></div>
+          <button type="button" id="save">Validate and save settings</button>
+        </div>
+        <div id="integrations" hidden>
+          <h3>Machine credentials</h3>
+          <p id="credential-source"></p>
+          <h3>MCP HTTP</h3>
+          <label>Allowed Hosts, one exact value per line <textarea id="hosts" rows="3"></textarea></label>
+          <label>Allowed Origins, one exact origin per line <textarea id="origins" rows="3"></textarea></label>
+          <button type="button" id="save-rules">Validate and save rules</button>
+          <h3>Machine permissions</h3>
+          <p id="permission-summary"></p>
+          <details>
+            <summary>Workspace and operation grants</summary>
+            <pre id="machine-permissions"></pre>
+          </details>
+          <div id="grants"></div>
+          <label>Current administrator password
+            <input id="current" type="password" maxlength="256" autocomplete="current-password">
+          </label>
+          <button type="button" id="provision">Generate machine key</button>
+          <p id="key-result" hidden>
+            Copy this key now. The server stores its verifier.
+            <input id="key" type="text" readonly autocomplete="off" spellcheck="false">
+          </p>
+          <button type="button" id="retain">Retain access</button>
+          <button type="button" id="dismiss">Dismiss access review</button>
+          <button type="button" id="expand">Approve selected operations</button>
+        </div>
+        <div id="activation" hidden>
+          <h3>Activation</h3>
+          <button type="button" id="activate">Activate at next restart</button>
+          <button type="button" id="discard">Discard saved revision</button>
+          <button type="button" id="recover">Load previous revision into saved settings</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

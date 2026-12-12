@@ -1,0 +1,342 @@
+﻿const get = id => document.getElementById(id);
+const integration = window.location.pathname.endsWith("/integrations");
+const accountChannel = "vaultbridge.admin-account.v1";
+const features = {
+  automatic_indexing: "Automatic indexing",
+  semantic_watch_enabled: "File watching",
+  mcp_http_enabled: "MCP HTTP",
+  mcp_write_enabled: "MCP writes",
+  dashboard_quick_capture_enabled: "Quick Capture",
+};
+const capabilities = {
+  read_note: "Read notes", list_notes: "List notes", literal_search: "Literal search",
+  semantic_retrieval: "Semantic search", relationships: "Relationships", hygiene: "Knowledge Hygiene",
+  knowledge_query: "Knowledge Query", duplicate_candidates: "Duplicate candidates", capture: "Capture",
+  promotion: "Capture promotion", create_note: "Create notes", append_note: "Append to notes",
+  update_note_section: "Update note sections",
+};
+const errors = {
+  invalid_storage_binding: "Storage verification failed. Check the operator-confirmed directories and repository bindings.",
+  mount_confirmation_required: "The preview changed. Reload the resolved configuration and confirm it again.",
+  storage_identity_changed: "A directory no longer matches its saved storage identity.",
+  exact_mcp_rules_required: "Enter exact Hosts and Origins to change these MCP HTTP rules.",
+  workspace_binding_changed: "Detach the workspace and use a new identity for different storage.",
+  default_identity_reserved: "The original default identity is reserved.",
+  retired_workspace: "This workspace identity has been retired.",
+  workspace_read_only: "The selected vault cannot grant write access.",
+  previous_revision_contains_retired_workspace: "The previous revision contains a retired workspace.",
+  configuration_changed: "Another request saved newer settings. Review the refreshed settings.",
+  invalid_credentials: "Check your administrator password.",
+  state_unavailable: "Application state is unavailable. Check the state database and continuity file on the host.",
+};
+let csrf;
+let snapshot;
+let draft;
+let busy = false;
+let refreshing = false;
+let refreshRequested = false;
+let generation = 0;
+
+get("heading").textContent = integration ? "Integrations" : "Settings";
+document.title = `VaultBridge ${get("heading").textContent}`;
+
+async function request(action, data) {
+  const post = data !== undefined;
+  const response = await fetch("./api/" + action, {
+    method: post ? "POST" : "GET", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: {
+      "X-VaultBridge-Account-Request": "1",
+      ...(csrf ? {"X-VaultBridge-Account-CSRF": csrf} : {}),
+      ...(post ? {"Content-Type": "application/json"} : {}),
+    },
+    ...(post ? {body: JSON.stringify(data)} : {}),
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(errors[result.detail] ?? result.detail ?? "The request failed.");
+  return result;
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function field(parent, title, control) {
+  const label = element("label", title + " ");
+  label.append(control);
+  parent.append(label);
+}
+
+function checkbox(parent, title, checked, onChange) {
+  const control = element("input");
+  control.type = "checkbox";
+  control.checked = checked;
+  control.onchange = () => onChange(control.checked);
+  field(parent, title, control);
+  return control;
+}
+
+function selector(parent, title, values, value, onChange) {
+  const select = element("select");
+  for (const [id, label] of Object.entries(values)) {
+    const option = element("option", label);
+    option.value = id;
+    select.append(option);
+  }
+  select.value = value;
+  select.onchange = () => onChange(select.value);
+  field(parent, title, select);
+}
+
+function renderWorkspaces() {
+  const list = get("workspaces");
+  list.replaceChildren();
+  for (const space of draft.spaces) {
+    const panel = element("fieldset");
+    const id = space.space_id;
+    panel.append(element("legend", id));
+    const validation = snapshot.validation[id];
+    panel.append(element("p", (validation ?? "Awaiting validation") + " · " +
+      (snapshot.active?.spaces.some(item => item.space_id === id) ? "Active workspace" : "Pending workspace")));
+    panel.append(element("p", space.root), element("p", space.semantic_data_path));
+    const name = element("input");
+    name.maxLength = 128;
+    name.value = space.label ?? "";
+    name.oninput = () => {
+      if (name.value) space.label = name.value;
+      else delete space.label;
+    };
+    field(panel, "Display name", name);
+    selector(panel, "Read", {allow: "Allowed", deny: "Denied"}, space.read, value => { space.read = value; });
+    selector(panel, "Write", {allow: "Allowed", deny: "Denied"}, space.write, value => { space.write = value; });
+    checkbox(panel, "Semantic index", space.indexing === "enabled", enabled => {
+      space.indexing = enabled ? "enabled" : "disabled";
+    });
+    const policies = element("details");
+    policies.append(element("summary", "Workspace capabilities"));
+    for (const [id, title] of Object.entries(capabilities)) {
+      checkbox(policies, title, space.capabilities.includes(id), enabled => {
+        space.capabilities = enabled ? [...space.capabilities, id] : space.capabilities.filter(value => value !== id);
+      });
+    }
+    for (const [id, title] of Object.entries({obsidian_wikilink: "Obsidian links", markdown_link: "Markdown links"})) {
+      checkbox(policies, title, space.dialects.includes(id), enabled => {
+        space.dialects = enabled ? [...space.dialects, id] : space.dialects.filter(value => value !== id);
+      });
+    }
+    panel.append(policies);
+    const detach = element("button", "Detach from draft");
+    detach.type = "button";
+    detach.onclick = () => {
+      draft.spaces = draft.spaces.filter(item => item !== space);
+      renderWorkspaces();
+    };
+    panel.append(detach);
+    list.append(panel);
+  }
+  if (!draft.spaces.length) list.append(element("p", "No workspaces are attached."));
+}
+
+function renderGrants() {
+  const grants = get("grants");
+  grants.replaceChildren();
+  for (const grant of snapshot.expansion ?? []) {
+    const label = `${grant.workspace} / ${grant.transport.toUpperCase()} / ${grant.operation}`;
+    const control = checkbox(grants, label, false, () => {});
+    control.value = JSON.stringify(grant);
+  }
+  get("expand").disabled = !grants.querySelector("input");
+}
+
+function render() {
+  const {active, saved, preview, queued, error, previous, mode} = snapshot;
+  draft = structuredClone(saved ?? active);
+  get("management").hidden = false;
+  get("revisions").textContent = [
+    active ? `Active revision ${active.number}.` : "Deployment configuration is active.",
+    saved ? `Saved revision ${saved.number}.` : "",
+    queued ? "Restart VaultBridge from its host or container to activate the saved revision." : "",
+    error ? `Activation rejected (${error}).` : "",
+  ].filter(Boolean).join(" ");
+  get("import").hidden = !preview;
+  get("baseline").value = snapshot.baseline;
+  get("baseline").disabled = snapshot.baseline_fixed;
+  get("baseline-label").hidden = mode === "fresh";
+  get("confirm-mounts").checked = false;
+  get("settings").hidden = integration || !draft;
+  get("integrations").hidden = !integration || !draft;
+  get("activation").hidden = !draft;
+  get("activate").disabled = !saved || queued;
+  get("discard").hidden = !saved;
+  get("recover").hidden = !previous;
+  if (preview) {
+    get("preview").textContent = JSON.stringify({
+      workspaces: preview.spaces, features: preview.features, mount_allowlist: preview.mounts,
+      machine_permissions: preview.permissions, mcp_tools: preview.tools, validation: snapshot.validation,
+    }, null, 2);
+    return;
+  }
+  if (!draft) return;
+  for (const select of document.querySelectorAll(".operator-mount")) {
+    select.replaceChildren(element("option", ""));
+    for (const path of snapshot.operator_mounts) select.append(element("option", path));
+  }
+  renderWorkspaces();
+  get("features").replaceChildren();
+  for (const [name, title] of Object.entries(features)) {
+    checkbox(get("features"), title, draft.features[name], enabled => { draft.features[name] = enabled; });
+  }
+  get("hosts").value = draft.hosts.join("\n");
+  get("origins").value = draft.origins.join("\n");
+  get("credential-source").textContent = draft.external_keys ? "Operator-managed machine keys."
+    : draft.provisioned ? "Application-managed machine key." : "No machine key is provisioned.";
+  get("provision").hidden = mode !== "fresh" || draft.external_keys || active?.provisioned;
+  get("retain").hidden = mode === "fresh" || snapshot.decisions.length > 0;
+  get("dismiss").hidden = get("retain").hidden;
+  const mcp = draft.features.mcp_http_enabled && draft.mcp_rules_approved && (draft.external_keys || draft.provisioned);
+  get("permission-summary").textContent = mcp ? "This revision meets the MCP HTTP configuration requirements."
+    : "MCP HTTP requires enablement, machine credentials and exact Host and Origin rules.";
+  get("machine-permissions").textContent = JSON.stringify({
+    grants: draft.permissions, tools: draft.tools, decisions: snapshot.decisions,
+  }, null, 2);
+  renderGrants();
+}
+
+function clear() {
+  generation++;
+  csrf = snapshot = draft = undefined;
+  get("management").hidden = true;
+  get("preview").textContent = "";
+  get("workspaces").replaceChildren();
+  get("machine-permissions").textContent = "";
+  get("grants").replaceChildren();
+  get("hosts").value = get("origins").value = get("key").value = get("current").value = "";
+  get("key-result").hidden = true;
+}
+
+async function refresh() {
+  if (document.hidden || busy) return;
+  if (refreshing) {
+    refreshRequested = true;
+    return;
+  }
+  refreshing = true;
+  const current = generation;
+  const baseline = get("baseline").value;
+  try {
+    const session = await request("status");
+    if (current !== generation) return;
+    if (session.phase !== "account") {
+      clear();
+      get("signin").hidden = false;
+      get("status").textContent = "Sign in as the administrator to manage VaultBridge.";
+      return;
+    }
+    csrf = session.csrf;
+    const result = await request("configuration?baseline=" + encodeURIComponent(baseline));
+    if (current !== generation) return;
+    snapshot = result;
+    get("status").textContent = "";
+    get("signin").hidden = true;
+    render();
+  } catch (error) {
+    if (current === generation) {
+      clear();
+      get("status").textContent = error.message;
+    }
+  } finally {
+    refreshing = false;
+    if (refreshRequested) {
+      refreshRequested = false;
+      if (current !== generation || baseline !== get("baseline").value) void refresh();
+    }
+  }
+}
+
+async function mutate(action, data = {}) {
+  if (busy || !snapshot || document.hidden) return;
+  const current = generation;
+  busy = true;
+  get("key").value = "";
+  get("key-result").hidden = true;
+  get("status").textContent = "Validating…";
+  try {
+    const result = await request(action, {...data, serial: snapshot.serial});
+    if (current !== generation) return;
+    snapshot = result;
+    render();
+    get("status").textContent = "Changes saved.";
+    if (result.machine_key) {
+      get("key").value = result.machine_key;
+      get("key-result").hidden = false;
+      get("key").select();
+      delete result.machine_key;
+    }
+  } catch (error) {
+    if (current === generation) get("status").textContent = error.message;
+  } finally {
+    busy = false;
+    get("current").value = "";
+    if (current !== generation) void refresh();
+  }
+}
+
+function lines(id) {
+  return get(id).value.split("\n").map(line => line.trim()).filter(Boolean);
+}
+
+function save() {
+  const {spaces, features} = draft;
+  const mounts = [...new Set(spaces.flatMap(space => [space.root, space.semantic_data_path]))].sort();
+  return mutate("save", {spaces, features, hosts: lines("hosts"), origins: lines("origins"), mounts});
+}
+
+get("baseline").onchange = () => void refresh();
+get("import-button").onclick = () => {
+  if (!get("confirm-mounts").checked) {
+    get("status").textContent = "Confirm the mount allowlist before importing.";
+    return;
+  }
+  void mutate("import", {
+    baseline: get("baseline").value, mounts: snapshot.preview.mounts, preview_token: snapshot.preview_token,
+  });
+};
+get("attach").onsubmit = event => {
+  event.preventDefault();
+  const space = Object.fromEntries(new FormData(event.currentTarget));
+  if (!space.label) delete space.label;
+  draft.spaces.push({
+    ...space, read: "allow", write: "deny", indexing: "enabled",
+    dialects: ["obsidian_wikilink", "markdown_link"], capabilities: Object.keys(capabilities),
+  });
+  event.currentTarget.reset();
+  renderWorkspaces();
+};
+get("save").onclick = get("save-rules").onclick = () => void save();
+get("activate").onclick = () => void mutate("activate");
+get("discard").onclick = () => void mutate("discard");
+get("recover").onclick = () => void mutate("recover_configuration");
+get("provision").onclick = () => void mutate("provision", {current: get("current").value});
+for (const decision of ["retain", "dismiss", "expand"]) {
+  get(decision).onclick = () => void mutate("permissions", {
+    decision, current: get("current").value,
+    grants: decision === "expand" ? [...get("grants").querySelectorAll(":checked")].map(input => JSON.parse(input.value)) : [],
+  });
+}
+
+if (window.isSecureContext && window.top === window.self && "BroadcastChannel" in window) {
+  const changes = new BroadcastChannel(accountChannel);
+  changes.addEventListener("message", event => {
+    if (event.data === "changing") clear();
+    if (event.data === "settled") void refresh();
+  });
+  window.addEventListener("pagehide", clear);
+  window.addEventListener("pageshow", () => void refresh());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clear();
+    else void refresh();
+  });
+} else {
+  get("status").textContent = "Use VaultBridge's configured HTTPS address in a supported browser.";
+}

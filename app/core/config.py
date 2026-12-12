@@ -70,6 +70,14 @@ class Settings(BaseModel):
         exclude=True,
     )
     _knowledge_space_definitions: tuple[KnowledgeSpaceDefinition, ...] | None = PrivateAttr(default=None)
+    _managed: bool = PrivateAttr(default=False)
+    _managed_revision: int | None = PrivateAttr(default=None)
+    _machine_key_verifier: bytes | None = PrivateAttr(default=None)
+    _machine_permissions: dict | None = PrivateAttr(default=None)
+    _machine_tools: frozenset[str] | None = PrivateAttr(default=None)
+    _automatic_indexing: bool = PrivateAttr(default=True)
+    _implicit_layout: bool = PrivateAttr(default=False)
+    _managed_storage_receipts: dict | None = PrivateAttr(default=None)
     storage_identity_file: Path | None = Field(default=None, alias="STORAGE_IDENTITY_FILE", repr=False, exclude=True)
     app_state_path: Path | None = Field(default=None, alias="APP_STATE_PATH")
     app_state_guard_path: Path | None = Field(default=None, alias="APP_STATE_GUARD_PATH")
@@ -135,6 +143,11 @@ class Settings(BaseModel):
         """Fence unsupported named maintenance and legacy raw-owner composition."""
         if self.knowledge_spaces_json is not None:
             raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
+        if self._managed and not any(
+            item.space_id.value == "default" and item.policy.indexing == "enabled"
+            for item in self._knowledge_space_definitions
+        ):
+            raise SpaceError("indexing_disabled")
 
     @field_validator("vault_path", "semantic_data_path", mode="before")
     @classmethod

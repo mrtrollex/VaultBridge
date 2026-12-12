@@ -1,3 +1,4 @@
+import re
 from contextlib import ExitStack
 
 import pytest
@@ -8,6 +9,7 @@ from app.main import create_app
 from app.services.account_state import AccountStore
 from tests.e2e.named_server import certificate, serve
 from tests.test_local_account import NEW, PASSWORD, USER
+from tests.test_public_space_composition import backend  # noqa: F401
 
 
 @pytest.mark.parametrize("prefix", ["", "/proxy"], ids=["root-https", "prefix-https"])
@@ -83,3 +85,66 @@ def test_account_wizard_login_tabs_history_and_password_change(new_context, tmp_
         expect(page.locator("#login")).to_be_visible()
         expect(page.locator("#account-username")).to_be_empty()
         login(second, NEW)
+
+
+def test_managed_settings_import_and_integrations_under_proxy(new_context, tmp_path, backend):  # noqa: F811
+    from tests.storage_confirmation import confirmed_storage
+    from tests.test_local_account import claim, sign_in
+
+    for directory in ("vault", "index", "state", "guard"):
+        (tmp_path / directory).mkdir()
+    cert, key = certificate(tmp_path)
+    prefix = "/proxy"
+    tokens = []
+
+    def app_for_port(port):
+        settings = Settings(
+            vault_path=tmp_path / "vault", semantic_data_path=tmp_path / "index",
+            app_state_path=tmp_path / "state", app_state_guard_path=tmp_path / "guard",
+            account_https_origin=f"https://127.0.0.1:{port}",
+            storage_identity_file=confirmed_storage(
+                tmp_path / "storage.json", tmp_path / "vault", tmp_path / "index",
+            ),
+            mcp_http_enabled=False,
+            semantic_model="e6-test",
+        )
+        store = AccountStore(settings)
+        claim(store, store.issue_proof("fresh"))
+        tokens.append(sign_in(store))
+        app = create_app(settings=settings)
+
+        async def route(scope, receive, send):
+            if scope["type"] == "http" and scope["path"].startswith(prefix + "/"):
+                scope = {**scope, "root_path": prefix}
+            await app(scope, receive, send)
+
+        return route
+
+    with ExitStack() as stack:
+        port = stack.enter_context(serve(None, cert, key, app_for_port=app_for_port))
+        origin = f"https://127.0.0.1:{port}"
+        context = new_context(ignore_https_errors=True, viewport={"width": 320, "height": 780})
+        stack.callback(context.close)
+        page = context.new_page()
+        page.goto(origin + prefix + "/ui/account/settings")
+        expect(page.get_by_role("link", name="Open administrator account")).to_be_visible()
+        context.add_cookies([{
+            "name": "__Host-vaultbridge-admin", "value": tokens.pop(), "url": origin,
+            "httpOnly": True, "secure": True, "sameSite": "Strict",
+        }])
+        page.reload()
+        expect(page.locator("#preview")).to_contain_text("mount_allowlist")
+        page.get_by_label("I confirm the resolved paths and mount allowlist").check()
+        page.get_by_role("button", name="Save imported configuration").click()
+        expect(page.locator("#revisions")).to_contain_text("Saved revision")
+        page.locator("#workspaces").get_by_label("Display name").fill("Personal")
+        page.get_by_role("button", name="Validate and save settings").click()
+        expect(page.locator("#status")).to_have_text("Changes saved.")
+        page.get_by_role("link", name="Integrations").click()
+        expect(page.get_by_role("heading", name="Machine credentials")).to_be_visible()
+        page.get_by_label("Current administrator password").fill(PASSWORD)
+        page.get_by_role("button", name="Generate machine key").click()
+        expect(page.locator("#key")).to_have_value(re.compile(r"[A-Za-z0-9_-]{43}"))
+        page.get_by_role("button", name="Activate at next restart").click()
+        expect(page.locator("#revisions")).to_contain_text("Restart VaultBridge")
+        assert page.evaluate("document.documentElement.scrollWidth") == 320

@@ -1,0 +1,178 @@
+{
+  "purpose": "VB-161D focused qualification on identical executable source bytes",
+  "focused_runs": [
+    {
+      "source": {
+        "head": "4100e5bb5e1d855dcccddccc42912fbe19e49e18",
+        "raw_app_tests_scripts_sha256": "7f0582d94d98de470515f83eafae029d5ce88933384061355d24900c269a20af",
+        "file_count": 291
+      },
+      "system": "Windows",
+      "wsl": false,
+      "kernel": "11",
+      "filesystem": "NTFS",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.63.0",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.10",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_mcp_http.py",
+        "tests/test_knowledge_spaces.py",
+        "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+        "tests/e2e/test_local_account.py"
+      ],
+      "start": "2026-12-11T16:25:25.103583+00:00",
+      "end": "2026-12-11T16:26:42.919302+00:00",
+      "elapsed_seconds": 77.805,
+      "counts": {
+        "passed": 214,
+        "failed": 0,
+        "skipped": 5
+      },
+      "exit_code": 0,
+      "skipped_cases": [
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[root]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[data]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[data_child]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[sidecar]",
+          "reason": "Native symlink unavailable: OSError"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_symlink_aliases[broken_data]",
+          "reason": "Native symlink unavailable: OSError"
+        }
+      ]
+    },
+    {
+      "source": {
+        "head": "4100e5bb5e1d855dcccddccc42912fbe19e49e18",
+        "raw_app_tests_scripts_sha256": "7f0582d94d98de470515f83eafae029d5ce88933384061355d24900c269a20af",
+        "file_count": 291
+      },
+      "system": "Linux",
+      "wsl": true,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext2/ext3",
+      "tools": {
+        "pytest": "8.4.2",
+        "mcp": "2.3.0",
+        "playwright": "1.65.2",
+        "fastembed": "0.8.0"
+      },
+      "python": "3.12.15",
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "--browser=chromium",
+        "tests/test_workspace_settings.py",
+        "tests/test_local_account.py",
+        "tests/test_vb161b_runtime.py",
+        "tests/test_mcp_http.py",
+        "tests/test_knowledge_spaces.py",
+        "tests/test_mcp_read_input_security.py::test_resource_rejection_stops_before_sdk_handler",
+        "tests/e2e/test_local_account.py"
+      ],
+      "start": "2026-12-11T16:25:32.065531+00:00",
+      "end": "2026-12-11T16:25:58.913087+00:00",
+      "elapsed_seconds": 26.848,
+      "counts": {
+        "passed": 214,
+        "failed": 0,
+        "skipped": 5
+      },
+      "exit_code": 0,
+      "skipped_cases": [
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[case]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[junction]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_windows_native_root_aliases[short_name]",
+          "reason": "Windows native aliases"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_dangling_junction_semantic_data_is_rejected[suffix0]",
+          "reason": "Windows dangling junction semantics"
+        },
+        {
+          "case": "tests.test_knowledge_spaces::test_dangling_junction_semantic_data_is_rejected[suffix1]",
+          "reason": "Windows dangling junction semantics"
+        }
+      ]
+    }
+  ],
+  "read_only_storage": {
+    "linux": "WSL tested an OS-enforced nonwritable vault directory and a separate writable index directory",
+    "windows": "The workflow test injects denied write access; native Windows exercises reparse and storage identity checks",
+    "docker": "A disposable Linux container imported the final repository's storage check from a read-only source mount",
+    "docker_probe": {
+      "readonly_mount": true,
+      "vault_writable": false,
+      "independent_index_storage_writable": true
+    }
+  },
+  "deployment_inputs": {
+    "compose": {
+      "sha256": "4bf83db0d1458c5d59969052bb7c6a477cb7f33bf5d1e0a827159f5efc4ed1d4",
+      "paths": {
+        "VAULT_PATH": "/vault",
+        "SEMANTIC_DATA_PATH": "/vault/.obsidian-chatgpt-data"
+      },
+      "effective_defaults": {
+        "MCP_HTTP_ENABLED": false,
+        "MCP_WRITE_ENABLED": false,
+        "SEMANTIC_WATCH_ENABLED": false
+      },
+      "probe": "docker compose config --format json with disposable interpolation values"
+    },
+    "catalog": {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_truenas_package.py",
+        "tests/test_truenas_mcp_preparation.py"
+      ],
+      "counts": {
+        "passed": 85,
+        "failed": 0,
+        "skipped": 0
+      },
+      "boundary": "Local package-source and rendering checks"
+    }
+  }
+}

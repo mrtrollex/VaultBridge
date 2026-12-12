@@ -31,7 +31,10 @@ def get_vault_service(request: Request) -> VaultService:
 
 
 def get_space_operations(request: Request) -> SpaceOperations:
-    return request.app.state.space_operations
+    operations = request.app.state.space_operations
+    if getattr(request.state, "machine_authenticated", False):
+        return operations.for_machine(request.app.state.settings._machine_permissions, "rest")
+    return operations
 
 
 def get_semantic_search_service(request: Request) -> SemanticSearchService:
@@ -87,6 +90,8 @@ def require_auth(
         if validate_ui_session_token(token, settings):
             return
     verify_bearer_authorization(authorization, settings)
+    if request is not None:
+        request.state.machine_authenticated = True
 
 
 PROTECTED_ROUTE_DEPENDENCIES = (

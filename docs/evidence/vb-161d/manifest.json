@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-161d/review-remediation.md",
+      "sha256": "12ee612ec445df752ac0f11b34e96ed0c55ded218738a247205f4bc5234aa7ce",
+      "references": [
+        "docs/evidence/vb-161d/qualification.json",
+        "docs/evidence/vb-161d/remediation-qualification.json"
+      ]
+    },
+    {
+      "path": "docs/evidence/vb-161d/qualification.json",
+      "sha256": "81dbb547048238db1153833051c3adb9fdc8be7b05448e2e2a8f09c02a6723ef"
+    },
+    {
+      "path": "docs/evidence/vb-161d/remediation-qualification.json",
+      "sha256": "16b5e2db8ff5f55910068ac8795553427adbd0ea84c912a013ab02e138b64bb3"
+    }
+  ]
+}

@@ -164,7 +164,7 @@ def _runtime_owners(definition, settings, resource, default_storage, storage_che
         duplicates=duplicates, capture=CaptureService(vault), promotion=PromotionService(vault, candidates=duplicates),
         hygiene=KnowledgeHygieneService(vault_service=vault, relationship_service=relationships,
                                        duplicate_candidate_service=duplicates, semantic_search_service=semantic),
-        semantic=semantic, scheduler=RuntimeSpaceIndexLifecycle() if enabled else None,
+        semantic=semantic, scheduler=RuntimeSpaceIndexLifecycle() if enabled and settings._automatic_indexing else None,
         check_storage=guard,
     )
 
@@ -193,22 +193,32 @@ class SpaceRuntime(_PrivateImmutable):
         ):
             object.__setattr__(self, name, value)
 
-    def start(self):
+    def start(self, *, activate=None):
         with self._lifecycle:
             if self._state != "composed":
                 raise RuntimeError("Space runtime cannot be restarted")
             object.__setattr__(self, "_state", "starting")
+            gate = threading.Event() if activate is not None else None
             try:
                 if self.watcher is not None:
                     self.watcher.start()
                 if self.scheduler is not None and self._profile != "on_demand":
-                    self.scheduler.start(startup=True)
+                    if gate is None:
+                        self.scheduler.start(startup=True)
+                    else:
+                        self.scheduler.start(startup=True, activation_gate=gate)
+                if activate is not None:
+                    activate()
+                    gate.set()
                 self.admission.open()
                 object.__setattr__(self, "_state", "running")
             except BaseException:
                 # shutdown retries the SAME native generation; it never creates
                 # a replacement, even if watcher.start's own rollback failed.
                 try:
+                    if gate is not None:
+                        self.begin_shutdown()
+                        gate.set()
                     self.shutdown()
                 except BaseException:
                     pass  # Retain stopping/owners; preserve startup's interruption.
@@ -349,7 +359,8 @@ def compose_space_runtime(settings: Settings, *, verify_storage=False,
         # been issued. From here onward neither map nor bundles are replaced.
         object.__setattr__(registry, "_owners", MappingProxyType(owners))
         bindings = tuple(registry._binding(sid) for sid, owner in owners.items() if owner.scheduler is not None)
-        scheduler = SharedSemanticScheduler(registry, bindings) if bindings and profile != "maintenance" else None
+        scheduler = (SharedSemanticScheduler(registry, bindings)
+                     if bindings and profile != "maintenance" and settings._automatic_indexing else None)
         watcher = (SharedFilesystemWatcher(registry, bindings, scheduler=scheduler,
                                           debounce_seconds=settings.semantic_watch_debounce_seconds)
                    if scheduler is not None and profile == "serving" and settings.semantic_watch_enabled else None)

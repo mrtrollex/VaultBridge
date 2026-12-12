@@ -111,14 +111,25 @@ def health(
 def _default_health(runtime) -> HealthResponse:
     try:
         with runtime.operations._admit():
+            if DEFAULT_SPACE_ID not in runtime.registry._by_id:
+                raise SpaceError("unavailable_space")
             owners = runtime.operations._owners(runtime.registry._binding(DEFAULT_SPACE_ID))
+            if owners._definition.policy.indexing == "disabled":
+                return HealthResponse(
+                    ok=True, vault_exists=owners.vault.vault_exists(), semantic_index_ready=False,
+                    semantic_index_state="uninitialized", semantic_search_available=False,
+                    semantic_indexer_running=False, full_sync_required=False, indexed_notes=0,
+                    semantic_chunks=0, vault_notes=owners.vault.count_notes(), last_successful_sync=None,
+                )
             status = owners.semantic.health_status()
-            indexer = owners.scheduler.status()
+            indexer = owners.scheduler.status() if owners.scheduler is not None else None
             return HealthResponse(
                 ok=True, vault_exists=owners.vault.vault_exists(),
                 semantic_index_ready=status.state.value == "ready", semantic_index_state=status.state.value,
-                semantic_search_available=status.search_available, semantic_indexer_running=indexer.running,
-                full_sync_required=indexer.requires_full_sync, indexed_notes=status.indexed_notes,
+                semantic_search_available=status.search_available,
+                semantic_indexer_running=indexer is not None and indexer.running,
+                full_sync_required=indexer is not None and indexer.requires_full_sync,
+                indexed_notes=status.indexed_notes,
                 semantic_chunks=status.semantic_chunks, vault_notes=owners.vault.count_notes(),
                 last_successful_sync=status.last_successful_sync,
             )

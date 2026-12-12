@@ -68,6 +68,11 @@ class SpaceOperations:
     _resolver: SpacePolicyResolver = field(repr=False)
     _admission: ScopedOperationAdmission | None = field(default=None, repr=False)
 
+    def for_machine(self, permissions, transport):
+        if permissions is None:
+            return self
+        return SpaceOperations(SpacePolicyResolver(self._resolver._registry, permissions, transport), self._admission)
+
     def readable_spaces(self):
         return self._resolver.readable_metadata()
 

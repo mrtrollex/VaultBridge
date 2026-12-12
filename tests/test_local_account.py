@@ -285,9 +285,13 @@ os._exit(0)
 def test_missing_corrupt_or_overlapping_state_fails_closed(settings):
     store = AccountStore(settings)
     claim(store, store.issue_proof("fresh"))
+    continuity = store.guard.read_bytes()
     store.guard.unlink()
     with pytest.raises(AccountError, match="state_unavailable"):
         store.status(None)
+    with pytest.raises(AccountError, match="configuration_continuity_unavailable"):
+        store.recover(NEW.encode())
+    store.guard.write_bytes(continuity)
     store.recover(NEW.encode())
     store.database.write_bytes(b"invalid sqlite")
     with pytest.raises(AccountError, match="state_unavailable"):
