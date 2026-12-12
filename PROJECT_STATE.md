@@ -1,23 +1,12 @@
 # Current project state
 
-Snapshot 2026-12-12. [v1.6.0](docs/V160_RELEASE_NOTES.md) is the published baseline.
-[VB-161A through F](BACKLOG.md#vaultbridge-v20-product-consolidation) are merged and
-independently approved. Feature freeze applies. Published [RC1](docs/V200_RC1.md) passed G2
-but failed TrueNAS storage preflight. The owner verified both ZFS receipts across container
-restart and recreation on TrueNAS 25.10.8 with the unpublished [RC2](docs/V200_RC2.md)
-candidate. This closes the [ZFS container-lifecycle blocker](docs/evidence/vb-161g3/README.md).
-The owner accepted the remaining deployment risks on 2026-12-12 and authorized
-[v2.0.0 stable preparation](docs/V200_RELEASE_NOTES.md) without RC2 publication.
-The [ADR 0013 exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200)
-skips installed TrueNAS Custom App and Community App qualification and appliance reboot.
-Installed upgrade, rollback and state retention remain unverified. The upstream pin
-is unchanged. Exact-source hosted CI, release workflow verification and separate
-publication authorization are still required.
+Snapshot 2026-12-12. [v2.0.0](docs/V200_RELEASE_NOTES.md) is the published stable release.
+[VB-161A through G](BACKLOG.md#vaultbridge-v20-product-consolidation) concluded under the
+[ADR 0013 owner exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
+See [installation and migration](docs/VB161F_DEPLOYMENT.md) for the operator sequence.
 See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for historical context.
 
 ## Working production characteristics
-
-These characteristics describe candidate source.
 
 - Markdown remains authoritative. One container uses local CPU embeddings and rebuildable SQLite indexes.
 - One runtime handles implicit default and explicit version-1 workspace imports. After activation,
@@ -28,16 +17,17 @@ These characteristics describe candidate source.
 - REST `/api/v1` and legacy aliases preserve their operation IDs and compatibility behavior.
   HTTP uses current/previous Bearer keys; these authenticate a deployment, not per-user space grants.
   Configured policy/capabilities authorize named operations before owner dispatch.
-- Local MCP stdio and enabled HTTP `/mcp` expose exactly ten default read-only tools:
+- Local MCP stdio and enabled HTTP `/mcp` expose ten read tools:
   `list_notes`, `read_note`, `read_notes`, `search_notes`, `related_notes`, `duplicate_candidates`,
   `note_links`, `note_backlinks`, `knowledge_hygiene_scan`, `knowledge_query`.
+  Fresh writable installs default to MCP writes.
   Authorized write profiles can add `create_note`, `append_note` and `update_note_section`.
   Eligible profiles also offer `capture_note` with writes enabled.
   Imported ceilings and workspace policies may reduce the visible inventory.
   HTTP Host/present-Origin allowlists and Bearer checks remain separate from stdio OS trust.
 - CLI supports reads, bounded Query, Capture, explicit Promotion and read-only Hygiene. Promotion remains
   CLI-only. Explicit scoped provenance uses v2; omitted selection preserves v1.
-- The candidate serves Deep Ocean at `/ui/` with a local administrator, HttpOnly cookie and
+- VaultBridge serves Deep Ocean at `/ui/` with a local administrator, HttpOnly cookie and
   session-bound CSRF. Logout and `401` clear protected views. No browser API-key unlock remains.
   See [administrator deployment](docs/VB161F_DEPLOYMENT.md).
 - Startup reconciliation, optional filesystem watching and persisted compatible-index reuse share
@@ -46,23 +36,22 @@ These characteristics describe candidate source.
 
 ## Verification boundaries
 
-For historical v1.5.0 qualification see the [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence).
-The following observations apply only to that release.
+The [published image verification](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+records exact-source CI and publication, anonymous GHCR verification and a bounded linux/amd64
+smoke covering readiness, authenticated REST reads and read-only MCP HTTP. Stable migration
+and semantic ranking were not rerun. Migration, rollback and real-model checks retain their
+respective RC1 scopes.
 
-The task owner reports isolated stable-image passes for REST authentication/space isolation,
-semantic retrieval/index reuse, watcher updates, graceful restart and MCP HTTP/stdio read-only
-behavior. These are **operator-provided** observations, not independent CI evidence.
-The earlier RC2 copy-vault coverage shortfall is explained by an oversized Markdown file exceeding
-the default size limit; no subsequent complete 801/801 regression is established.
-Details and evidence limits belong in the [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence).
-
-No MCP-write stable canary, live production migration, public-catalog upgrade or rollback completion
-is inferred. Old per-task verification reports retain their original source and platform boundaries.
+RC1 failed TrueNAS storage preflight. The [unpublished RC2 probe](docs/evidence/vb-161g3/README.md)
+verified ZFS receipts across container restart and recreation on TrueNAS 25.10.8. Stable includes
+that correction. The probe did not start the service. Installed Custom App and Community App
+qualification, reboot and pool import remain unverified. Earlier [v1.5.0 observations and
+coverage limits](docs/RELEASE_CHECKLIST.md#v150-release-evidence) apply only to that release.
 
 ## TrueNAS delivery
 
 Local Community App source retains the v1.6.0 digest. Local rendering leaves installed
-behavior unverified. Refresh upstream before any separately authorized package work.
+behavior unverified. Catalog image updates are automatic. Form and migration changes require separate authorization.
 VB-082 remains partial: Edit App persistence, host reboot, actual generated-catalog upgrade,
 rollback/recovery and ixVolume retain/remove evidence remain open. A Custom App restart/image swap
 does not close those gates. See [TrueNAS setup](README_TRUENAS.md) and the

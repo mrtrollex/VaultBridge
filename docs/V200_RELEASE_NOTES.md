@@ -1,7 +1,10 @@
 # VaultBridge v2.0.0 release notes
 
-Stable preparation, 2026-12-12. Application, MCP and Python package versions are
-`2.0.0`. Publication is pending. [v1.6.0](V160_RELEASE_NOTES.md) remains the stable baseline.
+[Published stable](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) on 2026-12-12.
+Application, MCP and Python package versions are `2.0.0`. The [release ledger](RELEASE_CHECKLIST.md#v200-published-image-verification)
+records exact-source CI, publication and independent verification of the linux/amd64 image.
+The stable smoke covered readiness, REST reads and read-only MCP HTTP. Migration, rollback
+and ranking evidence remains tied to the release candidates.
 
 ## What changes since v1.6.0
 
@@ -61,13 +64,11 @@ platform manifest, classic Docker configuration ID and observations. The probe d
 not start the service or qualify a stable image.
 
 Under the [v2.0.0 owner exception](adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200),
-skip RC2 publication, installed TrueNAS Custom App and Community App qualification
-and appliance reboot. The owner accepted these risks for stable preparation. Installed
+the owner accepted the risks of skipping RC2 publication, installed TrueNAS Custom App
+and Community App qualification and appliance reboot. Installed
 upgrade and rollback, Edit App persistence, volume retention and recovery, pool import
 and service readiness after reboot remain unverified. Changed mounts, lost state or
 unavailable continuity can require manual recovery. A manually supervised container cannot
 support unattended restart. The upstream Community App image pin is unchanged.
 
-Publication requires hosted CI for the exact source, release workflow verification
-and separate authorization. Follow the [release checklist](RELEASE_CHECKLIST.md)
-for immutable image, provenance and alias checks. No deployment or catalog change is authorized.
+Catalog image updates are automatic. Publication did not deploy the application or update the catalog.

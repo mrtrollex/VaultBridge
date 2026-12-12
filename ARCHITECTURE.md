@@ -8,7 +8,11 @@ VaultBridge exposes a deliberately small API over an Obsidian Markdown vault. It
 
 This is the current ownership/compatibility reference. Detailed lifecycle sections retain slice IDs
 as provenance; their internal/private constructors do not mean public named mode is unavailable.
-Named REST/MCP/CLI composition ships in v1.5.0, whose Dashboard remains legacy-only.
+[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) governs v2.0.0. One runtime
+serves default and explicit workspaces. The [administrator application](docs/DASHBOARD.md)
+replaces both Dashboard shells, browser key unlock and recurring capture grants.
+
+**Earlier Dashboard milestones.** v1.5.0 shipped named REST/MCP/CLI with a legacy-only Dashboard.
 The owner accepted the VB-156B named Access / Spaces / Status foundation, which merged in PR #158.
 VB-156C merged in PR #166 with scoped Browse, raw Markdown reading and federated Search using
 the existing REST contracts and the named session lifecycle.
@@ -17,9 +21,7 @@ named Dashboard session, discovery/status, scope and compatibility contracts. It
 independent architecture/security review returned APPROVE and the owner accepted the design on
 2026-11-20. VB-156A completed architecture/design only and changed no runtime behavior.
 The [owner-approved VB-157 amendment](docs/adr/0011-named-knowledge-spaces-dashboard.md#17-vb-157-quick-capture-amendment)
-adds one opt-in named Dashboard capture route over the existing scoped capture owner. The
-[Dashboard guide](docs/DASHBOARD.md) describes the session boundary and current views. Knowledge
-Query and Relationships UI are deferred. VB-156E retains integrated release hardening.
+adds one opt-in named Dashboard capture route over the existing scoped capture owner. VB-156E covered integrated release hardening.
 Historical VB-152 exclusions below retain their dated provenance.
 Release status and image evidence belong in [the release ledger](docs/RELEASE_CHECKLIST.md), not here.
 

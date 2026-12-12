@@ -1,19 +1,13 @@
 # Named Knowledge Spaces
 
-Named Knowledge Spaces ship in published stable **v1.5.0**. Start with legacy single-vault
-[Docker setup](DOCKER.md) unless you need independent roots and explicit policies.
-This guide owns named configuration, selection and operational limits. See the
-[release ledger](RELEASE_CHECKLIST.md#v150-release-evidence) for exact identities and evidence,
-and [release notes](V150_RELEASE_NOTES.md) for recovery boundaries. Historical slice verification
-is retained in [VB152_D_VERIFICATION.md](VB152_D_VERIFICATION.md).
+Start with the [v2.0.0 deployment guide](VB161F_DEPLOYMENT.md). One runtime serves
+both the default vault and explicit workspaces. After activation, [managed settings](VB161D_MANAGED_SETTINGS.md)
+govern workspace configuration and machine grants.
 
 ## Configuration and composition
 
-Without `KNOWLEDGE_SPACES_JSON`, VaultBridge retains legacy single-vault startup,
-the current Dashboard and stopped-service maintenance commands. `VAULT_PATH` and
-`SEMANTIC_DATA_PATH` keep their existing defaults and meanings.
-
-Supplying `KNOWLEDGE_SPACES_JSON` selects strict named composition. It is a JSON object
+Without `KNOWLEDGE_SPACES_JSON`, initial import uses the default vault from `VAULT_PATH`
+and `SEMANTIC_DATA_PATH`. To import multiple roots, supply a JSON object in `KNOWLEDGE_SPACES_JSON`
 with `version: 1` and one to eight `spaces`. Every record explicitly supplies `space_id`,
 `root`, `semantic_data_path`, `read`, `write`, `indexing`, `dialects` and `capabilities`;
 `label` is optional and private. IDs follow `[a-z][a-z0-9_-]{0,63}`. There must be exactly
@@ -36,10 +30,8 @@ retrieval, explicitly enable `indexing` and include `semantic_retrieval` in that
 capabilities. `read: deny` requires both `write: deny` and `indexing: disabled`.
 
 The named default must match the resolved `VAULT_PATH` and `SEMANTIC_DATA_PATH`. Named JSON
-does not override conflicting legacy settings. Settings are loaded at process startup;
-explicit factory settings take precedence over environment loading. Invalid configuration,
-overlapping/redirected roots or incompatible raw-owner injection fails startup safely as
-`invalid_configuration`; there is no legacy fallback or extra activation switch.
+does not override conflicting legacy settings. Review the import before
+activation. Resolve invalid configuration or overlapping roots before proceeding.
 
 One immutable registry/resolver pins the roots and owners for the process. The runtime starts
 the shared watcher through native readiness when enabled, schedules startup reconciliation,
@@ -49,31 +41,9 @@ authoritative, derived SQLite indexes remain independent, and embeddings stay lo
 
 ## Docker configuration
 
-Generic Compose forwards an explicit environment allowlist and mounts one root. Adding named JSON
-only to `.env` has no effect. Use explicit environment injection and independent mounts.
-Provision disjoint host directories and deliberate ownership/ACLs for the chosen non-root UID/GID.
-For an isolated synthetic evaluation, replace the placeholder paths and use a private `named.env`:
-
-```bash
-IMAGE=ghcr.io/mrtrollex/vaultbridge:1.5.0
-docker run --detach --name vaultbridge-named --user 568:568 --cap-drop ALL \
-  --publish 127.0.0.1:18765:8000 --env-file /absolute/disposable/named.env \
-  --mount type=bind,src=/absolute/disposable/default,dst=/vault/default \
-  --mount type=bind,src=/absolute/disposable/research,dst=/vault/research \
-  --mount type=bind,src=/absolute/disposable/default-data,dst=/data/default \
-  --mount type=bind,src=/absolute/disposable/research-data,dst=/data/research \
-  --mount type=bind,src=/absolute/disposable/cache,dst=/cache \
-  "$IMAGE"
-```
-
-For immutable evaluation replace `IMAGE` with the [verified digest](RELEASE_CHECKLIST.md#v150-release-evidence).
-`named.env` must contain `API_KEY=<synthetic-key>`, `VAULT_PATH=/vault/default`,
-`SEMANTIC_DATA_PATH=/data/default`, `HF_HOME=/cache`, `SEMANTIC_WATCH_ENABLED=false` and the one-line
-`KNOWLEDGE_SPACES_JSON` value from the example above. Do not include shell `export` or surrounding
-shell quotes in env-file values. Add explicit MCP settings only when needed; protect the file.
-The indexing-disabled example has no semantic readiness; enable indexing/capability deliberately
-for semantic evaluation. Stop/remove the serving instance before CLI/stdio uses the same writable
-mounts. The Community App form does not imply this named layout.
+The v2.0.0 Compose service passes through `KNOWLEDGE_SPACES_JSON`. Provide explicit
+bind mounts for additional roots and indexes. Include each in [storage verification](VB161B_STORAGE.md)
+and retain the state, continuity and operator mounts from the [Compose guide](VB161F_DEPLOYMENT.md#compose-and-storage).
 
 ## REST and explicit selection
 
@@ -95,10 +65,8 @@ existing request fields with an optional singular `space`. The public REST API h
 promotion operation.
 
 Bearer clients retain the existing current/previous key behavior and direct-peer HTTP limiter.
-Credentials authenticate the deployment and confer no space permission. The VB-156B source adds
-guarded Dashboard cookies on ADR 0011 section 5's exact read-method/path allowlist. Section 17 adds
-a separate capture grant for one private Dashboard route. Neither cookie permission extends to
-public write routes, legacy aliases, MCP, Hygiene, Promotion or maintenance.
+Credentials authenticate the deployment and confer no space permission. Administrator cookies authorize
+private browser operations only. Use machine credentials for public REST routes.
 Unknown and denied selections have
 the same safe public error. A mixed allowed/denied selection fails wholly before owner work;
 availability coverage applies only after full authorization. Labels remain private. Policy-filtered
@@ -120,7 +88,7 @@ the process-local operation limiter; it has no Bearer requirement.
 
 **Run named stdio instead of the serving application against the same writable derived state.**
 Do not run both concurrently. There is no cross-process index lock, daemon coordination or
-automatic stopped-service detector. Legacy stdio retains persisted reads and write opt-in lifecycle.
+automatic stopped-service detector.
 
 Streamable HTTP remains opt-in with `MCP_HTTP_ENABLED=true` at `/mcp` in the serving application.
 It uses the parent's exact operations and HTTP limiter, creates no child runtime, and remains
@@ -130,7 +98,7 @@ HTTP MCP is disabled, no SDK server/session manager is constructed for it.
 
 Both transports expose the read tools, including [`read_notes`](MCP.md#read-a-batch-of-notes).
 Each batch is limited to one space and uses the existing `read_note` capability.
-`MCP_WRITE_ENABLED=true` adds `create_note`, `append_note`,
+Authorized write profiles can add `create_note`, `append_note`,
 [`update_note_section`](MCP.md#edit-a-note-section) and [`capture_note`](MCP.md#named-quick-capture)
 in named mode. Section editing requires its own `update_note_section` and `read_note` capabilities.
 Each write requires the selected space's read/write policy and operation capability. Capture
@@ -176,26 +144,16 @@ or uncertain commit, and 2 invalid/denied/capability/configuration/programming f
 
 ## Dashboard, health and recovery
 
-The [v1.6.0 candidate upgrade guide](V160_RELEASE_NOTES.md#upgrade-an-existing-truenas-installation)
-shows how to reuse legacy TrueNAS mounts as named `default`, add disjoint mounts and enable the
-optional Dashboard grant through explicit Custom App environment settings.
-
-The accepted VB-156B foundation serves an isolated named `/ui/` with explicit bundled routes and
-safe 404/405/no-store boundaries. VB-156C merged Browse, raw Markdown reading and federated Literal
-and Semantic Search. It reuses the explicit scope and qualified results of the existing REST routes.
-[VB-157 Quick Capture](DASHBOARD.md#quick-capture) uses the existing capture capability and requires
-an explicitly writable and readable target. Knowledge Query, Relationships and named Hygiene UI remain deferred.
-Published v1.5.0 has the legacy-only Dashboard. See
-[Dashboard sessions and entire-hostname trust](DASHBOARD.md#named-access--spaces--status)
-for secure-context/Web Locks/shared-storage requirements, nonrenewing restore, orphan quarantine,
-fixed expiry, recovery and copied-token limits. All ports/routes of a dedicated hostname must be
-trusted, with one canonical issuer and drained legacy handover; cookies have no port isolation.
+Use the [administrator library](DASHBOARD.md) for browsing, reading, scoped search,
+Query and Quick Capture. Confirm the capture destination separately. Review index status
+in Settings and follow [recovery instructions](VB161F_DEPLOYMENT.md#backup-recovery-and-rollback)
+before restoring state.
 
 ### Named discovery and selected status
 
 Both routes are named-only, authenticated, direct-peer limited and no-store on success/failure/method
-responses. They add no MCP tools or CLI commands. Current/previous Bearer and guarded named cookies
-are accepted. Legacy composition retains 404. No labels, roots, derived paths, write permissions,
+responses. They add no MCP tools or CLI commands. Use current or previous Bearer credentials.
+No labels, roots, derived paths, write permissions,
 denied IDs/counts, operational internals or raw errors are returned.
 
 `GET /api/v1/knowledge/spaces` (`listKnowledgeSpacesV1`) accepts no query/body. It returns exactly

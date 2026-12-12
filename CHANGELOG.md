@@ -6,7 +6,9 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
-## [2.0.0] (stable preparation)
+## [2.0.0] - 2026-12-12
+
+Published and [independently verified](docs/RELEASE_CHECKLIST.md#v200-published-image-verification).
 
 - Consolidated the workspace runtime and web library, added local administrator access
   and managed settings, and expanded MCP reading and editing since v1.6.0.

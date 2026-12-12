@@ -1,12 +1,13 @@
 # Docker setup and operations
 
-For the unreleased v2.0 source use [deployment, upgrade and rollback](VB161F_DEPLOYMENT.md).
-The remaining instructions describe earlier releases only. Their browser authentication and
-mount layouts do not apply to the development image.
+For **v2.0.0**, follow [Docker installation, upgrade and rollback](VB161F_DEPLOYMENT.md)
+for both the published image and tagged source build. See [TrueNAS compatibility](../README_TRUENAS.md)
+for appliance limits.
 
 ## Earlier releases
 
-The [README quick start](../README.md#quick-start) uses the published stable image. This guide preserves the generic source-build Compose path and detailed operator settings. TrueNAS has a [separate runbook](../README_TRUENAS.md).
+The remaining sections describe v1.x only. Their browser authentication, storage layout
+and startup commands are incompatible with v2.0.0.
 
 ## Quick start
 

@@ -1,5 +1,7 @@
 # VaultBridge v1.6.0 release preparation
 
+> Historical preparation record. For current setup see [v2.0.0](V200_RELEASE_NOTES.md).
+
 The candidate adds a Dashboard for opt-in named Knowledge Spaces. It delivers readable-space
 selection and index status, scoped Browse, a raw Markdown reader, federated Search with coverage,
 and optional Quick Capture. Knowledge Query and Relationships remain available through their
@@ -47,7 +49,7 @@ separate move to a Custom App. The catalog form has its own delivery lifecycle.
   public `Host`, replace incoming `X-Forwarded-Proto` with `https` on the HTTPS route, and limit
   `FORWARDED_ALLOW_IPS` to the trusted proxy peer addresses. Restrict direct access to the app
   listener and redact sensitive query parameters in proxy logs. Drain old Dashboard pages and
-  in-flight session responses before changing composition. See [Dashboard proxy requirements](DASHBOARD.md#dedicated-hostname-and-proxy-trust).
+  in-flight session responses before changing composition. See [Dashboard proxy requirements](https://github.com/mrtrollex/VaultBridge/blob/v1.6.0/docs/DASHBOARD.md#dedicated-hostname-and-proxy-trust).
 - For each intended capture destination, set `read: "allow"`, `write: "allow"` and include
   `capture` in its capabilities. Give the app filesystem write access to that vault. Set
   `DASHBOARD_QUICK_CAPTURE_ENABLED=true` in the same Custom App definition. After restart, use the

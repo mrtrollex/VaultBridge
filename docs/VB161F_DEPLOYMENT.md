@@ -1,8 +1,8 @@
-# VaultBridge v2.0 development deployment
+# VaultBridge v2.0.0 deployment and migration
 
-This guide covers the unreleased source and disposable qualification. Use the exact release
-instructions for an installed release. The local Community App preparation still points to
-the upstream image. No installed appliance upgrade or rollback is qualified here.
+Use the [v2.0.0 Compose file and environment template](https://github.com/mrtrollex/VaultBridge/tree/v2.0.0).
+Read the [release notes](V200_RELEASE_NOTES.md) before upgrading. Installed TrueNAS upgrades
+and rollback remain unverified.
 
 ## Before changing an installation
 
@@ -12,9 +12,14 @@ configuration, secrets, ports, ACLs, mount sources, read-only flags, proxy confi
 workspace IDs and paths. Keep these records private. Back up Markdown, indexes before
 startup sync, configuration, application state and its independent latest continuity record.
 Verify that the backups are readable and that you can restore the old configuration and
-image. Do not start the candidate against the only copy of your data.
+image. Do not start v2.0.0 against the only copy of your data.
 
 ## Compose and storage
+
+For the published linux/amd64 image, replace `build: .` under `obsidian-api` in your local
+`docker-compose.yml` with `image: ghcr.io/mrtrollex/vaultbridge:2.0.0`. For an immutable pin,
+replace `:2.0.0` with `@sha256:` followed by the [verified OCI index digest](RELEASE_CHECKLIST.md#v200-published-image-verification).
+For a source build, keep `build: .` in the tagged checkout.
 
 Copy `.env.example` to a private `.env` for a new installation. Replace example credentials
 or leave both keys empty for fresh administrator provisioning. For upgrades merge the new
@@ -56,7 +61,7 @@ Open `/bridge/ui/` and use `/bridge/ui/#quick-capture` for Web Clipper. Without 
 ## Confirm the actual storage
 
 After independently checking the host mounts, run `docker compose config --quiet` and
-`docker compose build`. Use a private staging file outside all mounts. Include each extra
+`docker compose pull obsidian-api` (or `docker compose build` for source). Use a private staging file outside all mounts. Include each extra
 workspace and enabled index according to [storage verification](VB161B_STORAGE.md).
 Keep the previous confirmation. Never regenerate or accept confirmations at startup.
 A bind mount can expose an empty host placeholder when its backing dataset is missing.
@@ -150,7 +155,7 @@ Stop serving before running another writer against the same state.
 
 For a Custom App adapt `compose.truenas.yml` and `.env.truenas.example`. Supply the
 environment through the host deployment tool, replace local build instructions with the
-verified candidate image when using image-based installation, and retain the prior published
+verified stable image when using image-based installation, and retain the prior published
 port (sample 8765), datasets, ACLs and UID/GID. Restrict that port to the proxy. Use the
 same verification and interactive account commands in the service environment.
 
@@ -176,7 +181,7 @@ all sidecars together. Restore only a database matching the latest trusted seal 
 If either component is unavailable, preserve the remaining files and keep the service stopped.
 
 To roll back, stop all writers and snapshot the current Markdown including new captures,
-edits and promotion artifacts. Preserve candidate state, continuity and indexes separately.
+edits and promotion artifacts. Preserve v2.0.0 state, continuity and indexes separately.
 Restore the verified prior image digest, settings, mounts, keys and compatible index backup.
 Keep current Markdown in place or reconcile every post-upgrade change into a verified copy
 before reconnecting it. Never revert the whole vault dataset to the pre-upgrade snapshot.

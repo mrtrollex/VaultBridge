@@ -9,31 +9,33 @@ Use it to connect Obsidian notes to AI clients, scripts and automations while ke
 portable. Markdown remains the source of truth; local CPU embeddings and a rebuildable SQLite
 index provide semantic retrieval. Your vault stays usable without VaultBridge.
 
-[Release v1.6.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.6.0) ·
+[Stable v2.0.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) ·
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container
 
 - Read, list, search, create and append notes through a small authenticated API.
 - Find related notes and verified relationships; use bounded Knowledge Query and read-only Hygiene.
-- Capture Markdown and explicitly review/promote it through the CLI.
-- Start with one vault and the administrator library; opt into isolated Knowledge Spaces when needed.
+- Browse, read, search and run Knowledge Query in the Deep Ocean web library.
+- Review Web Clipper text in Quick Capture, save to a permitted workspace and promote via CLI.
+- Use MCP for batch reads and, when authorized, capture and guarded section edits.
+- Manage one default vault or up to eight Knowledge Spaces from one local administrator account.
 - Keep embeddings local, note paths vault-relative and indexes disposable.
 
 ## Quick start
 
-For the [unpublished v2.0.0 source](docs/V200_RELEASE_NOTES.md), follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
-Prepare verified storage, persistent application state, continuity and a dedicated HTTPS proxy
-before starting Compose. Claim the administrator at `/ui/account/`, review Settings, activate
-and restart. Use `/ui/` for the library and Quick Capture. Machine clients retain separate credentials.
-
-For an existing release use the instructions from its exact tag, for example
-[v1.6.0](https://github.com/mrtrollex/VaultBridge/tree/v1.6.0).
+1. Start with the [v2.0.0 installation and migration guide](docs/VB161F_DEPLOYMENT.md).
+   Use `ghcr.io/mrtrollex/vaultbridge:2.0.0` or build the tagged source. Before upgrading,
+   review [backup, recovery and qualification limits](docs/V200_RELEASE_NOTES.md).
+2. Configure a dedicated HTTPS proxy, verify storage and persist state and continuity separately.
+   Initialize the account store as directed for a fresh install or upgrade.
+3. Claim the administrator at `/ui/account/`, review Settings and machine grants, activate and
+   restart. Open `/ui/` for the library or `/ui/#quick-capture` for capture.
 
 ## Setup and integration guides
 
 | I want to… | Start here |
 | --- | --- |
-| Install with Docker | [Docker setup and operations](docs/DOCKER.md) |
-| Install the TrueNAS Community App | [TrueNAS runbook](README_TRUENAS.md) |
+| Install or upgrade with Docker | [Compose and storage](docs/VB161F_DEPLOYMENT.md#compose-and-storage) |
+| Check TrueNAS compatibility and catalog limits | [TrueNAS runbook](README_TRUENAS.md) |
 | Configure named roots, policies and scopes | [Knowledge Spaces](docs/KNOWLEDGE_SPACES.md) |
 | Use REST, health or semantic retrieval | [REST API guide](docs/API.md) |
 | Connect an MCP client (stdio or HTTP) | [MCP integration](docs/MCP.md) |
@@ -43,7 +45,7 @@ For an existing release use the instructions from its exact tag, for example
 
 ## Security and operational limits
 
-Use HTTPS through a trusted reverse proxy or a private VPN for remote access. Do not expose plain
+Use a dedicated HTTPS origin for administrator access, including over a VPN. Do not expose plain
 HTTP publicly. VaultBridge provides note operations, not arbitrary filesystem access or a delete API.
 Fresh writable installations default to MCP writes. Review grants and exact HTTP Host and Origin
 rules before activation. Upgrades retain prior limits. Local stdio trusts the launching OS account.

@@ -1,6 +1,6 @@
 # Web Dashboard
 
-## Administrator application (VB-161E, development)
+## Administrator application (v2.0.0)
 
 With a configured canonical `ACCOUNT_HTTPS_ORIGIN`, open `/ui/` over that HTTPS origin, including
 the deployment's proxy prefix. Use the local administrator setup or login. The private library
