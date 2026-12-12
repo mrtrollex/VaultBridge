@@ -23,11 +23,11 @@ def constant(path: str, name: str) -> str:
                 and any(isinstance(target, ast.Name) and target.id == name for target in node.targets))
 
 
-def test_release_candidate_versions_agree():
+def test_stable_release_versions_agree():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    assert version == "2.0.0rc1"
+    assert version == "2.0.0"
     assert constant("app/main.py", "APP_VERSION") == constant(
-        "app/mcp_server.py", "MCP_SERVER_VERSION") == "2.0.0-rc.1"
+        "app/mcp_server.py", "MCP_SERVER_VERSION") == "2.0.0"
 
 
 def workflow():
@@ -44,6 +44,7 @@ def test_release_semver_and_prerelease_contract():
     assert re.fullmatch(pattern, "v1.4.0")
     assert re.fullmatch(pattern, "v1.5.0-rc.1")
     assert re.fullmatch(pattern, "v1.5.0")
+    assert re.fullmatch(pattern, "v2.0.0")
     assert not re.fullmatch(pattern, "1.4.0-rc.1")
     assert not re.fullmatch(pattern, "v1.4.0+local")
     assert '"$release_tag" == *-* && "$expected_prerelease" != "true"' in script
@@ -147,7 +148,7 @@ def test_bad_identity_inputs_rejected(field, value):
         gate.validate_inputs(args)
 
 
-@pytest.mark.parametrize("version", ["1.5.0-rc.1", "1.5.0", "1.4.0", "1.4.0-rc.1", "1.4.0-rc.2", "1.3.0"])
+@pytest.mark.parametrize("version", ["2.0.0", "1.5.0-rc.1", "1.5.0", "1.4.0", "1.4.0-rc.1", "1.4.0-rc.2", "1.3.0"])
 def test_identity_labels_must_match(version):
     args = arguments("--expected-version", version)
     gate.validate_inputs(args)

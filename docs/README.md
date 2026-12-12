@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [product README](../README.md). For the local [2.0 candidate](V200_RC1.md),
+Start with the [product README](../README.md). For the local [v2.0.0 source](V200_RELEASE_NOTES.md),
 use [administrator deployment and migration](VB161F_DEPLOYMENT.md).
 
 ## User and operator guides

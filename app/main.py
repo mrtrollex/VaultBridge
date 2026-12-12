@@ -33,7 +33,7 @@ from app.services.workspace_settings import bootstrap_settings, complete_activat
 from app.ui.account import AccountUI
 
 APP_TITLE = "VaultBridge"
-APP_VERSION = "2.0.0-rc.1"
+APP_VERSION = "2.0.0"
 APP_DESCRIPTION = "Self-hosted REST and semantic search API for an Obsidian vault."
 
 configure_application_logging()

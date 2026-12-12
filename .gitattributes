@@ -3,3 +3,5 @@ tests/fixtures/vb151_g_reference.json text eol=lf
 
 # Keep final qualification artifact bytes stable for the hash index on every OS.
 docs/evidence/vb-156b-final/** -text
+
+scripts/probe_zfs_identity.sh text eol=lf

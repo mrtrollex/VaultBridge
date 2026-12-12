@@ -91,9 +91,13 @@ or adopt infrastructure/API expansion merely because it appears in this table.
 
 ## 5. Next release themes
 
-Skip v1.7.0. Qualify [v2.0.0-rc.1](docs/V200_RC1.md) locally, then obtain independent
-review. Distribution and installed TrueNAS qualification require separate owner decisions.
-Hold stable aliases until downstream migration, rollback and catalog coordination pass.
+Skip v1.7.0. The [v2.0.0-rc.2 ZFS owner probe](docs/evidence/vb-161g3/README.md) passed
+container restart and recreation. On 2026-12-12 the owner accepted the remaining
+deployment risks and authorized direct [v2.0.0 stable preparation](docs/V200_RELEASE_NOTES.md).
+Skip RC2 publication. Installed TrueNAS Custom App and Community App qualification and
+appliance reboot are waived for this release and remain unverified. Keep the upstream
+pin unchanged. Publication still requires exact-source hosted CI, release workflow
+verification and owner authorization.
 
 ## 6. Longer-term opportunities
 

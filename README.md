@@ -20,7 +20,7 @@ index provide semantic retrieval. Your vault stays usable without VaultBridge.
 
 ## Quick start
 
-For the [unpublished v2.0.0-rc.1 candidate](docs/V200_RC1.md), follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
+For the [unpublished v2.0.0 source](docs/V200_RELEASE_NOTES.md), follow [deployment and migration](docs/VB161F_DEPLOYMENT.md).
 Prepare verified storage, persistent application state, continuity and a dedicated HTTPS proxy
 before starting Compose. Claim the administrator at `/ui/account/`, review Settings, activate
 and restart. Use `/ui/` for the library and Quick Capture. Machine clients retain separate credentials.
@@ -55,7 +55,7 @@ Keep a single semantic writer per data layout. Stop serving/stdio before CLI wri
 on the same writable state. Preserve uncertain-write requests/artifacts and reconcile before retry.
 Named/v2 artifacts cannot be handed directly to v1.4.0 for an in-place downgrade.
 See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md) and
-[release notes and recovery limits](docs/V200_RC1.md).
+[release notes and recovery limits](docs/V200_RELEASE_NOTES.md).
 
 ## Project navigation
 

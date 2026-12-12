@@ -2,8 +2,17 @@
 
 Snapshot 2026-12-12. [v1.6.0](docs/V160_RELEASE_NOTES.md) is the published baseline.
 [VB-161A through F](BACKLOG.md#vaultbridge-v20-product-consolidation) are merged and
-independently approved. Feature freeze applies. [v2.0.0-rc.1](docs/V200_RC1.md) is a
-local candidate pending independent review. No G2 distribution or G3 installation is claimed.
+independently approved. Feature freeze applies. Published [RC1](docs/V200_RC1.md) passed G2
+but failed TrueNAS storage preflight. The owner verified both ZFS receipts across container
+restart and recreation on TrueNAS 25.10.8 with the unpublished [RC2](docs/V200_RC2.md)
+candidate. This closes the [ZFS container-lifecycle blocker](docs/evidence/vb-161g3/README.md).
+The owner accepted the remaining deployment risks on 2026-12-12 and authorized
+[v2.0.0 stable preparation](docs/V200_RELEASE_NOTES.md) without RC2 publication.
+The [ADR 0013 exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200)
+skips installed TrueNAS Custom App and Community App qualification and appliance reboot.
+Installed upgrade, rollback and state retention remain unverified. The upstream pin
+is unchanged. Exact-source hosted CI, release workflow verification and separate
+publication authorization are still required.
 See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for historical context.
 
 ## Working production characteristics

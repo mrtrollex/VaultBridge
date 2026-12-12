@@ -1,6 +1,6 @@
 # ADR 0013 — VaultBridge v2.0 product architecture
 
-- **Status:** Accepted product direction. Implementation and release qualification are pending.
+- **Status:** Accepted. Amended 2026-12-12 for v2.0.0 stable preparation.
 - **Date:** 2026-12-09
 - **Authority:** Owner decisions in VB-161A.
 - **Source baseline:** `origin/main` at `82776688ac6bb015ae1eac6813573711cb59019f`. The shipped `v1.6.0` and this development baseline are separate compatibility fixtures. The standalone [product website](https://github.com/mrtrollex/VaultBridge/tree/82776688ac6bb015ae1eac6813573711cb59019f/website) is outside the bundled application.
@@ -43,3 +43,16 @@ Use one shell with Home as the landing page and Notes, Search, Inbox, Relationsh
 This decision supersedes the v2-target assumptions about split composition, API-key browser sessions and temporary capture grants in [ADR 0003](0003-web-dashboard-architecture-and-security.md), [ADR 0011](0011-named-knowledge-spaces-dashboard.md) and the affected contracts in [ADR 0004](0004-mcp-integration.md). Historical releases and evidence retain their recorded scope. V2 browser qualification must establish its own evidence alongside the historical [ADR 0012 limitations](0012-vb-156b-qualification-amendment.md).
 
 Skip v1.7.0. Qualify an exact v2.0 release candidate independently. Record application-image qualification, Custom App rehearsal and installed Community App qualification separately. Installed catalog lifecycle claims require an explicitly authorized disposable test of the generated Community App package on TrueNAS. Required downstream migration and rollback qualification must pass before stable image promotion. Product approval, visual approval, independent qualification and publication authorization are separate gates.
+
+## Owner exception for v2.0.0
+
+On 2026-12-12 the owner accepted the remaining deployment risk and authorized direct
+[stable preparation](../V200_RELEASE_NOTES.md). Skip RC2 publication. For this release
+only, installed TrueNAS Custom App and Community App qualification (including upgrade
+and rollback) and appliance reboot are waived as prerequisites. They remain unverified.
+The [RC2 owner probe](../evidence/vb-161g3/README.md) established ZFS identity across
+container restart and recreation only. The exception confers no installed support claim.
+
+Keep the upstream image pin unchanged. Hosted CI on the exact source, release workflow
+verification and explicit publication approval remain required. Deployment and catalog
+changes require separate decisions.
