@@ -64,8 +64,8 @@ A bind mount can expose an empty host placeholder when its backing dataset is mi
 ### Stable filesystem identities
 
 Only use a disposable container to prepare a reusable receipt when **every** directory
-has `identity[0]` equal to `linux-filesystem`. The filesystem UUID, subvolume and directory
-identity must still match in the serving container. Inspect the complete JSON, paths and
+has `identity[0]` equal to `linux-filesystem` or [`linux-zfs`](V200_RC2.md). Verify the
+complete identity in the serving container. Inspect the complete JSON, paths and
 mount types before installing it as `storage.json` in the protected OPERATOR_HOST_PATH.
 
 ```sh

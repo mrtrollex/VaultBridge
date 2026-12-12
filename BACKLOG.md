@@ -21,8 +21,8 @@ The [release ledger](docs/RELEASE_CHECKLIST.md#v150-release-evidence) owns publi
 | Work class | Current boundary / where to start |
 | --- | --- |
 | Accepted | [VB-161A through F](#vaultbridge-v20-product-consolidation) merged and independently approved. Feature freeze applies. |
-| Active | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) G1 covers [local RC preparation](docs/V200_RC1.md) and independent review. |
-| Owner gates | G2 prerelease distribution and G3 installed qualification require separate authorization. Hold stable aliases. |
+| Active | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) RC1 failed storage preflight. The [RC2 owner probe](docs/evidence/vb-161g3/README.md) closed the ZFS container-lifecycle blocker. Prepare [v2.0.0](docs/V200_RELEASE_NOTES.md) under the owner exception. |
+| Owner gates | Skip RC2 publication. Hold publication and stable aliases pending exact-source hosted CI, workflow verification and authorization. Keep the upstream pin unchanged. |
 | Delivered in source | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |
@@ -92,6 +92,13 @@ The standalone product website and historical qualification records are outside 
 - **Non-goals and owner decisions:** No v1.7.0 release, production rollout or publication in this slice. Upstream package delivery needs its own authorization and acceptance.
 
 ### VB-161G — Migration qualification and v2.0 release preparation
+
+**Owner exception, 2026-12-12.** The owner accepted the remaining deployment risks
+and authorized direct stable preparation. Skip RC2 publication, installed TrueNAS
+Custom App and Community App qualification and appliance reboot. These untested
+scenarios, including installed migration and rollback, no longer block v2.0.0 under
+[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
+VB-082 remains separate. The original qualification plan below records the prior gates.
 
 - **Scope and dependencies:** After F and the accepted E prototype gate, run source-bound release qualification, prepare `v2.0.0-rc.1` metadata and document the operator upgrade/recovery sequence. Compare the candidate with the recorded release and development fixtures, then obtain independent review.
 - **Acceptance:** Verify fresh bootstrap, legacy single-vault upgrade, explicit workspace import, active machine-client continuity and denied expansion, read-only installations, account recovery and rollback using disposable data. Qualify native Windows and Linux/WSL and record actual browser screenshots and session behavior behind the proxy. Record application-image qualification by exact digest, a separate disposable Custom App upgrade/rollback rehearsal, and separate installed Community App evidence. Claim installed catalog coverage only after an explicitly authorized disposable test of the generated package on TrueNAS. Record installed digest and lifecycle results, including generated-package upgrade, Edit App persistence, reboot, rollback and app-state volume retention/recovery.

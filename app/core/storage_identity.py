@@ -66,6 +66,34 @@ class _Statx(ctypes.Structure):
     ]
 
 
+class _Statfs(ctypes.Structure):
+    # Linux LP64 statfs on x86_64 and aarch64. f_fsid is two native words.
+    _fields_ = [
+        ("magic", ctypes.c_long), ("block_size", ctypes.c_long),
+        ("counts", ctypes.c_uint64 * 5), ("fsid", ctypes.c_uint32 * 2),
+        ("tail", ctypes.c_long * 7),
+    ]
+
+
+def _zfs_fsid(descriptor: int) -> str | None:
+    if ctypes.sizeof(ctypes.c_long) != 8 or os.uname().machine not in ("x86_64", "aarch64"):
+        return None
+    status = _Statfs()
+    fstatfs = getattr(ctypes.CDLL(None), "fstatfs", None)
+    if fstatfs is None or fstatfs(descriptor, ctypes.byref(status)) != 0:
+        # Unknown type retains mount pinning. It cannot match a linux-zfs receipt.
+        return None
+    if status.magic != 0x2FC12FC1:  # ZFS_SUPER_MAGIC
+        return None
+    # OpenZFS zfs_statvfs exports the low word first. This collision-adjustable
+    # 56-bit identifier is distinct from the dataset GUID.
+    low, high = status.fsid
+    value = low | (high << 32)
+    if not 0 < value < 1 << 56:
+        raise StorageUnavailableError
+    return f"{value:016x}"
+
+
 def _linux_identity(path: Path, info, *, mount_root=False):
     import fcntl
 
@@ -98,6 +126,10 @@ def _linux_identity(path: Path, info, *, mount_root=False):
         inode = [result.inode, result.birth_time.seconds, result.birth_time.nanoseconds]
         if fs_uuid and fs_uuid[0] == 16 and any(fs_uuid[1:]):
             identity = ["linux-filesystem", fs_uuid[1:].hex(), result.subvolume, *inode]
+        elif (fsid := _zfs_fsid(descriptor)) is not None:
+            if not result.inode or result.birth_time.seconds <= 0 or result.birth_time.nanoseconds >= 10**9:
+                raise StorageUnavailableError
+            identity = ["linux-zfs", fsid, *inode]
         else:
             identity = ["linux-mount", boot, result.mount_id, *inode]
         return result.mount_id, identity

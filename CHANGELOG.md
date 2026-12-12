@@ -6,7 +6,23 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
-## [2.0.0-rc.1] (local preparation)
+## [2.0.0] (stable preparation)
+
+- Consolidated the workspace runtime and web library, added local administrator access
+  and managed settings, and expanded MCP reading and editing since v1.6.0.
+- Retained the reviewed ZFS correction from unpublished RC2. Only version metadata
+  changed in production since that candidate. Read the [migration instructions and
+  unverified TrueNAS scenarios](docs/V200_RELEASE_NOTES.md) before upgrading.
+
+## [2.0.0-rc.2] (local preparation)
+
+- Added descriptor-based Linux ZFS directory confirmation for systems without filesystem UUID support.
+  Existing approvals remain exact. See [limitations and appliance preflight](docs/V200_RC2.md).
+- The [TrueNAS owner probe](docs/evidence/vb-161g3/README.md) passed after the probe
+  learned to verify the reviewed image across Docker stores. Both ZFS receipts survived
+  container restart and recreation. Reboot and installed app qualification remain open.
+
+## [2.0.0-rc.1]
 
 - Consolidated workspace runtime, administrator library, managed settings and storage verification.
 - Added Web Clipper handoff, batch MCP reads, section updates and authorized MCP capture since 1.6.
