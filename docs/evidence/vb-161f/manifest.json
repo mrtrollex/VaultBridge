@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "artifacts": [
+    {
+      "path": "docs/evidence/vb-161f/qualification.json",
+      "sha256": "0c627e688fbf75a20f6aaaaa693530dc5bd856aff802045a3b8cf433ac9ebe05"
+    },
+    {
+      "path": "docs/evidence/vb-161f/README.md",
+      "sha256": "282bfb27e2ef390ea1365204c328fc3444568931a8c4db89f489b68609ceac2d"
+    },
+    {
+      "path": "docs/evidence/vb-161f/review-remediation.md",
+      "sha256": "7b18c3092b13abd8531d4f38572ddcb202481cccd84a923c84c15ae95450ca8a"
+    },
+    {
+      "path": "docs/evidence/vb-161f/remediation.json",
+      "sha256": "78d00dc17d090f2913df4250e326e6ae602415be7a5613fa23aec9579165ca9e"
+    }
+  ]
+}

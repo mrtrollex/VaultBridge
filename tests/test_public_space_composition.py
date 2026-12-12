@@ -18,7 +18,6 @@ from pydantic import SecretStr
 
 from app import cli
 from app.core.config import Settings
-from app.core.ui_session import create_ui_session_token
 from app.main import create_app
 from app.mcp_http import create_mcp_http_transport
 from app.mcp_server import create_mcp_server
@@ -138,12 +137,7 @@ def test_factory_exact_single_generation_and_no_legacy_components(settings, monk
         result = original(value, **kwargs)
         registries.append(result)
         return result
-    def forbidden(*args, **kwargs):
-        pytest.fail("named composition allocated a legacy owner/worker")
     monkeypatch.setattr(SpaceRegistry, "from_settings", registry)
-    monkeypatch.setattr("app.main.VaultService", forbidden)
-    monkeypatch.setattr("app.main.BackgroundSemanticIndexer", forbidden)
-    monkeypatch.setattr("app.main.SemanticFilesystemWatcher", forbidden)
     app = create_app(settings=settings)
     runtime = app.state.space_runtime
     assert registries == [runtime.registry]
@@ -174,11 +168,9 @@ def test_conflicting_raw_injection_before_registry(settings, monkeypatch, owner)
     monkeypatch.setattr(SpaceRegistry, "from_settings", forbidden)
     factories = [create_app] + ([] if owner == "semantic_watcher" else [create_mcp_server, create_mcp_http_transport])
     for factory in factories:
-        with pytest.raises(SpaceError) as error:
+        with pytest.raises(TypeError, match=owner):
             factory(settings=settings, **{owner: object()}, **({"rate_limiter": None}
                 if factory is create_mcp_http_transport else {}))
-        assert error.value.category == "invalid_configuration"
-        assert error.value.reason == "named_serving_unsupported"
 
 
 @pytest.mark.parametrize("named", [False, True])
@@ -236,20 +228,17 @@ def test_denied_unknown_and_mixed_no_operational_work(settings, monkeypatch, sel
                                   "/ui/assets/overview.js", "/ui/assets/search.js", "/ui/unknown"])
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE", "PUT", "OPTIONS", "HEAD"])
 def test_public_named_ui_static_fence(settings, prefix, path, method, monkeypatch):
-    def forbidden(*args, **kwargs):
-        pytest.fail("named UI performed session/body/asset/owner work")
-    monkeypatch.setattr("app.ui.router.create_ui_session_token", forbidden)
     with TestClient(create_app(settings=settings), root_path=prefix) as client:
         response = client.request(method, prefix + path, content=b"PRIVATE", headers=AUTH)
         assert response.status_code == 404
         assert response.headers["cache-control"] == "no-store"
         assert "set-cookie" not in response.headers
         if method != "HEAD":
-            assert response.json() == {"detail": "Not Found"}
+            assert response.json() == {"detail": "not_found"}
 
 
 def test_named_health_readiness_cookie_and_privacy(settings, monkeypatch):
-    cookie = create_ui_session_token(settings)
+    cookie = "obsolete"
     with TestClient(create_app(settings=settings)) as client:
         def forbidden(*args, **kwargs):
             pytest.fail("disabled default readiness probed owner")

@@ -23,7 +23,6 @@ from mcp.client.streamable_http import streamable_http_client
 
 from app.core.config import Settings
 from app.main import create_app
-from app.services.indexer import BackgroundSemanticIndexer
 from scripts.agent_validation import source_identity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,7 +51,8 @@ def fixtures(vault):
 @asynccontextmanager
 async def stdio_client(vault, data, log):
     env = {key: value for key, value in os.environ.items() if key not in Settings.ENVIRONMENT_VARIABLES}
-    env.update(VAULT_PATH=str(vault), SEMANTIC_DATA_PATH=str(data), RATE_LIMIT_REQUESTS=str(RATE_ALLOWANCE))
+    env.update(STORAGE_IDENTITY_FILE=str(data.parent / "identity.json"), VAULT_PATH=str(vault),
+               SEMANTIC_DATA_PATH=str(data), RATE_LIMIT_REQUESTS=str(RATE_ALLOWANCE))
     params = StdioServerParameters(command=sys.executable, args=["-m", "app.mcp_server"], env=env, cwd=ROOT)
     with log.open("w", encoding="utf-8") as stderr:
         async with Client(stdio_transport(params, errlog=stderr), mode=PROTOCOL) as client:
@@ -64,7 +64,9 @@ async def http_client(vault, data):
     settings = Settings(vault_path=vault, semantic_data_path=data, api_key=KEY, mcp_http_enabled=True,
                         rate_limit_requests=RATE_ALLOWANCE)
     # Keep background indexing out of the transport measurement.
-    app = create_app(settings=settings, semantic_indexer=BackgroundSemanticIndexer(lambda _stop: None))
+    settings._automatic_indexing = False
+    settings.storage_identity_file = data.parent / "identity.json"
+    app = create_app(settings=settings)
     logging.getLogger("vaultbridge.mcp").setLevel(logging.WARNING)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
     with socket.socket() as listener:
@@ -143,6 +145,10 @@ async def run():
         base = Path(directory)
         vault, data = base / "vault", base / "data"
         corpus = fixtures(vault)
+        from app.core.storage_identity import confirm_directory
+        data.mkdir(exist_ok=True)
+        (base / "identity.json").write_text(json.dumps({"version": 1, "directories": [
+            confirm_directory(path, mounted=False) for path in (vault, data)]}), encoding="utf-8")
         async with stdio_client(vault, data, base / "stdio.log") as client:
             measures = await measure(client, corpus, "stdio", ("sequential", "batch"))
         async with http_client(vault, data) as client:

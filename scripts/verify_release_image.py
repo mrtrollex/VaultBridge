@@ -132,64 +132,22 @@ def wait_ready(http: HTTP) -> None:
     raise RuntimeError("bounded semantic readiness timeout")
 
 
-def dashboard(http: HTTP, key: str, original: dict, vault: Path) -> list[str]:
-    # Disable redirect following for the canonical-path assertion.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-
-    try:
-        urllib.request.build_opener(NoRedirect()).open(http.base + "/ui", timeout=30)
-    except urllib.error.HTTPError as error:
-        assert error.code == 307 and error.headers["Location"] == "/ui/"
-    else:
-        raise AssertionError("canonical UI redirect missing")
-    status, headers, body = http.request("/ui/")
-    assert status == 200 and "text/html" in headers["Content-Type"]
-    assert key.encode() not in body
-    assert headers["X-Content-Type-Options"] == "nosniff"
-    assert headers["Referrer-Policy"] == "no-referrer"
-    csp = headers["Content-Security-Policy"]
-    for directive in ("default-src 'self'", "script-src 'self'", "style-src 'self'",
-                      "connect-src 'self'", "object-src 'none'", "frame-ancestors 'none'"):
-        assert directive in csp
-    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
-    assert b"Hygiene" in body and b"Overview" in body
-    for asset in ("app.js", "app.css", "overview.js", "search.js", "hygiene.js", "vaultbridge-logo.webp"):
-        status, headers, content = http.request("/ui/assets/" + asset)
-        assert status == 200 and content and headers["X-Content-Type-Options"] == "nosniff"
-        assert key.encode() not in content
-    assert http.request("/ui/not-a-route")[0] == 404
+def browser_boundary(http: HTTP, key: str, original: dict, vault: Path) -> None:
+    for path in ("/ui/session", "/ui/capture", "/ui/assets/app.js"):
+        status, headers, _ = http.request(path, method="POST", body={"api_key": key})
+        assert status == 404 and "Set-Cookie" not in headers
     assert http.request("/openapi.json")[0] == 404
-    assert http.json("/health")["ok"] is True  # Overview's public contract.
-    assert http.request("/ui/session")[0] == 401
-    assert http.request("/ui/session", method="POST", body={"api_key": "wrong"})[0] == 401
-    status, headers, body = http.request("/ui/session", method="POST", body={"api_key": key})
-    assert status == 200 and json.loads(body) == {"authenticated": True}
-    assert headers["Cache-Control"] == "no-store"
-    cookie_header = headers["Set-Cookie"]
-    assert "HttpOnly" in cookie_header and "SameSite=strict" in cookie_header
-    assert "Max-Age=604800" in cookie_header and "Path=/" in cookie_header
-    assert "Secure" not in cookie_header  # Loopback HTTP; HTTPS is covered by source tests.
-    cookies = [cookie.value for cookie in http.jar]
-    assert cookies and all(key not in value for value in cookies)
-    assert http.json("/ui/session") == {"authenticated": True}
-    ui_headers = {"X-VaultBridge-UI-Request": "1"}
-    assert http.json("/api/v1/notes/list?limit=10", headers=ui_headers)["notes"]
+    assert http.json("/health")["ok"] is True
+    assert http.request("/health/live")[1].get("Set-Cookie") is None
+    ui_headers = {"Authorization": f"Bearer {key}"}
     result = http.json("/api/v1/knowledge/hygiene/scan", method="POST", body={}, headers=ui_headers)
     assert result["scan"]["state"] == "complete"
     assert any(f["kind"] == "missing_relationship_target" and f["primary_path"] == "alpha.md"
                for f in result["findings"])
     assert hashes(vault) == original, "Hygiene mutated authoritative bytes"
-    # A forged/invalidated cookie is rejected; UI cleanup is exercised by Chromium E2E.
-    bad = HTTP(http.base)
-    assert bad.request("/api/v1/notes/list", headers={**ui_headers,
-                       "Cookie": "vaultbridge_ui_session=invalid"})[0] == 401
-    assert http.json("/ui/session", method="DELETE") == {"authenticated": False}
+    assert http.request("/api/v1/notes/list", headers={
+        "X-VaultBridge-UI-Request": "1", "Cookie": "vaultbridge_ui_session=invalid"})[0] == 401
     assert not list(http.jar)
-    assert http.request("/ui/session")[0] == 401
-    assert http.request("/api/v1/notes/list", headers=ui_headers)[0] == 401
-    return cookies
 
 
 def rest(http: HTTP, key: str, previous: str, marker: str) -> None:
@@ -223,7 +181,6 @@ def orchestrate(args: argparse.Namespace) -> None:
     name = "vaultbridge-release-" + uuid.uuid4().hex[:12]
     created = False
     key, previous, marker = (secrets.token_urlsafe(36) for _ in range(3))
-    cookies: list[str] = []
     try:
         if args.image:
             auth = root / "docker-auth"
@@ -237,6 +194,7 @@ def orchestrate(args: argparse.Namespace) -> None:
             verify_identity(metadata, image, args.expected_revision, args.expected_version)
         else:
             assert (metadata["Os"], metadata["Architecture"]) == ("linux", "amd64")
+        assert metadata["Config"]["User"] == "568:568"
         # Runtime version must agree before starting functional assertions.
         run("docker", "run", "--rm", "--user", "568:568", "--cap-drop", "ALL", "--entrypoint", "python",
             image, "-c", "from app.main import APP_VERSION, app; from app.mcp_server import MCP_SERVER_VERSION; "
@@ -254,10 +212,14 @@ def orchestrate(args: argparse.Namespace) -> None:
         for entry in (f"API_KEY={key}", f"API_KEY_PREVIOUS={previous}", "VAULT_PATH=/vault",
                       "SEMANTIC_DATA_PATH=/data", "HF_HOME=/data/huggingface", "SEMANTIC_WATCH_ENABLED=false"):
             env_args.extend(("--env", entry))
+        env_args.extend(("--env", "STORAGE_IDENTITY_FILE=/tmp/verified-storage.json"))
+        confirm = ("(umask 077 && python -m app.core.storage_identity --mounted /vault --mounted /data "
+                   "> /tmp/verified-storage.json) && exec ")
         created = True  # Also clean up a partially failed docker run.
         run("docker", "run", "--detach", "--name", name, "--user", "568:568", "--cap-drop", "ALL",
             "--publish", "127.0.0.1::8000", *env_args,
-            "--volume", f"{vault}:/vault:rw", "--volume", f"{data}:/data:rw", image)
+            "--volume", f"{vault}:/vault:rw", "--volume", f"{data}:/data:rw",
+            "--entrypoint", "sh", image, "-c", confirm + "uvicorn app.main:app --host 0.0.0.0 --port 8000")
         http = HTTP(smoke.published_url(name))
         smoke.wait_until_live(http.base, name)
         assert http.json("/health/live") == {"ok": True}
@@ -271,7 +233,7 @@ def orchestrate(args: argparse.Namespace) -> None:
         assert not any(forbidden in json.dumps(health) for forbidden in (key, previous, marker, str(root)))
         wait_ready(http)
         assert http.json("/health")["semantic_search_available"] is True
-        cookies = dashboard(http, key, original, vault)
+        browser_boundary(http, key, original, vault)
         rest(http, key, previous, marker)
         assert any(p.is_file() and p.stat().st_size for p in data.rglob("*")), "derived data missing"
         run("docker", "stop", "--time", "60", name)
@@ -282,8 +244,8 @@ def orchestrate(args: argparse.Namespace) -> None:
                         ("hygiene", "scan", "--json"), ("capture", "--help"),
                         ("promote", "review", "--help"), ("promote", "apply", "--help")):
             run("docker", "run", "--rm", "--user", "568:568", "--cap-drop", "ALL", *env_args,
-                "--volume", f"{vault}:/vault:rw", "--volume", f"{data}:/data:rw", "--entrypoint", "python",
-                image, "-m", "app.cli", *command)
+                "--volume", f"{vault}:/vault:rw", "--volume", f"{data}:/data:rw", "--entrypoint", "sh",
+                image, "-c", confirm + 'python -m app.cli "$@"', "cli", *command)
         run("docker", "start", name)
         http = HTTP(smoke.published_url(name))
         smoke.wait_until_live(http.base, name)
@@ -298,7 +260,7 @@ def orchestrate(args: argparse.Namespace) -> None:
         assert len(log_text.splitlines()) <= 5000, "log history exceeds bounded audit"
         assert len(log_text) <= 2_000_000, "log audit exceeds bounded evidence limit"
         verify_index_reuse(log_text)
-        for forbidden in (key, previous, marker, str(root), "API_KEY=", *cookies):
+        for forbidden in (key, previous, marker, str(root), "API_KEY="):
             assert forbidden not in log_text, "privacy-safe log audit failed"
         assert "authorization:" not in log_text.lower() and "cookie:" not in log_text.lower(), "header leak"
         run("docker", "rm", name)

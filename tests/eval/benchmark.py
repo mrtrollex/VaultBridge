@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from app.core.config import DEFAULT_SEMANTIC_MODEL, Settings
-from app.services.semantic_search import Embedder, SemanticSearchService, semantic_search_service_from_settings
+from app.services.semantic_search import Embedder, SemanticSearchService
 from tests.eval.runner import CORPUS_ROOT, CaseResult, RetrievalCase, load_cases, run_evaluation
+from tests.eval.semantic_fixture import semantic_search_service_from_settings
 
 RESULT_LIMIT = 5
 PERCENTILE_METHOD = "R7 linear interpolation: position=(n-1)*p"

@@ -13,7 +13,6 @@ from app.services.semantic_search import (
     Embedder,
     SemanticResult,
     SemanticSearchService,
-    semantic_search_service_from_settings,
 )
 from app.services.vault import VaultService
 from tests.eval.runner import (
@@ -24,6 +23,7 @@ from tests.eval.runner import (
     RetrievalCase,
     calculate_metrics,
 )
+from tests.eval.semantic_fixture import semantic_search_service_from_settings
 
 FIXTURE_ROOT = Path(__file__).parent
 GRAPH_CORPUS_ROOT = FIXTURE_ROOT / "graph_corpus"

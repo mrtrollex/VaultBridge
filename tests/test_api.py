@@ -8,13 +8,21 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app.core.config import Settings
-from app.repositories.semantic import SemanticRepository
 from app.services.rate_limiter import FixedWindowRateLimiter
-from app.services.semantic_search import SemanticResult, SemanticSearchService
-from app.services.vault import VaultService
+from app.services.semantic_search import SemanticResult
 
 
 class FakeEmbedder:
+    def resolve_embedding_compatibility(self):
+        from app.services.semantic_search import EmbeddingCompatibilityEvidence
+        return EmbeddingCompatibilityEvidence(self.resolve_embedding_fingerprint(), 4, "test/v1")
+
+    def invalidate_embedding_compatibility_cache(self):
+        pass
+
+    def validate_embedding_backend(self):
+        pass
+
     def resolve_embedding_fingerprint(self):
         return "embedding-v1:" + ("0" * 64)
 
@@ -34,6 +42,44 @@ class FakeEmbedder:
                 )
             )
         return vectors
+
+
+def default_owners(app):
+    return next(iter(app.state.space_runtime.registry._owners.values()))
+
+
+def runtime_app(settings, embedder=None, indexer=None, limiter=None):
+    from tests.storage_confirmation import confirmed_settings
+    root = settings.vault_path
+    root.mkdir(exist_ok=True, parents=True)
+    settings = settings.model_copy(update={
+        "semantic_data_path": root.with_name(root.name + "-index"),
+        "semantic_chunk_chars": 300, "semantic_chunk_overlap": 50,
+    })
+    settings = confirmed_settings(settings, root.with_name(root.name + "-storage.json"))
+    app = main.create_app(settings=settings, rate_limiter=limiter)
+    runtime = app.state.space_runtime
+    app.state.semantic_indexer = runtime.scheduler
+    runtime.resource._backend = embedder or FakeEmbedder()
+    owners = default_owners(app)
+    if indexer is not None:
+        from types import SimpleNamespace
+        scheduler = owners.scheduler
+        object.__setattr__(owners, "scheduler", SimpleNamespace(
+            enqueue=lambda path: indexer.enqueue(path.relative_path), status=scheduler.status,
+        ))
+    for name, owner in (("vault", owners.vault), ("semantic_search", owners.semantic),
+                        ("knowledge_hygiene", owners.hygiene), ("relationship", owners.relationships),
+                        ("duplicate_candidate", owners.duplicates)):
+        setattr(app.state, name + "_service", owner)
+    return app
+
+
+def wait_for_index(client):
+    client.app.state.space_runtime.scheduler.wait(timeout=2)
+    status = default_owners(client.app).scheduler.status()
+    assert not status.error_type
+    return status.progress.counts()
 
 
 def client_for(
@@ -62,26 +108,11 @@ def client_for(
         rate_limit_window_seconds=rate_limit_window_seconds,
         rate_limit_max_clients=rate_limit_max_clients,
     )
-    vault_service = VaultService(
-        vault_root=settings.vault_path,
-        max_note_bytes=settings.max_note_bytes,
-    )
-    semantic_search_service = SemanticSearchService(
-        vault_root=settings.vault_path,
-        repository=SemanticRepository(tmp_path / ".test-semantic" / "index.sqlite3"),
-        max_note_bytes=settings.max_note_bytes,
-        chunk_chars=300,
-        chunk_overlap=50,
-        embedder=embedder or FakeEmbedder(),
-    )
-    app = main.create_app(
-        settings=settings,
-        vault_service=vault_service,
-        semantic_search_service=semantic_search_service,
-        semantic_indexer=semantic_indexer,
-        knowledge_hygiene_service=knowledge_hygiene_service,
-        rate_limiter=rate_limiter,
-    )
+    app = runtime_app(settings, embedder, semantic_indexer, rate_limiter)
+    owners = default_owners(app)
+    if knowledge_hygiene_service is not None:
+        owners.hygiene.scan = knowledge_hygiene_service.scan
+    app.state.space_runtime.admission.open()
     return TestClient(app, client=peer)
 
 
@@ -309,7 +340,7 @@ def test_create_note_enqueues_only_a_created_note(tmp_path):
     assert response.status_code == 200
     assert duplicate.status_code == 200
     assert duplicate.json()["status"] == "unchanged"
-    assert indexer.paths == [response.json()["path"]]
+    assert indexer.paths == [Path(response.json()["path"]).as_posix()]
 
 
 def test_append_note_enqueues_only_a_modified_note(tmp_path):
@@ -330,7 +361,7 @@ def test_append_note_enqueues_only_a_modified_note(tmp_path):
     assert appended.status_code == 200
     assert duplicate.status_code == 200
     assert duplicate.json()["status"] == "already_applied"
-    assert indexer.paths == [path]
+    assert indexer.paths == [Path(path).as_posix()]
 
 
 def test_failed_note_writes_do_not_enqueue_semantic_work(tmp_path):
@@ -367,7 +398,7 @@ def test_create_note_remains_successful_when_enqueue_raises(tmp_path):
     assert response.json()["status"] == "created"
     note = tmp_path / "Inbox" / "Durable create.md"
     assert note.read_text(encoding="utf-8").count("Unique body") == 1
-    assert indexer.paths == [response.json()["path"]]
+    assert indexer.paths == [Path(response.json()["path"]).as_posix()]
 
 
 def test_append_note_remains_successful_when_enqueue_raises(tmp_path):
@@ -385,16 +416,16 @@ def test_append_note_remains_successful_when_enqueue_raises(tmp_path):
     assert response.status_code == 200
     assert response.json()["status"] == "appended"
     assert note.read_text(encoding="utf-8").count("One committed addition.") == 1
-    assert indexer.paths == [response.json()["path"]]
+    assert indexer.paths == [Path(response.json()["path"]).as_posix()]
 
 
 @pytest.mark.parametrize("route", ["/notes/append", "/api/v1/notes/append"])
-def test_append_missing_root_retains_404_mapping(tmp_path, route):
+def test_append_lost_storage_fails_closed(tmp_path, route):
     root = tmp_path / "missing"
     client = client_for(root, semantic_indexer=RecordingIndexer())
+    root.rmdir()
     response = client.post(route, headers=auth(), json={"path": "Missing.md", "content": "Addition"})
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Note not found"}
+    assert response.status_code == 503
     assert not root.exists()
 
 
@@ -450,7 +481,7 @@ def test_targeted_reindex_updates_semantic_results_after_append(tmp_path):
     client = client_for(tmp_path)
 
     with client:
-        assert client.app.state.semantic_indexer.wait(timeout=2) == {
+        assert wait_for_index(client) == {
             "indexed": 2,
             "unchanged": 0,
             "removed": 0,
@@ -469,7 +500,7 @@ def test_targeted_reindex_updates_semantic_results_after_append(tmp_path):
             json={"path": "Technical Notes/Oracle APEX REST API.md", "content": "Navidrome audio music note."},
         )
         assert response.status_code == 200
-        assert client.app.state.semantic_indexer.wait(timeout=2) == {
+        assert wait_for_index(client) == {
             "indexed": 1,
             "unchanged": 0,
             "removed": 0,
@@ -500,7 +531,7 @@ def test_note_write_response_does_not_wait_for_targeted_embedding(tmp_path):
     embedder = BlockingWriteEmbedder()
     client = client_for(tmp_path, embedder=embedder)
     with client:
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
         response = client.post(
             "/notes",
             headers=auth(),
@@ -514,10 +545,10 @@ def test_note_write_response_does_not_wait_for_targeted_embedding(tmp_path):
         try:
             assert response.status_code == 200
             assert embedder.started.wait(timeout=2)
-            assert client.app.state.semantic_indexer.is_running is True
+            assert default_owners(client.app).scheduler.status().running is True
         finally:
             embedder.release.set()
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
 
 
 def test_related_notes_folder_filter(tmp_path):
@@ -528,7 +559,7 @@ def test_related_notes_folder_filter(tmp_path):
     client = client_for(tmp_path)
 
     with client:
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
         response = client.post(
             "/notes/related",
             headers=auth(),
@@ -607,7 +638,7 @@ def test_related_notes_filter_deleted_stale_index_without_mutating_semantic_stor
     query = "TrueNAS storage backup server"
 
     with client:
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
         service = client.app.state.semantic_search_service
         indexed_paths = [
             result.path for result in service.search(query, limit=10, min_score=0.0)
@@ -638,7 +669,7 @@ def test_related_notes_filter_candidate_replaced_by_directory(tmp_path):
     client = client_for(tmp_path)
 
     with client:
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
         replaced.unlink()
         replaced.mkdir()
 
@@ -659,7 +690,7 @@ def test_related_notes_filter_broken_non_markdown_and_external_symlink_candidate
     client = client_for(tmp_path)
 
     with client:
-        client.app.state.semantic_indexer.wait(timeout=2)
+        wait_for_index(client)
         internal_text = tmp_path / "replacement.txt"
         internal_text.write_text("Not Markdown.", encoding="utf-8")
         external = tmp_path.parent / f"{tmp_path.name}-external-related-note.md"
@@ -701,7 +732,7 @@ def test_health_reports_ready_after_successful_empty_vault_index(tmp_path):
     client = client_for(tmp_path)
 
     with client:
-        assert client.app.state.semantic_indexer.wait(timeout=2) == {
+        assert wait_for_index(client) == {
             "indexed": 0,
             "unchanged": 0,
             "removed": 0,
@@ -718,7 +749,7 @@ def test_health_reports_ready_after_successful_empty_vault_index(tmp_path):
 
 
 def test_related_notes_returns_503_after_initial_background_index_failure(tmp_path):
-    class FailingEmbedder:
+    class FailingEmbedder(FakeEmbedder):
         def resolve_embedding_fingerprint(self):
             return "embedding-v1:" + ("0" * 64)
 
@@ -729,8 +760,8 @@ def test_related_notes_returns_503_after_initial_background_index_failure(tmp_pa
     client = client_for(tmp_path, embedder=FailingEmbedder())
 
     with client:
-        with pytest.raises(RuntimeError, match="background embedding failure"):
-            client.app.state.semantic_indexer.wait(timeout=2)
+        client.app.state.space_runtime.scheduler.wait(timeout=2)
+        assert default_owners(client.app).scheduler.status().error_type
         response = client.post(
             "/notes/related",
             headers=auth(),

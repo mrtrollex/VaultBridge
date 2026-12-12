@@ -45,12 +45,9 @@ The following describes published v1.5.0.
   HTTP Host/present-Origin allowlists and Bearer checks remain separate from stdio OS trust.
 - CLI supports reads, bounded Query, Capture, explicit Promotion and read-only Hygiene. Capture and
   Promotion remain CLI-only. Explicit scoped provenance uses v2; omitted selection preserves v1.
-- Legacy `/ui/` provides Overview, Search, selected-note relationships and Hygiene. `/ui/session`
-  establishes a signed HttpOnly session cookie; protected requests use `X-VaultBridge-UI-Request: 1`,
-  with no raw request credential in sessionStorage/localStorage. Logout and `401` clear protected
-  page state; current-key rotation invalidates sessions. See [cookie limits](docs/DASHBOARD.md).
-- Named Dashboard/assets/session, named registry discovery, status/index maintenance, root/ID rebind,
-  artifact migration and cross-space promotion remain unsupported.
+- Development source serves Deep Ocean at `/ui/` with a local administrator, HttpOnly cookie and
+  session-bound CSRF. Logout and `401` clear protected views. No browser API-key unlock remains.
+  See [administrator deployment](docs/VB161F_DEPLOYMENT.md).
 - Startup reconciliation, optional filesystem watching and persisted compatible-index reuse share
   existing semantic owners. Named readiness covers the authorized default, not every configured space.
   Coverage is explicit; default `MAX_NOTE_BYTES` is 1,000,000 bytes.

@@ -74,8 +74,7 @@ class SpaceReadRoute(APIRoute):
             # verifier. Named cookies are fenced in the shared dependency.
             try:
                 enforce_rate_limit(request, settings, request.app.state.rate_limiter)
-                require_auth(request.headers.get("authorization"), settings, request,
-                             request.headers.get("x-vaultbridge-ui-request"))
+                require_auth(request.headers.get("authorization"), settings, request)
                 if operation is None:
                     raise SpaceError("invalid_scope")
                 if request.method == "POST":

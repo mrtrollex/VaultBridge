@@ -6,7 +6,6 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from app.api.dependencies import get_semantic_indexer, get_semantic_search_service, get_vault_service
 from app.services.knowledge_spaces import DEFAULT_SPACE_ID, SpaceError
 
 router = APIRouter()
@@ -59,16 +58,9 @@ def readiness(
     response: Response,
     request: Request,
 ) -> ReadinessResponse:
-    if (getattr(request.app.state, "space_runtime", None) is not None
-            or request.app.state.settings.knowledge_spaces_json is not None):
-        operations = request.app.state.space_operations
-        ready = (operations._admission is not None and operations._admission.running
-                 and operations.probe_default_readiness())
-    else:
-        ready = (
-            get_vault_service(request).vault_available()
-            and get_semantic_search_service(request).probe_search_availability()
-        )
+    operations = request.app.state.space_operations
+    ready = (operations._admission is not None and operations._admission.running
+             and operations.probe_default_readiness())
     if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return ReadinessResponse(ready=ready)
@@ -86,26 +78,7 @@ def health(
     if request.app.state.settings.knowledge_spaces_json is not None:
         admission = request.app.state.space_operations._admission
         return NamedHealthResponse(ok=admission is not None and admission.running)
-    runtime = getattr(request.app.state, "space_runtime", None)
-    if runtime is not None:
-        return _default_health(runtime)
-    semantic_search_service = get_semantic_search_service(request)
-    semantic_indexer = get_semantic_indexer(request)
-    vault_service = get_vault_service(request)
-    semantic_status = semantic_search_service.health_status()
-    return HealthResponse(
-        ok=True,
-        vault_exists=vault_service.vault_exists(),
-        semantic_index_ready=semantic_status.state.value == "ready",
-        semantic_index_state=semantic_status.state.value,
-        semantic_search_available=semantic_status.search_available,
-        semantic_indexer_running=semantic_indexer.is_running,
-        full_sync_required=semantic_indexer.requires_full_sync,
-        indexed_notes=semantic_status.indexed_notes,
-        semantic_chunks=semantic_status.semantic_chunks,
-        vault_notes=vault_service.count_notes(),
-        last_successful_sync=semantic_status.last_successful_sync,
-    )
+    return _default_health(request.app.state.space_runtime)
 
 
 def _default_health(runtime) -> HealthResponse:

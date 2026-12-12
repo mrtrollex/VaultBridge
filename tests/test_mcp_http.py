@@ -17,11 +17,7 @@ from mcp.client.streamable_http import streamable_http_client
 import app.main as main
 from app.core.config import Settings
 from app.mcp_server import NOTE_RESOURCE_TEMPLATE, create_mcp_server
-from app.repositories.semantic import SemanticRepository
 from app.services.rate_limiter import FixedWindowRateLimiter
-from app.services.semantic_search import SemanticSearchService
-from app.services.vault import VaultService
-from tests.test_api import FakeEmbedder
 
 
 @contextmanager
@@ -61,25 +57,8 @@ def application_for(
         mcp_http_allowed_origins=("https://allowed-origin.example.test",),
         rate_limit_requests=rate_limit_requests,
     )
-    vault_service = VaultService(
-        vault_root=settings.vault_path,
-        max_note_bytes=settings.max_note_bytes,
-    )
-    semantic_service = SemanticSearchService(
-        vault_root=settings.vault_path,
-        repository=SemanticRepository(settings.semantic_data_path / "semantic-index.sqlite3"),
-        max_note_bytes=settings.max_note_bytes,
-        chunk_chars=300,
-        chunk_overlap=50,
-        embedder=FakeEmbedder(),
-    )
-    return main.create_app(
-        settings=settings,
-        vault_service=vault_service,
-        semantic_search_service=semantic_service,
-        rate_limiter=rate_limiter,
-        semantic_indexer=semantic_indexer,
-    )
+    from tests.test_api import runtime_app
+    return runtime_app(settings, indexer=semantic_indexer, limiter=rate_limiter)
 
 
 def auth(token: str = "test-current-secret") -> dict[str, str]:
@@ -92,7 +71,7 @@ def test_disabled_transport_is_absent_and_does_not_change_existing_surfaces(tmp_
 
     assert client.post("/mcp").status_code == 404
     assert client.get("/health/live").status_code == 200
-    assert client.get("/ui/").status_code == 200
+    assert client.get("/ui/").status_code == 404
     assert application.state.mcp_server is None
     assert "/mcp" not in application.openapi()["paths"]
 
@@ -209,9 +188,6 @@ def test_stdio_operation_budget_does_not_consume_http_peer_budget(tmp_path):
     application = application_for(tmp_path, rate_limit_requests=1)
     stdio_server = create_mcp_server(
         settings=application.state.settings,
-        vault_service=application.state.vault_service,
-        semantic_search_service=application.state.semantic_search_service,
-        duplicate_candidate_service=application.state.duplicate_candidate_service,
     )
 
     async def call_stdio() -> None:
@@ -350,10 +326,8 @@ class RecordingIndexer:
         return True
 
 
-def test_parent_lifespan_owns_enabled_mcp_session_manager():
+def test_parent_lifespan_owns_enabled_mcp_session_manager(tmp_path):
     events: list[str] = []
-    indexer = RecordingIndexer()
-
     class SessionManager:
         @asynccontextmanager
         async def run(self):
@@ -363,13 +337,8 @@ def test_parent_lifespan_owns_enabled_mcp_session_manager():
             finally:
                 events.append("mcp-stop")
 
-    application = SimpleNamespace(
-        state=SimpleNamespace(
-            semantic_indexer=indexer,
-            semantic_watcher=None,
-            mcp_server=SimpleNamespace(session_manager=SessionManager()),
-        )
-    )
+    application = application_for(tmp_path)
+    application.state.mcp_server = SimpleNamespace(session_manager=SessionManager())
 
     async def exercise() -> None:
         async with main.lifespan(application):
@@ -377,5 +346,5 @@ def test_parent_lifespan_owns_enabled_mcp_session_manager():
 
     asyncio.run(exercise())
 
-    assert indexer.events == ["indexer-start", "indexer-stop"]
+    assert application.state.space_runtime._state == "stopped"
     assert events == ["mcp-start", "running", "mcp-stop"]

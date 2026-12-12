@@ -171,7 +171,7 @@ def _external_key_configured(settings):
 
 
 def _exact_rules(hosts, origins):
-    from app.core.ui_session import _origin
+    from app.core.browser_requests import _origin
 
     if not hosts or not origins or len(set(hosts)) != len(hosts) or len(set(origins)) != len(origins):
         return False

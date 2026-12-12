@@ -67,6 +67,15 @@ TRUENAS_PATHS = {
     "truenas-install.yml",
 }
 TRUENAS_PREFIX = "ix-dev/community/vaultbridge/"
+COMPOSE_ENV = (
+    ("API_KEY", "agent-check-placeholder-secret"), ("OBSIDIAN_VAULT_PATH", "/tmp/vault"),
+    ("APP_STATE_HOST_PATH", "/tmp/state"),
+    ("APP_GUARD_HOST_PATH", "/tmp/continuity"),
+    ("OPERATOR_HOST_PATH", "/tmp/operator"),
+    ("SEMANTIC_HOST_PATH", "/tmp/index"),
+    ("ACCOUNT_HTTPS_ORIGIN", "https://vaultbridge.example.test"),
+    ("FORWARDED_ALLOW_IPS", "192.0.2.15"),
+)
 UI_BACKEND_PATHS = {
     "app/api/dependencies.py",
     "app/api/health.py",
@@ -504,16 +513,16 @@ def classify_file(path: str) -> set[str]:
     semantic_files = {
         "app/cli.py",
         "app/core/config.py",
-        "app/semantic.py",
+        "app/services/space_runtime.py",
         "app/repositories/semantic.py",
         "app/services/duplicate_candidates.py",
-        "app/services/indexer.py",
+        "app/services/semantic_scheduler.py",
         "app/services/semantic_search.py",
         "requirements.txt",
         "tests/test_cli.py",
         "tests/test_config.py",
         "tests/test_duplicate_candidates.py",
-        "tests/test_indexer.py",
+        "tests/test_semantic_scheduler.py",
         "tests/test_semantic_ranking.py",
         "tests/test_semantic_repository.py",
         "tests/test_semantic_search_service.py",
@@ -539,7 +548,7 @@ def classify_file(path: str) -> set[str]:
     if (
         normalized.startswith("app/ui/")
         or normalized.startswith("tests/e2e/")
-        or normalized == "tests/test_ui.py"
+        or normalized in {"tests/test_admin_library.py", "tests/test_local_account.py", "app/core/browser_requests.py"}
         or normalized in UI_BACKEND_PATHS
     ):
         areas.add("ui")
@@ -636,7 +645,7 @@ def available_checks(*, parallel_pytest: bool = False) -> tuple[Check, ...]:
             "compose",
             "docker compose config",
             ("docker", "compose", "config", "--quiet"),
-            (("API_KEY", "agent-check-placeholder-secret"), ("OBSIDIAN_VAULT_PATH", "/tmp/vault")),
+            COMPOSE_ENV,
             needs_docker=True,
             needs_compose=True,
         ),
@@ -652,7 +661,7 @@ def available_checks(*, parallel_pytest: bool = False) -> tuple[Check, ...]:
                 "--quiet",
                 "--no-env-resolution",
             ),
-            (("API_KEY", "agent-check-placeholder-secret"), ("OBSIDIAN_VAULT_PATH", "/tmp/vault")),
+            COMPOSE_ENV,
             needs_docker=True,
             needs_compose=True,
         ),

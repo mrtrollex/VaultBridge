@@ -154,10 +154,12 @@ def compose_persisted_space_reads(settings, *, operation=None, scope=None, reque
     cache_binding = next((d for d in available if d.policy.indexing == "enabled"), None)
     if checks is None:
         cache_binding = next(d for d in registry._definitions if d.space_id.value == "default")
+    needs_semantic = operation != "literal"
     resource = (_PersistedEmbeddingResource(settings.model_copy(update={
         "semantic_data_path": cache_binding.semantic_data_binding,
     }), _cache_guard=checks[cache_binding.space_id][1] if checks is not None else None)
-        if cache_binding is not None and any(d.policy.indexing == "enabled" for d in available) else None)
+        if needs_semantic and cache_binding is not None and any(
+            d.policy.indexing == "enabled" for d in available) else None)
     owners = {}
     try:
         for definition in selected:
@@ -165,7 +167,7 @@ def compose_persisted_space_reads(settings, *, operation=None, scope=None, reque
             vault = VaultService(vault_root=definition.root_binding, max_note_bytes=settings.max_note_bytes)
             relationships = RelationshipService(vault)
             semantic = ImmutableSpaceInspection(definition, settings, _runtime=True, _storage_check=data_check)
-            if definition.policy.indexing == "enabled":
+            if needs_semantic and definition.policy.indexing == "enabled":
                 semantic = SemanticSearchService(
                     vault_root=definition.root_binding,
                     repository=_PersistedRepository(
@@ -181,7 +183,7 @@ def compose_persisted_space_reads(settings, *, operation=None, scope=None, reque
                     chunk_overlap=settings.semantic_chunk_overlap,
                 )
             compatibility_semantic = (_CompatibilitySemantic(semantic)
-                                      if definition.policy.indexing == "enabled" else semantic)
+                                      if needs_semantic and definition.policy.indexing == "enabled" else semantic)
             duplicates = DuplicateCandidateService(vault_service=vault,
                 semantic_search_service=compatibility_semantic if compatibility or promotion_review else semantic)
             owners[definition.space_id] = SpaceOwners(

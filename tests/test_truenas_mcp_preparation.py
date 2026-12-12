@@ -260,7 +260,7 @@ def test_candidate_preserves_current_upstream_and_historical_copy(candidate):
     assert all("show_if" not in attr["schema"] for attr in mcp["schema"]["attrs"])
     assert read_yaml(candidate / "ix_values.yaml") == read_yaml(PREP / "upstream/ix_values.yaml")
     # Historical metadata remains reproduction material, never candidate input.
-    historical = read_yaml(ROOT / "ix-dev/community/vaultbridge/app.yaml")
+    historical = read_yaml(PREP / "historical-app.yaml")
     assert historical["version"] == "1.0.0" and historical["app_version"] == "1.1.0"
 
 

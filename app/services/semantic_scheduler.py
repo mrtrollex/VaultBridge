@@ -11,10 +11,9 @@ import threading
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 
 from app.core.storage_identity import StorageUnavailableError
-from app.services.indexer import BackgroundSemanticIndexer
 from app.services.knowledge_spaces import (
     AuthorizedSpaceBinding,
     QualifiedPath,
@@ -204,7 +203,7 @@ class SharedSemanticScheduler:
         entry = self._entry(binding)  # Authorization precedes path/owner access.
         if type(path) is not QualifiedPath or path.space_id != binding.space_id:
             raise SpaceError("invalid_scope")
-        normalized = BackgroundSemanticIndexer._normalize_path(path.relative_path)
+        normalized = _normalize_path(path.relative_path)
         relative = PurePosixPath(normalized)
         if relative.suffix.lower() != ".md" or any(p in SEMANTIC_EXCLUDED_DIRECTORIES for p in relative.parts):
             raise SpaceError("invalid_scope")
@@ -794,3 +793,16 @@ class SharedSemanticScheduler:
             with self._condition:
                 self._shutdown_running = False
                 self._condition.notify_all()
+
+
+def _normalize_path(path: str) -> str:
+    normalized = path.strip().replace("\\", "/")
+    posix_path = PurePosixPath(normalized)
+    if (
+        not normalized
+        or posix_path.is_absolute()
+        or PureWindowsPath(normalized).is_absolute()
+        or ".." in posix_path.parts
+    ):
+        raise ValueError("Queued semantic path must be vault-relative")
+    return posix_path.as_posix()

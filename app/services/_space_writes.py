@@ -13,19 +13,25 @@ def completed(token, result):
         token._write_completed = True
 
 
-def enqueue(binding, path, *, legacy=False):
+def enqueue(binding, path, *, report_failure=False):
     """A derived callback must never turn a durable commit into a retryable failure."""
     if binding.policy.indexing != "enabled" or binding._owners.scheduler is None:
         return False
     try:
         scheduler = binding._owners.scheduler
-        callback = getattr(scheduler, "enqueue_legacy", scheduler.enqueue) if legacy else scheduler.enqueue
-        return bool(callback(QualifiedPath(binding.space_id, path)))
-    except Exception:
+        return bool(scheduler.enqueue(QualifiedPath(binding.space_id, path)))
+    except Exception as exc:
+        if report_failure:
+            import logging
+
+            from app.core.logging import log_event
+            log_event(logging.getLogger("vaultbridge.note_writes"), logging.WARNING,
+                      "targeted_reindex_queue_failed", "Committed note could not be queued",
+                      operation="targeted", error_type=type(exc).__name__)
         return False
 
 
-def note(ops, operation, scope, request, *, cancel=None, legacy=False, canonical_enqueue=False,
+def note(ops, operation, scope, request, *, cancel=None, legacy=False,
          _legacy_on_commit=None):
     capability = {"create": Capability.CREATE_NOTE, "append": Capability.APPEND_NOTE}[operation]
     binding = ops._resolver.authorize_write(scope, capability, legacy=legacy)
@@ -41,14 +47,12 @@ def note(ops, operation, scope, request, *, cancel=None, legacy=False, canonical
         result = getattr(owners.vault, operation + "_note")(**request)
         completed(token, result)
         if result.status in {"created", "appended"}:
-            if legacy and owners._root_identity is None and _legacy_on_commit is not None:
+            if legacy and _legacy_on_commit is not None:
                 try:
                     _legacy_on_commit(result)
                 except Exception:
                     pass  # Observability cannot erase an authoritative write.
-            path = result.path.replace("\\", "/") if (
-                not legacy or owners._root_identity is not None or canonical_enqueue) else result.path
-            enqueue(binding, path, legacy=legacy and owners._root_identity is None)
+            enqueue(binding, result.path.replace("\\", "/"), report_failure=_legacy_on_commit is not None)
         if not legacy:
             from dataclasses import replace
 
@@ -120,5 +124,5 @@ def update_section(ops, scope, request, *, cancel=None):
             raise
         completed(token, result)
         if result.status == "updated":
-            enqueue(binding, result.path, legacy=binding._owners._root_identity is None)
+            enqueue(binding, result.path)
         return result if legacy else OneSpaceResult(binding.space_id, result)

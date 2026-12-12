@@ -28,7 +28,6 @@ from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.knowledge_spaces import DEFAULT_SPACE_ID, QualifiedPath
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.semantic_search import IndexState, SemanticResult, SemanticSearchService
-from app.services.vault import VaultService
 from tests.storage_confirmation import confirmed_settings, confirmed_storage
 
 
@@ -134,24 +133,23 @@ def server_for(tmp_path: Path, *, semantic=None, limiter=None, settings=None, in
         "# Second\n\nSemantic candidate.", encoding="utf-8"
     )
     app_settings = settings or settings_for(vault_root)
-    vault = VaultService(vault_root=vault_root, max_note_bytes=app_settings.max_note_bytes)
+    app_settings = confirmed_settings(app_settings, tmp_path / "storage.json")
+    from app.mcp_server import create_private_read_server
+    from app.services.space_runtime import compose_space_runtime
+
+    runtime = compose_space_runtime(app_settings, verify_storage=True, profile="on_demand")
+    runtime.admission.open()
+    server = create_private_read_server(settings=app_settings, operations=runtime.operations, rate_limiter=limiter)
+    owners = next(iter(runtime.registry._owners.values()))
     semantic_service = semantic or FakeSemanticSearchService()
-    duplicate_service = DuplicateCandidateService(
-        vault_service=vault,
-        semantic_search_service=semantic_service,
-    )
-    return (
-        create_mcp_server(
-            settings=app_settings,
-            vault_service=vault,
-            semantic_search_service=semantic_service,
-            duplicate_candidate_service=duplicate_service,
-            semantic_indexer=indexer,
-            rate_limiter=limiter,
-        ),
-        vault,
-        semantic_service,
-    )
+    object.__setattr__(owners, "semantic", semantic_service)
+    object.__setattr__(owners, "duplicates", DuplicateCandidateService(
+        vault_service=owners.vault, semantic_search_service=semantic_service))
+    if indexer is not None:
+        from types import SimpleNamespace
+        object.__setattr__(owners, "scheduler", SimpleNamespace(
+            enqueue=lambda path: indexer.enqueue(path.relative_path)))
+    return server, owners.vault, semantic_service
 
 
 def run_client(server, action):
@@ -577,16 +575,9 @@ def test_real_semantic_request_uses_read_only_chunk_connection_and_leaves_storag
 
     monkeypatch.setattr(repository, "load_chunks", reject_write_capable_loader)
     settings = settings_for(vault_root)
-    vault = VaultService(vault_root=vault_root, max_note_bytes=settings.max_note_bytes)
-    server = create_mcp_server(
-        settings=settings,
-        vault_service=vault,
-        semantic_search_service=semantic,
-        duplicate_candidate_service=DuplicateCandidateService(
-            vault_service=vault,
-            semantic_search_service=semantic,
-        ),
-    )
+    server = create_mcp_server(settings=confirmed_settings(settings, tmp_path / "storage.json"))
+    owners = next(iter(server._vaultbridge_runtime.registry._owners.values()))
+    object.__setattr__(owners, "semantic", semantic)
 
     result = run_client(
         server,
@@ -612,16 +603,9 @@ def test_immutable_chunk_read_race_returns_safe_retryable_semantic_error(tmp_pat
     )
     semantic.sync()
     settings = settings_for(vault_root)
-    vault = VaultService(vault_root=vault_root, max_note_bytes=settings.max_note_bytes)
-    server = create_mcp_server(
-        settings=settings,
-        vault_service=vault,
-        semantic_search_service=semantic,
-        duplicate_candidate_service=DuplicateCandidateService(
-            vault_service=vault,
-            semantic_search_service=semantic,
-        ),
-    )
+    server = create_mcp_server(settings=confirmed_settings(settings, tmp_path / "storage.json"))
+    owners = next(iter(server._vaultbridge_runtime.registry._owners.values()))
+    object.__setattr__(owners, "semantic", semantic)
 
     def unavailable_chunks():
         raise ImmutableIndexInspectionUnavailableError

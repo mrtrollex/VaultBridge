@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -166,13 +167,16 @@ class Qualification:
         self.expected = {sid: {"same.md": content} for sid, content in FIXTURES.items()}
 
     def arguments(self, *, writes=True):
-        env = {"API_KEY": smoke.API_KEY, "API_KEY_PREVIOUS": smoke.PREVIOUS_API_KEY,
+        env = {"STORAGE_IDENTITY_FILE": "/qualification/storage.json",
+               "API_KEY": smoke.API_KEY, "API_KEY_PREVIOUS": smoke.PREVIOUS_API_KEY,
                "VAULT_PATH": "/qualification/default", "SEMANTIC_DATA_PATH": "/qualification/default-data",
                "KNOWLEDGE_SPACES_JSON": json.dumps(configuration(), separators=(",", ":")),
                "HF_HOME": "/qualification/cache", "SEMANTIC_WATCH_ENABLED": "false",
                "MCP_HTTP_ENABLED": "true", "MCP_WRITE_ENABLED": str(writes).lower(),
                "MCP_HTTP_ALLOWED_HOSTS": "127.0.0.1:*", "MCP_HTTP_ALLOWED_ORIGINS": "https://named.invalid"}
-        args = ["--user", "568:568", "--cap-drop", "ALL", "--mount",
+        # Native bind mounts retain private capture ownership across processes.
+        user = f"{os.getuid()}:{os.getgid()}" if os.name == "posix" and os.getuid() else "568:568"
+        args = ["--user", user, "--cap-drop", "ALL", "--mount",
                 f"type=bind,src={self.root},dst=/qualification"]
         for key, value in env.items():
             args += ["--env", f"{key}={value}"]
@@ -244,7 +248,7 @@ class Qualification:
         assert self.http("/api/v1/notes/list?spaces=default&spaces=denied", expected=403) == unknown
         self.http("/api/v1/notes", {"space": "denied", "title": "Forbidden", "content": "No"}, expected=403)
         self.http("/api/v1/notes/related", {"spaces": ["research"], "text": "Independent"}, expected=409)
-        for path in ("/ui", "/ui/", "/ui/assets/app.js", "/ui/session"):
+        for path in ("/ui", "/ui/", "/ui/assets/app.js", "/ui/session", "/ui/capture"):
             for method in ("GET", "POST", "DELETE"):
                 self.http(path, expected=404, method=method)
         assert self.http("/health") == {"ok": True}
@@ -279,7 +283,8 @@ class Qualification:
                 async with Client(streamable_http_client(self.url + "/mcp", http_client=http,
                                   terminate_on_close=False), mode="2026-07-28") as client:
                     tools = {tool.name for tool in (await client.list_tools()).tools}
-                    assert tools == smoke.TOOLS | (smoke.WRITE_TOOLS if writes else set())
+                    write_tools = smoke.WRITE_TOOLS | {"capture_note", "update_note_section"}
+                    assert tools == smoke.TOOLS | (write_tools if writes else set())
                     read = await client.call_tool("read_note", {"space": "research", "path": "same.md"})
                     assert not read.is_error
                     assert read.structured_content["result"]["content"] == FIXTURES["research"].decode()
@@ -439,13 +444,22 @@ def orchestrate(args):
     root = Path(tempfile.mkdtemp(prefix=PREFIX)).resolve()
     qualification = Qualification(image, root, args.expected_version)
     try:
-        root.chmod(0o777)
+        if os.name == "posix" and not os.getuid():
+            root.chmod(0o777)
         for sid, content in FIXTURES.items():
             (root / sid).mkdir(mode=0o777)
-            (root / sid).chmod(0o777)
+
             (root / sid / "Notes").mkdir(mode=0o777)
-            (root / sid / "Notes").chmod(0o777)
+
+            if os.name == "posix" and not os.getuid():
+                (root / sid).chmod(0o777)
+                (root / sid / "Notes").chmod(0o777)
             (root / sid / "same.md").write_bytes(content)
+        # Observe only the disposable directories created above, in the container namespace.
+        receipt = qualification.lifecycle.run("storage", *qualification.arguments(),
+            "--entrypoint", "python", image, "-m", "app.core.storage_identity",
+            *(arg for sid in FIXTURES for arg in ("--local", "/qualification/" + sid)))
+        (root / "storage.json").write_text(receipt, encoding="utf-8")
         versions = qualification.metadata()
         assert json.loads(versions) == [args.expected_version] * 2, "runtime metadata mismatch"
         qualification.start(writes=False)

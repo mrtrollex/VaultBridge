@@ -5,29 +5,60 @@ services:
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      API_KEY: ${API_KEY}
+      API_KEY: ${API_KEY:-}
       API_KEY_PREVIOUS: ${API_KEY_PREVIOUS:-}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-120}
       RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
       RATE_LIMIT_MAX_CLIENTS: ${RATE_LIMIT_MAX_CLIENTS:-1024}
-      MCP_HTTP_ENABLED: ${MCP_HTTP_ENABLED:-false}
-      MCP_WRITE_ENABLED: ${MCP_WRITE_ENABLED:-false}
+      MCP_HTTP_ENABLED:
+      MCP_WRITE_ENABLED:
       MCP_HTTP_ALLOWED_HOSTS: ${MCP_HTTP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*,[::1]:*}
       MCP_HTTP_ALLOWED_ORIGINS: ${MCP_HTTP_ALLOWED_ORIGINS:-http://127.0.0.1:*,http://localhost:*,http://[::1]:*}
+      APP_STATE_PATH: /state
+      APP_STATE_GUARD_PATH: /continuity
+      STORAGE_IDENTITY_FILE: /operator/storage.json
+      ACCOUNT_HTTPS_ORIGIN: ${ACCOUNT_HTTPS_ORIGIN:?Set the dedicated HTTPS origin}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:?Set the trusted proxy peer}
+      KNOWLEDGE_SPACES_JSON:
+      DASHBOARD_QUICK_CAPTURE_ENABLED:
       VAULT_PATH: /vault
       MAX_NOTE_BYTES: ${MAX_NOTE_BYTES:-1000000}
-      SEMANTIC_DATA_PATH: /vault/.obsidian-chatgpt-data
-      HF_HOME: /vault/.obsidian-chatgpt-data/huggingface
+      SEMANTIC_DATA_PATH: /data
+      HF_HOME: /data/huggingface
       SEMANTIC_MODEL: ${SEMANTIC_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       SEMANTIC_CHUNK_CHARS: ${SEMANTIC_CHUNK_CHARS:-600}
       SEMANTIC_CHUNK_OVERLAP: ${SEMANTIC_CHUNK_OVERLAP:-100}
       SEMANTIC_INDEX_BATCH_SIZE: ${SEMANTIC_INDEX_BATCH_SIZE:-25}
-      SEMANTIC_WATCH_ENABLED: ${SEMANTIC_WATCH_ENABLED:-false}
+      SEMANTIC_WATCH_ENABLED:
       SEMANTIC_WATCH_DEBOUNCE_SECONDS: ${SEMANTIC_WATCH_DEBOUNCE_SECONDS:-1.0}
     volumes:
       - type: bind
-        source: ${OBSIDIAN_VAULT_PATH}
+        source: ${OBSIDIAN_VAULT_PATH:?Set existing vault directory}
         target: /vault
+        bind:
+          create_host_path: false
+        read_only: ${VAULT_READ_ONLY:-false}
+      - type: bind
+        source: ${SEMANTIC_HOST_PATH:?Set existing data directory}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_STATE_HOST_PATH:?Set existing state directory}
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_GUARD_HOST_PATH:?Set existing continuity directory}
+        target: /continuity
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPERATOR_HOST_PATH:?Set existing operator directory}
+        target: /operator
+        bind:
+          create_host_path: false
+        read_only: true
     ports:
       - "127.0.0.1:${API_PORT:-8765}:8000"

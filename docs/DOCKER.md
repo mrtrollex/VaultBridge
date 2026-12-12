@@ -1,5 +1,11 @@
 # Docker setup and operations
 
+For the unreleased v2.0 source use [deployment, upgrade and rollback](VB161F_DEPLOYMENT.md).
+The remaining instructions describe earlier releases only. Their browser authentication and
+mount layouts do not apply to the development image.
+
+## Earlier releases
+
 The [README quick start](../README.md#quick-start) uses the published stable image. This guide preserves the generic source-build Compose path and detailed operator settings. TrueNAS has a [separate runbook](../README_TRUENAS.md).
 
 ## Quick start

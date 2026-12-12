@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-import threading
 from collections.abc import Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -17,12 +16,10 @@ import pytest
 from app.api.notes import AppendNoteRequest, CreateNoteRequest, append_note, create_note
 from app.core.config import Settings
 from app.core.logging import JsonLogFormatter, configure_application_logging, log_event
-from app.main import lifespan
 from app.repositories.semantic import SemanticRepository
-from app.services.adapter_composition import legacy_operations
-from app.services.indexer import BackgroundSemanticIndexer
 from app.services.semantic_search import SemanticSearchService
 from app.services.vault import VaultService
+from tests.test_api import runtime_app
 
 
 @contextmanager
@@ -48,7 +45,9 @@ def parsed_records(stream: StringIO) -> list[dict]:
 def note_write_dependencies(vault, indexer):
     settings = Settings(vault_path=vault.vault_root, max_note_bytes=vault.max_note_bytes)
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
-    return request, legacy_operations(settings, vault=vault, indexer=indexer)
+    app = runtime_app(settings, indexer=indexer)
+    app.state.space_runtime.admission.open()
+    return request, app.state.space_operations
 
 
 @pytest.mark.parametrize(
@@ -241,132 +240,6 @@ def semantic_service(tmp_path, embedder=None) -> SemanticSearchService:
     )
 
 
-def delay_callback_registration_until_worker_completes(monkeypatch, worker_completed):
-    original_add_done_callback = Future.add_done_callback
-
-    def controlled_add_done_callback(future, callback):
-        assert worker_completed.wait(timeout=2)
-        return original_add_done_callback(future, callback)
-
-    monkeypatch.setattr(Future, "add_done_callback", controlled_add_done_callback)
-
-
-def test_fast_full_sync_logs_scheduling_before_worker_lifecycle(monkeypatch, tmp_path):
-    service = semantic_service(tmp_path)
-    (service.vault_root / "note.md").write_text("indexed content", encoding="utf-8")
-    worker_completed = threading.Event()
-
-    def sync(cancel_event):
-        try:
-            return service.sync(cancel_event)
-        finally:
-            worker_completed.set()
-
-    indexer = BackgroundSemanticIndexer(sync, service.sync_paths)
-    delay_callback_registration_until_worker_completes(monkeypatch, worker_completed)
-    try:
-        with capture_application_logs() as stream:
-            assert indexer.start() is True
-            assert indexer.wait(timeout=2) == {
-                "indexed": 1,
-                "unchanged": 0,
-                "removed": 0,
-            }
-    finally:
-        indexer.shutdown()
-
-    records = parsed_records(stream)
-    assert [record["event"] for record in records] == [
-        "semantic_full_sync_scheduled",
-        "semantic_sync_started",
-        "semantic_sync_completed",
-    ]
-    assert records[0]["full_sync_required"] is True
-    assert indexer.requires_full_sync is False
-
-
-def test_fast_targeted_refresh_logs_queue_before_worker_lifecycle(monkeypatch, tmp_path):
-    service = semantic_service(tmp_path)
-    note_path = service.vault_root / "note.md"
-    note_path.write_text("initial content", encoding="utf-8")
-    service.sync()
-    note_path.write_text("changed content", encoding="utf-8")
-    worker_completed = threading.Event()
-
-    def sync_paths(paths, cancel_event):
-        try:
-            return service.sync_paths(paths, cancel_event)
-        finally:
-            worker_completed.set()
-
-    indexer = BackgroundSemanticIndexer(service.sync, sync_paths)
-    delay_callback_registration_until_worker_completes(monkeypatch, worker_completed)
-    try:
-        with capture_application_logs() as stream:
-            assert indexer.enqueue("note.md") is True
-            assert indexer.wait(timeout=2) == {
-                "indexed": 1,
-                "unchanged": 0,
-                "removed": 0,
-            }
-    finally:
-        indexer.shutdown()
-
-    records = parsed_records(stream)
-    assert [record["event"] for record in records] == [
-        "targeted_reindex_queued",
-        "targeted_reindex_started",
-        "targeted_reindex_completed",
-    ]
-    assert records[0]["queued_notes"] == 1
-    assert indexer.queued_paths == ()
-
-
-def test_failed_submissions_do_not_log_successful_scheduling_events(monkeypatch):
-    def sync(_cancel_event):
-        return {"indexed": 0, "unchanged": 0, "removed": 0}
-
-    def fail_submit(*_args, **_kwargs):
-        raise RuntimeError("executor submission failed")
-
-    full_indexer = BackgroundSemanticIndexer(sync)
-    monkeypatch.setattr(full_indexer._executor, "submit", fail_submit)
-    try:
-        with capture_application_logs() as full_stream:
-            assert full_indexer.start() is False
-    finally:
-        full_indexer.shutdown()
-
-    full_events = [record["event"] for record in parsed_records(full_stream)]
-    assert full_events == ["semantic_worker_submission_failed"]
-    assert "semantic_full_sync_scheduled" not in full_events
-
-    targeted_indexer = BackgroundSemanticIndexer(sync, lambda _paths, _cancel: None)
-    original_targeted_submit = targeted_indexer._executor.submit
-    monkeypatch.setattr(targeted_indexer._executor, "submit", fail_submit)
-    try:
-        with capture_application_logs() as targeted_stream:
-            assert targeted_indexer.enqueue("Folder/Note.md") is True
-            assert targeted_indexer.queued_paths == ("Folder/Note.md",)
-        monkeypatch.setattr(
-            targeted_indexer._executor,
-            "submit",
-            original_targeted_submit,
-        )
-        with capture_application_logs() as retry_stream:
-            assert targeted_indexer.enqueue("Folder/Note.md") is False
-            assert targeted_indexer.wait(timeout=2) is None
-    finally:
-        targeted_indexer.shutdown()
-
-    targeted_events = [record["event"] for record in parsed_records(targeted_stream)]
-    assert targeted_events == ["semantic_worker_submission_failed"]
-    assert "targeted_reindex_queued" not in targeted_events
-    [retry_record] = parsed_records(retry_stream)
-    assert retry_record["event"] == "targeted_reindex_queued"
-    assert retry_record["queued_notes"] == 1
-
-
 def test_semantic_lifecycle_logs_safe_start_completion_and_failure_events(tmp_path):
     service = semantic_service(tmp_path / "success")
     private_content = "private note content secret-api-key"
@@ -486,7 +359,7 @@ def test_targeted_queue_and_note_mutation_events_exclude_note_content(tmp_path):
     records = parsed_records(stream)
     assert [record["event"] for record in records] == ["note_created", "note_appended"]
     assert all(record["note_path"] == "Poznámky/Nočné zálohy.md" for record in records)
-    assert indexer.paths == [created.path, created.path]
+    assert indexer.paths == [Path(created.path).as_posix()] * 2
     assert note_content not in raw
     assert "secret-api-key" not in raw
 
@@ -550,37 +423,5 @@ def test_note_write_survives_real_stream_handler_failure(tmp_path):
         handler.close()
 
     assert result.status == "created"
-    assert indexer.paths == [result.path]
+    assert indexer.paths == [Path(result.path).as_posix()]
     assert vault.read_note(result.path).content.endswith("committed content\n")
-
-
-def test_background_indexer_and_application_lifecycle_events_are_structured():
-    indexer = BackgroundSemanticIndexer(
-        lambda _cancel_event: {"indexed": 0, "unchanged": 0, "removed": 0},
-        lambda paths, _cancel_event: {
-            "indexed": len(paths),
-            "unchanged": 0,
-            "removed": 0,
-        },
-    )
-    application = SimpleNamespace(state=SimpleNamespace(semantic_indexer=indexer))
-
-    async def run_lifespan():
-        async with lifespan(application):
-            indexer.wait(timeout=2)
-            assert indexer.enqueue("Poznámky/Nočné zálohy.md") is True
-            indexer.wait(timeout=2)
-
-    with capture_application_logs() as stream:
-        asyncio.run(run_lifespan())
-
-    records = parsed_records(stream)
-    events = [record["event"] for record in records]
-    assert "application_starting" in events
-    assert "application_started" in events
-    assert "semantic_full_sync_scheduled" in events
-    assert "targeted_reindex_queued" in events
-    assert "application_stopping" in events
-    assert "semantic_indexer_shutdown_requested" in events
-    assert "semantic_indexer_stopped" in events
-    assert "application_stopped" in events

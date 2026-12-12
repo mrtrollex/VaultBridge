@@ -20,13 +20,11 @@ from app.knowledge_query_transport import parse_knowledge_query, qualified_path
 from app.repositories.semantic import ImmutableIndexInspectionUnavailableError
 from app.repositories.semantic_binding import IndexBindingUnavailableError
 from app.services._space_compatibility import LegacyReadUnavailable
-from app.services.adapter_composition import legacy_operations, validate_private_operations
-from app.services.capture import CaptureService
+from app.services.adapter_composition import validate_private_operations
 from app.services.knowledge_hygiene import (
     Group,
     KnowledgeHygieneError,
     KnowledgeHygieneRequest,
-    KnowledgeHygieneService,
 )
 from app.services.knowledge_query import (
     DEFAULT_LIMIT as KNOWLEDGE_QUERY_DEFAULT_LIMIT,
@@ -36,7 +34,6 @@ from app.services.knowledge_query import (
     KnowledgeQueryError,
     KnowledgeQueryMatch,
     KnowledgeQueryResult,
-    KnowledgeQueryService,
 )
 from app.services.knowledge_spaces import DEFAULT_SPACE_ID, QualifiedPath, ReadScope, SpaceError, SpaceId, WriteScope
 from app.services.persisted_space_reads import compose_persisted_space_reads
@@ -46,13 +43,10 @@ from app.services.semantic_search import (
     SemanticIndexInspection,
     SemanticIndexOperationError,
     SemanticResult,
-    SemanticSearchService,
-    SemanticSearchUnavailableError,
     SynchronizationCancelledError,
-    semantic_search_service_from_settings,
 )
 from app.services.space_runtime import compose_space_runtime
-from app.services.vault import NoteSearchResult, VaultService, VaultServiceError, VaultValidationError
+from app.services.vault import NoteSearchResult, VaultServiceError
 from app.space_read_transport import (
     InvalidReadRequest,
     execute_scoped,
@@ -333,30 +327,23 @@ def run_index_check(
     settings: Settings,
     *,
     output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
 ) -> int:
     """Run the read-only index integrity check and return its process exit code."""
     settings.require_legacy_composition()
     stream = output or sys.stdout
-    if service is None:
-        try:
-            with compose_persisted_space_reads(settings, verify_storage=True) as runtime:
-                owners = _default_owners(runtime)
-                return _print_index_check(settings, stream, owners.vault.vault_available(), owners.semantic)
-        except SpaceError as exc:
-            if exc.category != "unavailable_space":
-                raise
-            print("VaultBridge semantic index", file=stream)
-            vault_label = _vault_label(settings.vault_path, False)
-            print(f"Vault:                    {vault_label}", file=stream)
-            status = "configured storage unavailable" if vault_label == "unavailable" else "vault unavailable"
-            print(f"Status:                   {status}", file=stream)
-            return EXIT_INTEGRITY_PROBLEM
-    vault_service = VaultService(
-        vault_root=settings.vault_path,
-        max_note_bytes=settings.max_note_bytes,
-    )
-    return _print_index_check(settings, stream, vault_service.vault_available(), service)
+    try:
+        with compose_persisted_space_reads(settings, verify_storage=True) as runtime:
+            owners = _default_owners(runtime)
+            return _print_index_check(settings, stream, owners.vault.vault_available(), owners.semantic)
+    except SpaceError as exc:
+        if exc.category != "unavailable_space":
+            raise
+        print("VaultBridge semantic index", file=stream)
+        vault_label = _vault_label(settings.vault_path, False)
+        print(f"Vault:                    {vault_label}", file=stream)
+        status = "configured storage unavailable" if vault_label == "unavailable" else "vault unavailable"
+        print(f"Status:                   {status}", file=stream)
+        return EXIT_INTEGRITY_PROBLEM
 
 
 def _default_owners(runtime):
@@ -394,31 +381,10 @@ def run_status(
     settings: Settings,
     *,
     output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
 ) -> int:
     """Show the existing read-only persisted index inspection."""
     settings.require_legacy_composition()
-    return run_index_check(settings, output=output, service=service)
-
-
-def _vault_service(settings: Settings) -> VaultService:
-    return VaultService(
-        vault_root=settings.vault_path,
-        max_note_bytes=settings.max_note_bytes,
-    )
-
-
-def _validated_folder(vault_service: VaultService, folder: str) -> str:
-    if not folder.strip():
-        return ""
-    path = vault_service.resolve_path(folder)
-    try:
-        if not path.is_dir():
-            raise VaultValidationError("Folder is unavailable")
-        relative = path.relative_to(vault_service.vault_root).as_posix()
-    except (OSError, ValueError) as exc:
-        raise VaultValidationError("Folder is unavailable") from exc
-    return "" if relative == "." else relative
+    return run_index_check(settings, output=output)
 
 
 def _private_output_values(settings: Settings) -> tuple[str, ...]:
@@ -529,10 +495,9 @@ def run_index(
     *,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
 ) -> int:
     """Synchronize the current derived index without discarding compatible data first."""
-    return _run_index_maintenance(settings, False, output, error_output, service)
+    return _run_index_maintenance(settings, False, output, error_output)
 
 
 def run_index_rebuild(
@@ -540,26 +505,21 @@ def run_index_rebuild(
     *,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
 ) -> int:
     """Run an explicit full rebuild and return its process exit code."""
-    return _run_index_maintenance(settings, True, output, error_output, service)
+    return _run_index_maintenance(settings, True, output, error_output)
 
 
-def _run_index_maintenance(settings, rebuild, output, error_output, service):
+def _run_index_maintenance(settings, rebuild, output, error_output):
     settings.require_legacy_composition()
     stream = output or sys.stdout
     error_stream = error_output or sys.stderr
     unavailable = ("Rebuild" if rebuild else "Index") + " not started: configured vault is unavailable."
     try:
-        if service is not None:
-            if _vault_service(settings).vault_available():
-                return _execute_index_maintenance(service, rebuild, stream, error_stream)
-        else:
-            with compose_space_runtime(settings, verify_storage=True, profile="maintenance") as runtime:
-                with runtime.operations._admit():
-                    owners = _default_owners(runtime)
-                    return _execute_index_maintenance(owners.semantic, rebuild, stream, error_stream)
+        with compose_space_runtime(settings, verify_storage=True, profile="maintenance") as runtime:
+            with runtime.operations._admit():
+                owners = _default_owners(runtime)
+                return _execute_index_maintenance(owners.semantic, rebuild, stream, error_stream)
     except SpaceError as exc:
         if exc.category != "unavailable_space":
             raise
@@ -603,7 +563,6 @@ def run_reindex(
     *,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
 ) -> int:
     """Run the existing clean-rebuild behavior through a friendly top-level command."""
     settings.require_legacy_composition()
@@ -611,8 +570,16 @@ def run_reindex(
         settings,
         output=output,
         error_output=error_output,
-        service=service,
     )
+
+
+def _reject_cli_owner(json_output, output, error_output):
+    """Preserve the exported runners' error contract without accepting an injected service."""
+    if json_output:
+        print(json.dumps({"category": "invalid_configuration"}), file=output or sys.stdout)
+    else:
+        print("invalid_configuration: Operation failed.", file=error_output or sys.stderr)
+    return 2
 
 
 def run_search(
@@ -625,47 +592,17 @@ def run_search(
     json_output: bool = False,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    vault_service: VaultService | None = None,
+    vault_service: object | None = None,
 ) -> int:
     """Run the existing literal vault search and print bounded relative-path results."""
+    if vault_service is not None:
+        return _reject_cli_owner(json_output, output, error_output)
     if spaces is not None:
         return _run_scoped_cli(settings, "literal", {"spaces": list(spaces), "query": query,
             **({"folder": folder} if folder is not None else {}), "limit": limit}, json_output=json_output,
-            output=output, error_output=error_output, vault_service=vault_service)
-    if settings.knowledge_spaces_json is not None or vault_service is None:
-        return _run_compatibility_cli(settings, "literal", query=query, folder=folder, limit=limit,
-            json_output=json_output, output=output, error_output=error_output, vault_service=vault_service)
-    folder = "" if folder is None else folder
-    stream = output or sys.stdout
-    error_stream = error_output or sys.stderr
-    operations = legacy_operations(settings, vault=vault_service)
-    try:
-        results = operations.compatibility_read("literal", query=query, folder=folder,
-                                               limit=sys.maxsize, cli=True)
-    except LegacyReadUnavailable:
-        print("Search not started: configured vault is unavailable.", file=error_stream)
-        return EXIT_INTEGRITY_PROBLEM
-    except (OSError, UnicodeError, VaultServiceError):
-        print("Search failed: folder or vault input is invalid or unavailable.", file=error_stream)
-        return EXIT_INTEGRITY_PROBLEM
-
-    ordered = sorted(
-        results,
-        key=lambda result: (
-            result.path.replace("\\", "/").casefold(),
-            result.path.replace("\\", "/"),
-        ),
-    )[:limit]
-    if json_output:
-        print(json.dumps({"query": query, "results": [{"path": row.path, "title": row.title,
-              "snippet": row.snippet} for row in ordered]}, ensure_ascii=True), file=stream)
-        return EXIT_SUCCESS
-    _print_literal_results(
-        ordered,
-        stream,
-        private_values=_private_output_values(settings),
-    )
-    return EXIT_SUCCESS
+            output=output, error_output=error_output)
+    return _run_compatibility_cli(settings, "literal", query=query, folder=folder, limit=limit,
+            json_output=json_output, output=output, error_output=error_output)
 
 
 def run_related(
@@ -679,62 +616,18 @@ def run_related(
     json_output: bool = False,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: SemanticSearchService | None = None,
-    vault_service: VaultService | None = None,
+    service: object | None = None,
+    vault_service: object | None = None,
 ) -> int:
     """Search an existing compatible semantic index and display only verified live notes."""
+    if service is not None or vault_service is not None:
+        return _reject_cli_owner(json_output, output, error_output)
     if spaces is not None:
         return _run_scoped_cli(settings, "related", {"spaces": list(spaces), "text": text,
             **({"folder": folder} if folder is not None else {}), "limit": limit, "min_score": min_score},
-            json_output=json_output, output=output, error_output=error_output,
-            vault_service=vault_service, service=service)
-    if settings.knowledge_spaces_json is not None or service is None and vault_service is None:
-        return _run_compatibility_cli(settings, "related", text=text, folder=folder, limit=limit,
-            min_score=min_score, json_output=json_output, output=output, error_output=error_output,
-            vault_service=vault_service, service=service)
-    folder = "" if folder is None else folder
-    stream = output or sys.stdout
-    error_stream = error_output or sys.stderr
-    live_vault = vault_service or _vault_service(settings)
-    semantic_service = service or semantic_search_service_from_settings(settings)
-    operations = legacy_operations(settings, vault=live_vault, semantic=semantic_service)
-    def prepare(owner):
-        if not owner.use_persisted_index_for_read_only_search():
-            raise LegacyReadUnavailable("index")
-    try:
-        verified_results = operations.compatibility_read(
-            "related", text=text, folder=folder, limit=limit, min_score=min_score, cli=True, prepare=prepare)
-    except LegacyReadUnavailable as exc:
-        message = ("Related search not started: configured vault is unavailable." if exc.kind == "vault" else
-                   "Related search unavailable: no compatible searchable semantic index.")
-        print(message, file=error_stream)
-        return EXIT_INTEGRITY_PROBLEM
-    except sqlite3.ProgrammingError:
-        raise
-    except (
-        OSError,
-        sqlite3.DatabaseError,
-        SemanticIndexOperationError,
-        SemanticSearchUnavailableError,
-        UnicodeError,
-        VaultServiceError,
-    ) as exc:
-        print(f"Related search failed ({type(exc).__name__}).", file=error_stream)
-        return EXIT_INTEGRITY_PROBLEM
-
-    if json_output:
-        rows = [{"path": path, "title": PurePosixPath(path).stem,
-                 **{name: getattr(row, name) for name in
-                    ("score", "semantic_score", "lexical_score", "snippet", "heading")}}
-                for path, row in verified_results]
-        print(json.dumps({"text": text, "results": rows}, ensure_ascii=True), file=stream)
-        return EXIT_SUCCESS
-    _print_related_results(
-        verified_results,
-        stream,
-        private_values=_private_output_values(settings),
-    )
-    return EXIT_SUCCESS
+            json_output=json_output, output=output, error_output=error_output)
+    return _run_compatibility_cli(settings, "related", text=text, folder=folder, limit=limit,
+            min_score=min_score, json_output=json_output, output=output, error_output=error_output)
 
 
 def run_knowledge_query(
@@ -754,9 +647,11 @@ def run_knowledge_query(
     json_output: bool = False,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: KnowledgeQueryService | None = None,
+    service: object | None = None,
 ) -> int:
     """Run the existing bounded domain query and print only its safe result evidence."""
+    if service is not None:
+        return _reject_cli_owner(json_output, output, error_output)
     if spaces is not None or request_json or qualified_paths:
         def request():
             return _query_cli_input(
@@ -765,54 +660,11 @@ def run_knowledge_query(
                 request_json=request_json, input_stream=input_stream, content_flags=content_flags,
             )
         return _run_scoped_cli(settings, "query", request,
-            json_output=json_output, output=output, error_output=error_output, service=service)
-    if settings.knowledge_spaces_json is not None or service is None:
-        return _run_compatibility_cli(settings, "query", request=KnowledgeQuery(
+            json_output=json_output, output=output, error_output=error_output)
+    return _run_compatibility_cli(settings, "query", request=KnowledgeQuery(
             semantic_text=semantic_text, literal_text=literal_text, folder=folder, paths=tuple(paths),
             tags=tuple(tags), limit=limit), json_output=json_output, output=output,
-            error_output=error_output, service=service)
-    stream = output or sys.stdout
-    error_stream = error_output or sys.stderr
-
-    request = KnowledgeQuery(
-        semantic_text=semantic_text,
-        literal_text=literal_text,
-        folder=folder,
-        paths=tuple(paths),
-        tags=tuple(tags),
-        limit=limit,
-    )
-    try:
-        result = legacy_operations(settings, vault=None, query=service).compatibility_read(
-            "query", request=request
-        )
-    except KnowledgeQueryError as exc:
-        print(f"Knowledge query failed: {exc.reason}.", file=error_stream)
-        return EXIT_INTEGRITY_PROBLEM
-
-    if json_output:
-        print(
-            json.dumps(
-                {
-                    "matches": [
-                        {
-                            "canonical_path": row.canonical_path,
-                            "final_score": row.final_score,
-                            "semantic_score": row.semantic_score,
-                            "lexical_score": row.lexical_score,
-                        }
-                        for row in result.matches
-                    ],
-                    "ordering": result.ordering,
-                    "semantic_index_basis": result.semantic_index_basis,
-                },
-                ensure_ascii=True,
-            ),
-            file=stream,
-        )
-    else:
-        _print_knowledge_query_results(result, stream)
-    return EXIT_SUCCESS
+            error_output=error_output)
 
 
 def run_hygiene_scan(
@@ -823,9 +675,11 @@ def run_hygiene_scan(
     spaces: Sequence[str] | None = None,
     output: TextIO | None = None,
     error_output: TextIO | None = None,
-    service: KnowledgeHygieneService | None = None,
+    service: object | None = None,
 ) -> int:
     """Map a validated request to one read-only domain scan, preserving its evidence."""
+    if service is not None:
+        return _reject_cli_owner(json_output, output, error_output)
     if spaces is not None:
         data = {"space": spaces[0]} if len(spaces) == 1 else {"spaces": list(spaces)}
         data.update(
@@ -836,35 +690,9 @@ def run_hygiene_scan(
             inspect_derived_index=request.inspect_derived_index,
         )
         return _run_scoped_cli(settings, "hygiene", data, json_output=json_output,
-                               output=output, error_output=error_output, service=service)
-    if settings.knowledge_spaces_json is not None or service is None:
-        return _run_compatibility_cli(settings, "hygiene", request=request,
-            json_output=json_output, output=output, error_output=error_output, service=service)
-    stream = output or sys.stdout
-    error_stream = error_output or sys.stderr
-    try:
-        # Validate before constructing owners, even with an injected service.
-        KnowledgeHygieneService._validate(request)
-        result = legacy_operations(settings, vault=None, hygiene=service).compatibility_read("hygiene", request=request)
-    except KnowledgeHygieneError as exc:
-        if exc.reason not in {"invalid_request", "scan_unavailable"}:
-            raise
-        print(f"Knowledge hygiene failed: {exc.reason}.", file=error_stream)
-        return EXIT_CLI_FAILURE if exc.reason == "invalid_request" else EXIT_INTEGRITY_PROBLEM
-
-    evidence = serialize_hygiene_result(result).model_dump(mode="json")
-    if json_output:
-        print(json.dumps(evidence, ensure_ascii=True), file=stream)
-    else:
-        for field in ("scan", "candidates", "derived_index", "findings_truncated"):
-            print(f"{field}: {json.dumps(evidence[field], ensure_ascii=True)}", file=stream)
-        if not evidence["findings"]:
-            message = ("No findings in this bounded scan; evidence is partial."
-                       if result.scan.state == "partial" else "No findings in this bounded scan.")
-            print(message, file=stream)
-        for finding in evidence["findings"]:
-            print(json.dumps(finding, ensure_ascii=True), file=stream)
-    return EXIT_SUCCESS
+                               output=output, error_output=error_output)
+    return _run_compatibility_cli(settings, "hygiene", request=request,
+            json_output=json_output, output=output, error_output=error_output)
 
 
 def run_capture(
@@ -872,110 +700,24 @@ def run_capture(
     *,
     input_stream: BinaryIO | None = None,
     output: TextIO | None = None,
-    service: CaptureService | None = None,
     space: str | None = None,
 ) -> int:
     """Read one bounded request; the domain owns validation and all capture semantics."""
-    if space is not None or settings.knowledge_spaces_json is not None or service is None:
-        return _run_write_cli(settings, "capture", space=space, input_stream=input_stream, output=output,
-                              service=service)
-    stream = output or sys.stdout
-
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("invalid_request")
-            result[key] = value
-        return result
-
-    def invalid_constant(_value):
-        raise ValueError("invalid_request")
-
-    try:
-        raw = (input_stream or sys.stdin.buffer).read(1_048_577)
-        if len(raw) > 1_048_576:
-            print('{"category": "size_limit", "committed": false}', file=stream)
-            return EXIT_INTEGRITY_PROBLEM
-        request = json.loads(
-            raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant,
-        )
-    except (ValueError, UnicodeError, RecursionError, OSError):
-        print('{"category": "invalid_request", "committed": false}', file=stream)
-        return EXIT_INTEGRITY_PROBLEM
-
-    operations = legacy_operations(settings, vault=service.vault_service, capture=service)
-    result = operations.compatibility_write("capture", request=request)
-    evidence = {"category": result.category, "committed": result.committed}
-    if result.committed:
-        evidence.update(capture_id=result.capture_id, path=result.path, index_state=result.index_state)
-    print(json.dumps(evidence), file=stream)
-    return EXIT_SUCCESS if result.committed else EXIT_INTEGRITY_PROBLEM
+    return _run_write_cli(settings, "capture", space=space, input_stream=input_stream, output=output)
 
 
 def run_promote_review(settings: Settings, *, source_path: str, capture_id: str,
                        candidate_limit: int | None = None, destination: str | None = None,
-                       output: TextIO | None = None, service: PromotionService | None = None,
+                       output: TextIO | None = None,
                        space: str | None = None) -> int:
-    if space is not None or settings.knowledge_spaces_json is not None or service is None:
-        return _run_write_cli(settings, "review", space=space, source_path=source_path, capture_id=capture_id,
-                              candidate_limit=candidate_limit, destination=destination, output=output, service=service)
-    stream = output or sys.stdout
-    operations = legacy_operations(settings, vault=service.vault_service, promotion=service)
-    try:
-        snapshot = operations.compatibility_write("promotion_review", source_path=source_path,
-                                                  capture_id=capture_id, candidate_limit=candidate_limit)
-        response = {"category": "reviewed", "source_path": snapshot.source_path,
-                    "capture_id": snapshot.capture_id, "capture_state": snapshot.capture_state,
-                    "metadata": dict(snapshot.metadata), "body": snapshot.body,
-                    "source_sha256": snapshot.source_sha256,
-                    "evidence_state": snapshot.evidence_state,
-                    "evidence": [asdict(candidate) for candidate in snapshot.evidence]}
-        if destination is not None:
-            response["destination"] = asdict(operations.compatibility_write(
-                "promotion_destination", destination=destination))
-    except PromotionError as exc:
-        print(json.dumps({"category": exc.category}), file=stream)
-        return EXIT_INTEGRITY_PROBLEM
-    print(json.dumps(response, ensure_ascii=True), file=stream)
-    return EXIT_SUCCESS
+    return _run_write_cli(settings, "review", space=space, source_path=source_path, capture_id=capture_id,
+                              candidate_limit=candidate_limit, destination=destination, output=output)
 
 
 def run_promote_apply(settings: Settings, *, input_stream: BinaryIO | None = None,
-                      output: TextIO | None = None, service: PromotionService | None = None,
+                      output: TextIO | None = None,
                       space: str | None = None) -> int:
-    if space is not None or settings.knowledge_spaces_json is not None or service is None:
-        return _run_write_cli(settings, "apply", space=space, input_stream=input_stream, output=output, service=service)
-    stream = output or sys.stdout
-
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("invalid_request")
-            result[key] = value
-        return result
-
-    try:
-        raw = (input_stream or sys.stdin.buffer).read(1_048_577)
-        if len(raw) > 1_048_576:
-            print(json.dumps({"category": "size_limit", "committed": False}), file=stream)
-            return EXIT_INTEGRITY_PROBLEM
-        request = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
-                             parse_constant=lambda _value: unique_object([("x", 1), ("x", 2)]))
-    except (ValueError, UnicodeError, RecursionError, OSError):
-        print(json.dumps({"category": "invalid_request", "committed": False}), file=stream)
-        return EXIT_INTEGRITY_PROBLEM
-
-    operations = legacy_operations(settings, vault=service.vault_service, promotion=service)
-    result = operations.compatibility_write("promotion_apply", request=request)
-    response = {"category": result.category, "committed": result.committed}
-    if result.committed:
-        response.update(source_path=result.source_path, destination=result.destination,
-                        capture_id=result.capture_id, promotion_id=result.promotion_id,
-                        index_state=result.index_state)
-    print(json.dumps(response), file=stream)
-    return EXIT_SUCCESS if result.committed else EXIT_INTEGRITY_PROBLEM
+    return _run_write_cli(settings, "apply", space=space, input_stream=input_stream, output=output)
 
 
 def _query_cli_input(*, spaces=None, semantic_text=None, literal_text=None, folder=None, paths=(), tags=(),
@@ -1053,13 +795,11 @@ def _cli_read(action):
 
 
 def _run_compatibility_cli(settings, operation, *, json_output=False, output=None,
-                           error_output=None, service=None, vault_service=None, **arguments):
+                           error_output=None, **arguments):
     """Omitted scope keeps old limits and output through the default policy boundary."""
     stream, errors = output or sys.stdout, error_output or sys.stderr
     profile = None
     try:
-        if service is not None or vault_service is not None:
-            raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
         profile = compose_persisted_space_reads(
             settings, operation=operation, request=arguments.get("request"), compatibility=True, verify_storage=True,
         )
@@ -1130,6 +870,9 @@ def _run_compatibility_cli(settings, operation, *, json_output=False, output=Non
         if isinstance(failure, KnowledgeQueryError):
             print(f"Knowledge query failed: {failure.reason}.", file=errors)
             return EXIT_INTEGRITY_PROBLEM
+        if (settings.knowledge_spaces_json is None and operation == "literal"
+                and isinstance(failure, SpaceError) and failure.category == "unavailable_space"):
+            failure = LegacyReadUnavailable("vault")
         if isinstance(failure, LegacyReadUnavailable):
             message = ("Search not started: configured vault is unavailable." if operation == "literal" else
                        "Related search not started: configured vault is unavailable." if failure.kind == "vault" else

@@ -26,8 +26,8 @@ def isolated_validation(monkeypatch, tmp_path):
         ("app/api/notes.py", {"python", "api", "ui"}),
         ("app/services/semantic_search.py", {"python", "semantic"}),
         ("tests/eval/retrieval_cases.json", {"semantic"}),
-        ("app/ui/assets/app.js", {"ui"}),
-        ("tests/e2e/test_dashboard.py", {"python", "ui"}),
+        ("app/ui/assets/library.js", {"ui"}),
+        ("tests/e2e/test_admin_library.py", {"python", "ui"}),
         ("app/mcp_http.py", {"python", "mcp"}),
         ("app/core/config.py", {"python", "semantic", "api", "mcp"}),
         ("Dockerfile", {"docker"}),
@@ -605,10 +605,10 @@ def test_explicit_changed_files_are_deterministic_and_skip_git(monkeypatch, tmp_
 
     discovery = agent_check.discover_changed_files(
         tmp_path,
-        supplied_files=("tests\\test_ui.py", "tests/test_ui.py", "app/main.py"),
+        supplied_files=("tests\\test_admin_library.py", "tests/test_admin_library.py", "app/main.py"),
     )
 
-    assert discovery.files == ("app/main.py", "tests/test_ui.py")
+    assert discovery.files == ("app/main.py", "tests/test_admin_library.py")
     assert discovery.base == "explicit changed files"
 
 
@@ -802,12 +802,12 @@ def test_real_git_cross_domain_renames_preserve_source_requirements(tmp_path):
     (tmp_path / "app" / "ui" / "assets").mkdir(parents=True)
     (tmp_path / "docs").mkdir()
     (tmp_path / "app" / "mcp_server.py").write_text("MCP = True\n", encoding="utf-8")
-    (tmp_path / "app" / "ui" / "assets" / "app.js").write_text("export {};\n", encoding="utf-8")
+    (tmp_path / "app" / "ui" / "assets" / "library.js").write_text("export {};\n", encoding="utf-8")
     git("add", ".")
     git("-c", "user.name=Agent Check", "-c", "user.email=agent@example.invalid", "commit", "-m", "base")
     git("switch", "-c", "feature")
     git("mv", "app/mcp_server.py", "docs/mcp_server.py")
-    git("mv", "app/ui/assets/app.js", "docs/app.js")
+    git("mv", "app/ui/assets/library.js", "docs/library.js")
     git("-c", "user.name=Agent Check", "-c", "user.email=agent@example.invalid", "commit", "-m", "renames")
 
     discovery = agent_check.discover_changed_files(tmp_path, base_ref="main")
@@ -817,8 +817,8 @@ def test_real_git_cross_domain_renames_preserve_source_requirements(tmp_path):
     assert {
         "app/mcp_server.py",
         "docs/mcp_server.py",
-        "app/ui/assets/app.js",
-        "docs/app.js",
+        "app/ui/assets/library.js",
+        "docs/library.js",
     } <= set(discovery.files)
     assert {"mcp", "ui"} <= areas
     assert {"docker-build", "mcp-stdio", "mcp-http", "playwright-e2e"} <= selected
@@ -957,7 +957,8 @@ def test_dry_run_runs_no_verification_commands(capsys, parallel_pytest):
         pytest.fail(f"dry-run executed {check.key}")
 
     exit_code = agent_check.main(
-        ["--dry-run", "--changed-file", "app/ui/assets/app.js", *(["--parallel-pytest"] if parallel_pytest else [])],
+        ["--dry-run", "--changed-file", "app/ui/assets/library.js",
+         *(["--parallel-pytest"] if parallel_pytest else [])],
         runner=unexpected_runner,
         availability=lambda check: pytest.fail(f"dry-run probed {check.key}"),
     )
@@ -1015,7 +1016,7 @@ def test_ui_check_distinguishes_missing_playwright_package(capsys):
     executed: list[str] = []
 
     exit_code = agent_check.main(
-        ["--changed-file", "app/ui/assets/app.js"],
+        ["--changed-file", "app/ui/assets/library.js"],
         runner=lambda check: executed.append(check.key) or 0,
         availability=lambda check: (
             agent_check.PLAYWRIGHT_PACKAGE_UNAVAILABLE
@@ -1034,7 +1035,7 @@ def test_ui_check_distinguishes_missing_playwright_package(capsys):
 
 def test_ui_check_distinguishes_missing_chromium(capsys):
     exit_code = agent_check.main(
-        ["--changed-file", "tests/test_ui.py"],
+        ["--changed-file", "tests/test_admin_library.py"],
         runner=lambda check: 0,
         availability=lambda check: (
             agent_check.PLAYWRIGHT_CHROMIUM_UNAVAILABLE
@@ -1071,7 +1072,7 @@ def test_default_availability_checker_detects_missing_chromium(monkeypatch, tmp_
 @pytest.mark.parametrize(("e2e_return_code", "expected_status"), [(0, "PASS"), (7, "FAIL")])
 def test_ui_check_reports_e2e_success_or_failure(capsys, e2e_return_code, expected_status):
     exit_code = agent_check.main(
-        ["--changed-file", "app/ui/index.html"],
+        ["--changed-file", "app/ui/library.html"],
         runner=lambda check: e2e_return_code if check.key == "playwright-e2e" else 0,
         availability=lambda check: None,
     )

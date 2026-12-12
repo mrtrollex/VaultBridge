@@ -2,6 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    SEMANTIC_DATA_PATH=/data \
+    FORWARDED_ALLOW_IPS="" \
     HF_HOME=/data/huggingface
 
 WORKDIR /app
@@ -14,10 +16,11 @@ RUN apt-get update && \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY --chown=568:568 app ./app
-RUN mkdir -p /data/huggingface && chown -R 568:568 /data && \
-    find /app -type d -exec chmod 755 {} \; && \
-    find /app -type f -exec chmod 644 {} \;
+COPY app ./app
+RUN install -d -o 568 -g 568 -m 750 /data /data/huggingface
+
+USER 568:568
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3).close()"]
 
 EXPOSE 8000
 

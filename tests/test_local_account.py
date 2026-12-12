@@ -345,7 +345,7 @@ def test_cookie_does_not_authorize_legacy_browser_session_or_setup(settings):
     client = client_for(settings)
     response = post(client, "login", login_data(), status(client)["csrf"])
     assert response.status_code == 200
-    assert client.get("/ui/session").status_code == 401
+    assert client.get("/ui/session").status_code == 404
     assert post(client, "setup", setup_data("x" * 43)).status_code == 409
 
 
@@ -370,7 +370,7 @@ def test_https_route_csrf_and_machine_auth_are_independent(settings, backend):  
                        headers={**POST, "Content-Type": "application/json"}).status_code == 413
     assert client.post(ROOT + "setup", content=b'{"proof": "x", "proof": "y"}',
                        headers={**POST, "Content-Type": "application/json"}).status_code == 422
-    assert client.post("/ui/session", json={"api_key": "fixture-machine-current"}).status_code == 200
+    assert client.post("/ui/session", json={"api_key": "fixture-machine-current"}).status_code == 404
     assert post(client, "setup", setup_data("x" * 43)).status_code == 403
     assert post(client, "setup", setup_data(proof)).status_code == 200
     assert post(client, "login", login_data(), status(client)["csrf"]).status_code == 200
@@ -381,7 +381,7 @@ def test_https_route_csrf_and_machine_auth_are_independent(settings, backend):  
             headers = {"Authorization": f"Bearer {secret}"}
             assert client.get("/notes/list", headers=headers).status_code == 200
             assert client.post("/mcp", headers=headers).status_code != 401
-        assert client.get("/notes/list", headers={"X-VaultBridge-UI-Request": "1"}).status_code == 200
+        assert client.get("/notes/list", headers={"X-VaultBridge-UI-Request": "1"}).status_code == 401
 
 
 def test_independent_throttling_and_bounded_concurrent_hashing(settings, monkeypatch):

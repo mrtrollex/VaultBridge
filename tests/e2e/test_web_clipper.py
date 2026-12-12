@@ -1,16 +1,62 @@
-"""Unpacked MV3 qualification against disposable pages and a real named Dashboard."""
+"""Unpacked MV3 qualification against disposable pages and a administrator application."""
 
 import base64
 import io
 import json
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.named_server import KEY, named_server
-from tests.e2e.test_named_quick_capture import paste_clip, writes
+from app.core.config import Settings
+from app.main import create_app
+from app.services.account_state import AccountStore
+from tests.e2e.named_server import certificate, serve
+from tests.storage_confirmation import confirmed_settings
+from tests.test_local_account import PASSWORD, USER, claim
+
+
+@contextmanager
+def clip_server(root, prefix):
+    for name in ("research", "state", "guard"):
+        (root / name).mkdir()
+    requests = []
+
+    def for_port(port):
+        settings = confirmed_settings(Settings(
+            vault_path=root / "research", semantic_data_path=root / "data",
+            app_state_path=root / "state", app_state_guard_path=root / "guard",
+            dashboard_quick_capture_enabled=True, account_https_origin=f"https://127.0.0.1:{port}",
+        ), root / "storage.json")
+        settings._automatic_indexing = False
+        store = AccountStore(settings)
+        claim(store, store.issue_proof("fresh"))
+        app = create_app(settings=settings)
+
+        async def route(scope, receive, send):
+            if scope["type"] == "http":
+                if scope["path"].endswith("/ui/account/api/capture") and scope["method"] == "POST":
+                    requests.append(scope["path"])
+                scope = {**scope, "root_path": prefix}
+            await app(scope, receive, send)
+        return route
+
+    with serve(None, *certificate(root), app_for_port=for_port) as port:
+        yield {"url": f"https://127.0.0.1:{port}{prefix}", "writes": requests}
+
+
+def paste_clip(panel, text):
+    panel.locator("#capture-clip").evaluate("""(target, text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      data.setData("text/html", '<img src="https://invalid.test/image">');
+      target.dispatchEvent(new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}));
+    }""", text)
+
+
+
 
 EXTENSION = Path(__file__).resolve().parents[2] / "extensions" / "web-clipper"
 
@@ -62,12 +108,9 @@ def clip_tab(context, page, cdp, extension):
 
 @pytest.mark.parametrize("prefix", ["", "/proxy"], ids=["root-https", "prefix-https"])
 def test_unpacked_clipper_copies_and_saves_in_the_only_space(extension_browser, tmp_path, prefix):
-    def allow_capture(rows):
-        rows[1]["write"] = "allow"
-
     with (
-        named_server(tmp_path, prefix, denied=("default",), prepare=allow_capture, quick_capture=True) as server,
-        extension_browser(ignore_https_errors=True, proxy=server["proxy"]) as context,
+        clip_server(tmp_path, prefix) as server,
+        extension_browser(ignore_https_errors=True) as context,
     ):
         cdp, extension, worker = load_extension(context)
         requests = []
@@ -104,25 +147,26 @@ def test_unpacked_clipper_copies_and_saves_in_the_only_space(extension_browser, 
             preview.get_by_role("link", name="Open Quick Capture").click()
         dashboard = opened.value
         expect(dashboard).to_have_url(dashboard_url + "#quick-capture")
-        dashboard.get_by_label("Existing API key").fill(KEY)
-        dashboard.get_by_label("Enable Quick Capture for 24 hours").check()
-        dashboard.get_by_role("button", name="Unlock", exact=True).click()
+        dashboard.locator("#login [name=username]").fill(USER)
+        dashboard.locator("#login [name=password]").fill(PASSWORD)
+        dashboard.get_by_role("button", name="Sign in", exact=True).click()
         panel = dashboard.locator("#quick-capture")
-        paste = panel.get_by_label("Paste a Web Clipper clip")
+        panel.locator("summary").click()
+        paste = panel.locator("#capture-clip")
         expect(paste).to_be_enabled()
         paste.press("ControlOrMeta+V")
         expect(panel.get_by_label("Source URL")).to_have_value(source)
-        choice = panel.get_by_label("Knowledge Space")
-        expect(choice.locator("option")).to_have_text(["Choose a space", "research"])
-        expect(choice).to_have_value("")
-        assert not writes(server)
+        choice = panel.get_by_label("Destination workspace")
+        expect(choice.locator("option")).to_have_text(["Choose a space", "default"])
+        expect(choice).to_have_value("default")
+        assert not server["writes"]
         panel.get_by_label("Content", exact=True).fill("Manual transcript\nSecond line")
-        choice.select_option("research")
-        panel.get_by_role("button", name="Save capture").click()
-        expect(panel.get_by_role("status")).to_contain_text("Saved to research")
+        panel.locator("summary").click()
+        panel.get_by_role("button", name="Save to Inbox").click()
+        expect(panel.get_by_role("status")).to_contain_text("Saved to default")
         note, = (tmp_path / "research" / "Inbox" / "Captures").glob("*.md")
         assert note.read_text(encoding="utf-8").endswith("Manual transcript\nSecond line")
-        assert len(writes(server)) == 1
+        assert len(server["writes"]) == 1
 
         preview.reload()
         expect(preview.locator("#status")).to_contain_text("No clip available")
@@ -133,18 +177,19 @@ def test_unpacked_clipper_copies_and_saves_in_the_only_space(extension_browser, 
 
 def test_clip_size_matches_dashboard_import(extension_browser, tmp_path):
     with (
-        named_server(tmp_path, "", quick_capture=True) as server,
-        extension_browser(ignore_https_errors=True, proxy=server["proxy"]) as context,
+        clip_server(tmp_path, "") as server,
+        extension_browser(ignore_https_errors=True) as context,
     ):
         _, extension, _ = load_extension(context)
         dashboard = context.pages[0]
         dashboard.goto(server["url"] + "/ui/#quick-capture")
-        dashboard.get_by_label("Existing API key").fill(KEY)
-        dashboard.get_by_label("Enable Quick Capture for 24 hours").check()
-        dashboard.get_by_role("button", name="Unlock", exact=True).click()
-        dashboard.on("dialog", lambda dialog: dialog.accept())
+        dashboard.locator("#login [name=username]").fill(USER)
+        dashboard.locator("#login [name=password]").fill(PASSWORD)
+        dashboard.get_by_role("button", name="Sign in", exact=True).click()
         panel = dashboard.locator("#quick-capture")
-        expect(panel.get_by_label("Paste a Web Clipper clip")).to_be_enabled()
+        panel.locator("summary").click()
+        expect(panel.locator("#capture-clip")).to_be_enabled()
+        dashboard.on("dialog", lambda dialog: dialog.accept())
         body = panel.get_by_label("Content", exact=True)
         preview = context.new_page()
         preview.goto(f"chrome-extension://{extension}/preview.html")
@@ -169,7 +214,7 @@ def test_clip_size_matches_dashboard_import(extension_browser, tmp_path):
                   return captureTab({id: 1, title: "Clip limit", url: source}, selected);
                 }""", {"source": source, "selected": selected})
                 dashboard.bring_to_front()
-                expect(panel.get_by_label("Paste a Web Clipper clip")).to_be_enabled()
+                expect(panel.locator("#capture-clip")).to_be_enabled()
                 if suffix:
                     assert "text" not in result, "The extension staged a clip the Dashboard rejects"
                     assert "exceeds the capture size limits" in result["error"]
@@ -185,7 +230,7 @@ def test_clip_size_matches_dashboard_import(extension_browser, tmp_path):
                     paste_clip(panel, result["text"])
                     expect(panel.get_by_role("status")).to_contain_text("Clip imported")
                     assert len(body.input_value().encode("utf-8")) == 65_536
-        assert not writes(server)
+        assert not server["writes"]
 
 
 def test_unpacked_youtube_metadata_and_conservative_fallbacks(extension_browser):

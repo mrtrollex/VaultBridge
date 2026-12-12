@@ -147,7 +147,7 @@ def test_cli_failure_does_not_echo_private_values(tmp_path):
     request["transfer_fields"] = ["secret"]
     output = io.StringIO()
     assert cli.run_promote_apply(Settings(), input_stream=io.BytesIO(json.dumps(request).encode()),
-                                 output=output, service=service) == 1
+                                 output=output) == 1
     assert json.loads(output.getvalue()) == {"category": "invalid_request", "committed": False}
     assert "private" not in output.getvalue()
 
@@ -409,6 +409,6 @@ def test_cli_rejects_duplicate_and_unknown_keys(tmp_path):
                     json.dumps({**decision(service), "secret": "private"}).encode()):
         output = io.StringIO()
         assert cli.run_promote_apply(Settings(), input_stream=io.BytesIO(payload),
-                                     output=output, service=service) == 1
+                                     output=output) == 1
         assert json.loads(output.getvalue()) == {"category": "invalid_request", "committed": False}
         assert "private" not in output.getvalue()

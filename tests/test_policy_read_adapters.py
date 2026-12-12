@@ -15,9 +15,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from pydantic import SecretStr
 
-from app.api.private_reads import create_private_read_app
 from app.cli import _query_cli_input, _run_scoped_cli
-from app.core.ui_session import create_ui_session_token
 from app.mcp_server import create_private_read_server
 from app.services.knowledge_spaces import SpaceError
 from app.services.persisted_space_reads import compose_persisted_space_reads
@@ -25,9 +23,10 @@ from app.services.space_operations import SpaceOperations
 from app.services.space_runtime import compose_space_runtime
 from app.services.vault import VaultService
 from app.space_read_transport import parse_resource_uri, scoped_resource_uri
+from tests.private_reads import create_private_read_app
 from tests.storage_confirmation import confirmed_settings
 from tests.test_space_runtime import backend as backend_fixture
-from tests.test_space_runtime import binding, configuration
+from tests.test_space_runtime import configuration
 
 
 @pytest.fixture(name="backend")
@@ -257,16 +256,10 @@ def test_named_health_ui_cookie_fences(settings, runtime, monkeypatch):
     for path in ("/ui", "/ui/", "/ui/assets/app.js", "/ui/session", "/ui/session/"):
         for method in ("get", "post", "delete", "put"):
             response = getattr(client, method)(path)
-            if path in {"/ui/assets/app.js", "/ui/session/"}:
-                expected = 404
-            elif path == "/ui/session":
-                expected = 403 if method in {"get", "post", "delete"} else 405
-            else:
-                expected = 200 if method == "get" else 405
-            assert response.status_code == expected
+            assert response.status_code == 404
             assert response.headers["cache-control"] == "no-store"
             assert "set-cookie" not in response.headers
-    client.cookies.set("vaultbridge_ui_session", create_ui_session_token(settings))
+    client.cookies.set("vaultbridge_ui_session", "obsolete")
     response = client.get("/notes/read?path=same.md", headers={"X-VaultBridge-UI-Request": "1"})
     assert response.status_code == 401
 
@@ -543,9 +536,9 @@ def test_conflicting_injection_and_named_maintenance_stay_guarded(settings, monk
     monkeypatch.setattr(SpaceRegistry, "from_settings", fail)
     monkeypatch.setattr(VaultService, "__init__", fail)
     for factory in (create_app, create_mcp_server):
-        with pytest.raises(SpaceError, match="invalid_configuration"):
+        with pytest.raises(TypeError, match="vault_service"):
             factory(settings=settings, vault_service=object())
-    with pytest.raises(SpaceError, match="invalid_configuration"):
+    with pytest.raises(TypeError, match="vault_service"):
         create_mcp_http_transport(settings=settings, vault_service=None, semantic_search_service=None,
             duplicate_candidate_service=None, relationship_service=None, knowledge_hygiene_service=None,
             semantic_indexer=None, rate_limiter=None)
@@ -683,15 +676,15 @@ def test_disabled_semantics_denies_before_index_or_discovery(tmp_path, backend, 
 def test_named_ui_fence_handles_proxy_root_path(settings, runtime):
     client = TestClient(create_private_read_app(settings=settings, operations=runtime.operations), root_path="/proxy")
     response = client.post("/proxy/ui/session", content="PRIVATE")
-    assert response.status_code == 403 and response.json() == {"detail": "invalid_ui_request"}
+    assert response.status_code == 404 and response.json() == {"detail": "not_found"}
     assert response.headers["cache-control"] == "no-store" and "set-cookie" not in response.headers
     assert client.get("/proxy/ui/assets/app.js").status_code == 404
 
 
 def test_legacy_registry_cannot_be_injected_into_private_named_adapter(settings, runtime):
     from app.core.config import Settings
-    from app.services.adapter_composition import legacy_operations
-    legacy = legacy_operations(Settings(**settings.model_dump()), vault=binding(runtime)._owners.vault)
+    from app.services.space_runtime import compose_space_runtime
+    legacy = compose_space_runtime(Settings(**settings.model_dump())).operations
     with pytest.raises(SpaceError, match="invalid_configuration"):
         create_private_read_app(settings=settings, operations=legacy)
 

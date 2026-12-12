@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 import numpy as np
 
-from app.core.config import DEFAULT_SEMANTIC_MODEL, Settings
+from app.core.config import DEFAULT_SEMANTIC_MODEL
 from app.core.logging import log_event
 from app.core.resource_cleanup import ScopedResources
 from app.repositories.semantic import (
@@ -2678,24 +2678,3 @@ class SemanticSearchService:
     def is_initialized(self) -> bool:
         """Compatibility alias for callers that previously checked index readiness."""
         return self.is_ready()
-
-
-def semantic_search_service_from_settings(
-    settings: Settings,
-    *,
-    embedder: Embedder | None = None,
-) -> SemanticSearchService:
-    data_path = settings.semantic_data_path
-    return SemanticSearchService(
-        vault_root=settings.vault_path,
-        repository=SemanticRepository(data_path / "semantic-index.sqlite3"),
-        cache_dir=data_path / "models",
-        model_name=settings.semantic_model,
-        max_note_bytes=settings.max_note_bytes,
-        chunk_chars=settings.semantic_chunk_chars,
-        chunk_overlap=settings.semantic_chunk_overlap,
-        embed_batch_size=settings.semantic_embed_batch_size,
-        onnx_cpu_mem_arena=settings.semantic_onnx_cpu_mem_arena,
-        index_batch_size=settings.semantic_index_batch_size,
-        embedder=embedder,
-    )

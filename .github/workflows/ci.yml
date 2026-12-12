@@ -65,6 +65,12 @@ jobs:
         env:
           API_KEY: ci-placeholder-secret
           OBSIDIAN_VAULT_PATH: /tmp/vault
+          APP_STATE_HOST_PATH: /tmp/state
+          APP_GUARD_HOST_PATH: /tmp/continuity
+          OPERATOR_HOST_PATH: /tmp/operator
+          SEMANTIC_HOST_PATH: /tmp/index
+          ACCOUNT_HTTPS_ORIGIN: https://vaultbridge.example.test
+          FORWARDED_ALLOW_IPS: 192.0.2.15
         run: docker compose config >/dev/null
       - name: Build image
         run: docker build -t vaultbridge:ci .
