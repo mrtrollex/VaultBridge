@@ -1,0 +1,227 @@
+"""Windows source bootstrap and installed stdio entry point. Run with private Python -I -S."""
+
+import asyncio
+import json
+import os
+import shutil
+import site
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from time import perf_counter
+from uuid import uuid4
+
+FLAGS = ["-I", "-S", "-B", "-X", "utf8"]
+TOOLS = {
+    "list_notes", "read_note", "read_notes", "search_notes", "related_notes", "duplicate_candidates",
+    "note_links", "note_backlinks", "knowledge_hygiene_scan", "knowledge_query",
+}
+NOTE = "Projects/Caf\u00e9 plan.md"
+BODY = "# Plan\n\nThe courtyard opens on amber Tuesday.\n\nFinal line.\n"
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Quick Setup check failed")
+
+
+def save_confirmation(directory, receipt):
+    config = directory / "config"
+    config.mkdir()
+    with (config / "storage.json").open("x", encoding="utf-8") as file:
+        json.dump({"version": 1, "directories": [receipt]}, file)
+
+
+def configure(directory):
+    from app.core.config import Settings
+    from app.core.storage_identity import load_confirmations, verify_directory
+
+    storage = directory / "config" / "storage.json"
+    data = directory / "state"
+    ((vault, receipt),) = load_confirmations(storage, (data,)).items()
+    require(receipt["type"] == "local" and vault != vault.parent)
+    verify_directory(vault, receipt)
+    space = {
+        "space_id": "default", "root": str(vault), "semantic_data_path": str(data),
+        "read": "allow", "write": "deny", "indexing": "disabled",
+        "dialects": ["obsidian_wikilink", "markdown_link"],
+        "capabilities": ["list_notes", "read_note", "literal_search", "relationships",
+                         "knowledge_query", "duplicate_candidates", "hygiene"],
+    }
+    # In particular, never let a managed store supersede the explicit space.
+    for name in Settings.ENVIRONMENT_VARIABLES:
+        os.environ.pop(name, None)
+    os.environ.update(
+        VAULT_PATH=str(vault), SEMANTIC_DATA_PATH=str(data), STORAGE_IDENTITY_FILE=str(storage),
+        KNOWLEDGE_SPACES_JSON=json.dumps({"version": 1, "spaces": [space]}),
+        SEMANTIC_WATCH_ENABLED="false", MCP_HTTP_ENABLED="false", MCP_WRITE_ENABLED="false",
+    )
+
+
+def serve(directory):
+    configure(directory)
+    from app.mcp_server import main
+
+    return main()
+
+
+def serve_fixture(home):
+    from app.core.storage_identity import confirm_directory
+
+    with tempfile.TemporaryDirectory(dir=home) as temporary:
+        directory = Path(temporary)
+        vault = directory / "sample"
+        (vault / NOTE).parent.mkdir(parents=True)
+        (vault / NOTE).write_bytes(BODY.encode())
+        save_confirmation(directory, confirm_directory(vault, mounted=False))
+        return serve(directory)
+
+
+def command(home):
+    # Forward slashes are valid in Windows paths and copy directly out of TOML.
+    return [Path(sys.executable).as_posix(), *FLAGS, (home / "quick_setup.py").as_posix()]
+
+
+async def probe(home, mode):
+    """Check each stdout frame and require the stdio owner's successful EOF exit."""
+    started = perf_counter()
+    process = await asyncio.create_subprocess_exec(
+        *command(home), *mode, cwd=home, limit=2**20,
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+
+    async def request(number, method, **params):
+        body = {"jsonrpc": "2.0", "method": method, "params": params}
+        if number:
+            body["id"] = number
+        process.stdin.write(json.dumps(body).encode() + b"\n")
+        await process.stdin.drain()
+        if number:
+            response = json.loads(await process.stdout.readline())
+            require(response["jsonrpc"] == "2.0" and response["id"] == number)
+            return response["result"]
+
+    try:
+        version = "2025-11-25"
+        hello = await request(1, "initialize", protocolVersion=version, capabilities={},
+                              clientInfo={"name": "vaultbridge-check", "version": "1"})
+        require(hello["protocolVersion"] == version and "tools" in hello["capabilities"])
+        elapsed = perf_counter() - started
+        await request(None, "notifications/initialized")
+        tools = await request(2, "tools/list")
+        require({item["name"] for item in tools["tools"]} == TOOLS and not tools.get("nextCursor"))
+        require(all(item["annotations"]["readOnlyHint"] for item in tools["tools"]))
+        if mode == ["--fixture"]:
+            listed = await request(3, "tools/call", name="list_notes", arguments={"spaces": ["default"], "limit": 1})
+            coverage, = listed["structuredContent"]["coverage"]
+            require(coverage["space_id"] == "default" and coverage["state"] != "unavailable")
+            search = await request(4, "tools/call", name="search_notes", arguments={"query": "amber Tuesday"})
+            match, = search["structuredContent"]["results"]
+            require(match["path"] == NOTE)
+            read = await request(5, "tools/call", name="read_note", arguments={"space": "default", "path": NOTE})
+            result = read["structuredContent"]
+            require(result["space_id"] == "default" and result["result"]["path"] == str(Path(NOTE))
+                    and result["result"]["content"] == BODY)
+            denied = await request(6, "tools/call", name="read_note", arguments={"space": "other", "path": NOTE})
+            require(denied["isError"] and denied["content"][0]["text"].startswith("scope_not_allowed:"))
+            write = await request(7, "tools/call", name="create_note",
+                                  arguments={"space": "default", "title": "Denied", "content": "Denied"})
+            require(write["isError"])
+        else:
+            # Scoped read authorizes default and checks its live storage before looking up
+            # this fresh path. Only an absent note proves access without listing the vault.
+            lookup = await request(3, "tools/call", name="read_note",
+                                   arguments={"space": "default", "path": f"vaultbridge-check-{uuid4().hex}.md"})
+            require(lookup["isError"] is True and lookup["content"][0]["text"].startswith("note_not_found:"))
+        process.stdin.close()
+        require(await process.stdout.read() == b"" and await process.wait() == 0)
+        return elapsed
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+
+
+def check(home, *, installing=False):
+    profile = ["--verify"] if installing else []
+    for mode, name in ((["--fixture"], "synthetic note search and full read"), (profile, "selected default workspace")):
+        print(f"Checking {name}...", flush=True)
+        elapsed = asyncio.run(asyncio.wait_for(probe(home, mode), timeout=90))
+        print(f"Passed with ten read tools and clean shutdown. Initialization {elapsed:.2f} s.")
+
+
+def install(home, vault):
+    source = Path(__file__).parents[2]
+    sys.path.insert(0, str(source))
+    from app.core.storage_identity import confirm_directory, verify_directory
+
+    require(not (home / "quick_setup.py").exists() and (home / "uv.exe").is_file())
+    print("Verifying local storage. Links, unavailable directories and overlapping locations are unsupported.")
+    receipt = confirm_directory(vault, mounted=False)
+    require(vault.is_absolute() and not home.resolve().is_relative_to(vault.resolve())
+            and not vault.resolve().is_relative_to(home.resolve()))
+    print(f"\nVaultBridge will read Markdown notes in {vault}")
+    print(f"Volume, folder ID and creation time: {' / '.join(map(str, receipt['identity'][1:]))}")
+    print("This profile cannot create, append, update or delete notes.")
+    print("No embedding model download or semantic indexing. No HTTP listener.")
+    print("A connected hosted AI provider may receive paths, excerpts or complete Markdown notes.")
+    if input("Verify this folder and identity. Type READ ONLY to approve access: ") != "READ ONLY":
+        print("Cancelled. No access configured.")
+        return 1
+    verify_directory(vault, receipt)
+    print("Installing runtime wheels from PyPI. If this fails, check network access and free space.", flush=True)
+    subprocess.run([
+        str(home / "uv.exe"), "--no-config", "--no-cache", "pip", "install", "--no-build",
+        "--no-sources", "--no-python-downloads", "--default-index", "https://pypi.org/simple",
+        "--exclude-newer", "2026-12-13T00:00:00Z", "--python", sys.executable, "--target", str(home / "packages"),
+        "-r", str(source / "requirements.txt"),
+    ], check=True, cwd=home)
+    (home / "uv.exe").unlink()
+    verify_directory(vault, receipt)
+    # Copy only trusted application modules. No checkout configuration, caches or development tools.
+    for module in (source / "app").rglob("*.py"):
+        target = home / module.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(module, target)
+    shutil.copyfile(__file__, home / "quick_setup.py")
+    save_confirmation(home, receipt)
+    check(home, installing=True)
+    verify_directory(vault, receipt)
+    executable, *args = command(home)
+    pending = home / "client.tmp"
+    pending.write_text(
+        "[mcp_servers.vaultbridge_local]\n"
+        f"command = {json.dumps(executable, ensure_ascii=False)}\n"
+        f"args = {json.dumps(args, ensure_ascii=False)}\n"
+        f"cwd = {json.dumps(home.as_posix(), ensure_ascii=False)}\n"
+        "startup_timeout_sec = 60\n", encoding="utf-8",
+    )
+    pending.rename(home / "client.toml")
+    print(f"Ready. Open {home / 'client.toml'} for ChatGPT Desktop or Codex settings.")
+    return 0
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--setup":
+        return install(Path(sys.executable).parents[2], Path(sys.argv[2]))
+    home = Path(__file__).parent
+    os.chdir(home)
+    if sys.argv[1:] == ["--check"]:
+        check(home)
+        return 0
+    sys.path.insert(0, str(home))
+    site.addsitedir(str(home / "packages"))  # Includes pywin32's private .pth bootstrap.
+    if sys.argv[1:] == ["--fixture"]:
+        return serve_fixture(home)
+    # A previous client registration may still point here during a retry.
+    if sys.argv[1:] != ["--verify"]:
+        require(len(sys.argv) == 1 and (home / "client.toml").is_file())
+    return serve(home)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (Exception, KeyboardInterrupt):
+        sys.exit("VaultBridge could not verify setup or storage. Check the selected folder and docs/WINDOWS.md.")

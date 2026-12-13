@@ -33,6 +33,15 @@ a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
+## VB-163A — Native Windows read-only MCP Quick Setup
+
+[Source candidate](docs/WINDOWS.md) for owner review. Provision private CPython 3.12 and the
+existing requirements on Windows x64. Explicitly confirm one local vault, then verify the
+existing stdio server with writes, indexing, watching and HTTP disabled. Require literal
+search, exact synthetic Markdown retrieval, clean exit and safe failure without replacing
+existing state. Keep client registration manual. Signed distribution, upgrades, semantic
+onboarding and other deployment modes are outside this task.
+
 ## Product adoption
 
 The first audience hypothesis is technically capable Obsidian users who already self-host

@@ -119,6 +119,9 @@ and test installation after the [backup checks](VB161F_DEPLOYMENT.md#7-verify-th
 
 ## Local stdio
 
+For a private Windows x64 runtime with a single read-only vault and no indexing, use
+[Windows Quick Setup](WINDOWS.md). This source candidate runs independently of the HTTP deployment.
+
 VaultBridge can be launched as a local MCP server for MCP-capable clients:
 
 ```text
