@@ -41,24 +41,25 @@ See [installation and migration](docs/VB161F_DEPLOYMENT.md) and [verification li
 ### P0 — Product adoption
 
 Focus first on technically capable Obsidian users who already self-host services and use
-MCP-compatible AI clients. The [completed VB-162A audit](docs/PRODUCT_ADOPTION.md)
-identifies likely barriers. Demand and repeat use remain open questions.
+MCP-compatible AI clients. The [adoption review](docs/PRODUCT_ADOPTION.md#adoption-decision)
+recommends leading with a verifiable decision and showing how people can capture,
+connect and maintain their Markdown over time. Demand and repeat use remain unknown.
 
 The owner approved this sequence. The [task contracts](BACKLOG.md#product-adoption)
 require separate authorization before execution.
 
 | Order | Task | Evidence sought |
 | --- | --- | --- |
-| 1 · Next | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh v2.0.0 Compose install. |
-| 2 | VB-162D — Verified AI Integration | Verify one real AI client's read-only MCP answer against that same note and path. |
-| 3 | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
-| 4 · Deferred | VB-162F — Product Presentation | Align website and GitHub guidance with demonstrated results. |
+| 1 · Merged | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh v2.0.0 Compose install. |
+| 2 · Merged | VB-162D — Verified AI Integration | Verify one real AI client's read-only MCP answer against that same note and path. |
+| 3 · For review | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
+| 4 · Recommended | VB-162F — Product Presentation | Draft website and GitHub guidance for owner review and check both paths to setup. |
 | 5 · Deferred | VB-162G — Discovery and Distribution | Assess one discovery channel and its upkeep. |
 
 VB-162B (Product Positioning) merges into C and F. VB-162E (Use Cases and Examples)
 merges into C and D through one shared fixture. Neither has a separate implementation.
-Keep F and G deferred until C and D demonstrate first use and H reviews the evidence.
-Prioritize this work over feature expansion.
+F awaits separate approval after H. G remains deferred until after F.
+Publication and outreach require their own approval.
 
 ### P1 — Reliability and developer experience
 
