@@ -52,13 +52,13 @@ require separate authorization before execution.
 | --- | --- | --- |
 | 1 · Merged | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh v2.0.0 Compose install. |
 | 2 · Merged | VB-162D — Verified AI Integration | Verify one real AI client's read-only MCP answer against that same note and path. |
-| 3 · For review | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
-| 4 · Recommended | VB-162F — Product Presentation | Draft website and GitHub guidance for owner review and check both paths to setup. |
+| 3 · Merged | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
+| 4 · For owner review | VB-162F — Product Presentation | Draft website and GitHub guidance for owner review and check both paths to setup. |
 | 5 · Deferred | VB-162G — Discovery and Distribution | Assess one discovery channel and its upkeep. |
 
 VB-162B (Product Positioning) merges into C and F. VB-162E (Use Cases and Examples)
 merges into C and D through one shared fixture. Neither has a separate implementation.
-F awaits separate approval after H. G remains deferred until after F.
+G remains deferred until after F.
 Publication and outreach require their own approval.
 
 ### P1 — Reliability and developer experience

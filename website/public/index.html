@@ -4,25 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>VaultBridge | Self-hosted search and MCP for Markdown</title>
-  <meta name="description" content="Connect your Markdown vault to AI assistants, agents and automations with MCP, an authenticated REST API and local semantic search.">
+  <title>VaultBridge | Self-hosted Markdown knowledge for AI</title>
+  <meta name="description" content="Connect your Obsidian vault to AI. Capture decisions, check answers against Markdown, follow backlinks and control which notes clients can change.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mrtrollex.github.io/VaultBridge/">
   <link rel="icon" href="assets/logo.webp" type="image/webp">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VaultBridge">
-  <meta property="og:title" content="VaultBridge | Your knowledge. Your server. Any AI.">
-  <meta property="og:description" content="Free, self-hosted Markdown search and retrieval for AI assistants, agents and automations.">
+  <meta property="og:title" content="VaultBridge | Self-hosted Markdown knowledge for AI">
+  <meta property="og:description" content="Connect your Obsidian vault to AI. Capture decisions, check answers against Markdown, follow backlinks and control which notes clients can change.">
   <meta property="og:url" content="https://mrtrollex.github.io/VaultBridge/">
   <meta property="og:image" content="https://mrtrollex.github.io/VaultBridge/assets/dashboard-search.jpg">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="1040">
-  <meta property="og:image:alt" content="VaultBridge Dashboard showing semantic search results from a sample Markdown vault.">
+  <meta property="og:image:alt" content="VaultBridge v1.6.0 Dashboard showing semantic search results from a sample Markdown vault.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="VaultBridge | Your knowledge. Your server. Any AI.">
-  <meta name="twitter:description" content="Free, self-hosted Markdown search and retrieval for AI assistants, agents and automations.">
+  <meta name="twitter:title" content="VaultBridge | Self-hosted Markdown knowledge for AI">
+  <meta name="twitter:description" content="Connect your Obsidian vault to AI. Capture decisions, check answers against Markdown, follow backlinks and control which notes clients can change.">
   <meta name="twitter:image" content="https://mrtrollex.github.io/VaultBridge/assets/dashboard-search.jpg">
-  <meta name="twitter:image:alt" content="VaultBridge Dashboard showing semantic search results from a sample Markdown vault.">
+  <meta name="twitter:image:alt" content="VaultBridge v1.6.0 Dashboard showing semantic search results from a sample Markdown vault.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -46,33 +46,35 @@
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">Free, open source and self-hosted</p>
-        <h1 id="hero-title">Your knowledge.<br>Your server.<br><span>Any AI.</span></h1>
-        <p class="hero-intro">A private, self-hosted knowledge layer that connects your Markdown vault to AI assistants, agents and automations.</p>
+        <h1 id="hero-title">Your notes.<br>Your server.<br><span>Your AI tools.</span></h1>
+        <p class="hero-intro">VaultBridge is a self-hosted knowledge layer that connects your Markdown notes to AI. Record a decision in Obsidian, ask why you made it months later and check the answer against the original note.</p>
         <div class="actions">
-          <a class="button primary" href="https://apps.truenas.com/catalog/vaultbridge_community/">Install on TrueNAS <span aria-hidden="true">↗</span></a>
-          <a class="button secondary" href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/DOCKER.md#quick-start">Get started with Docker <span aria-hidden="true">↗</span></a>
+          <a class="button primary" href="#lantern">See an example</a>
+          <a class="button secondary" href="#install">Check requirements</a>
           <a class="button text-button" href="https://github.com/mrtrollex/VaultBridge">View on GitHub <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <figure class="search-preview">
         <a class="screenshot" href="assets/dashboard-search.jpg">
-          <img src="assets/dashboard-search.jpg" width="1280" height="1040" alt="Open the full-size VaultBridge Dashboard screenshot showing a semantic search for valley trail in a sample vault." fetchpriority="high" decoding="async">
+          <img src="assets/dashboard-search.jpg" width="1280" height="1040" alt="Open the full-size VaultBridge v1.6.0 Dashboard screenshot showing a semantic search for valley trail in a sample vault." fetchpriority="high" decoding="async">
         </a>
-        <figcaption>Semantic search in the v1.6.0 Dashboard with a sample vault.</figcaption>
+        <figcaption>Earlier interface · v1.6.0 semantic search in a sample vault.</figcaption>
       </figure>
     </section>
 
-    <section class="showcase shell" aria-labelledby="showcase-title">
+    <section class="showcase shell" id="lantern" aria-labelledby="showcase-title">
       <div class="showcase-detail">
         <div>
-          <h2 id="showcase-title">See what’s in your vault.</h2>
-          <p>Find notes by text or meaning and inspect the matching passages in the Web Dashboard. See the status of your vault and local index from the Overview. Named spaces add scoped browsing and federated search with coverage information.</p>
+          <h2 id="showcase-title">Can you check the answer?</h2>
+          <p>“Where did we decide to hold the amber lantern workshop, why, and which note says so?”</p>
+          <p><strong>The courtyard, because it has step-free access.</strong> Check the answer against the <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/PRODUCT_ADOPTION.md#decision-note">sample note at Decisions/Lantern.md</a>.</p>
+          <p>In <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/PRODUCT_ADOPTION.md#ai-integration-results">one read-only test</a> with VaultBridge v2.0.0, Codex CLI 0.177.3 on Windows searched for “amber lantern” and read the note through the Model Context Protocol (MCP). It returned the decision, reason and exact path. This test covered one client and one synthetic note.</p>
         </div>
         <figure>
           <a class="screenshot" href="assets/dashboard-overview.webp">
-            <img src="assets/dashboard-overview.webp" width="1440" height="900" alt="Open the full-size VaultBridge Overview screenshot showing vault and semantic index health." loading="lazy" decoding="async">
+            <img src="assets/dashboard-overview.webp" width="1440" height="900" alt="Open the full-size historical VaultBridge Overview screenshot showing vault and semantic index health." loading="lazy" decoding="async">
           </a>
-          <figcaption>Dashboard Overview showing vault access and local index readiness.</figcaption>
+          <figcaption>Earlier canary Dashboard · vault and index status. The v2.0 walkthrough used a separate sample vault.</figcaption>
         </figure>
       </div>
     </section>
@@ -80,36 +82,36 @@
     <section class="band" id="features" aria-labelledby="features-title">
       <div class="shell section">
         <div class="section-intro">
-          <p class="eyebrow">Features</p>
-          <h2 id="features-title">Put your Markdown to work.</h2>
+          <p class="eyebrow">VaultBridge v2.0</p>
+          <h2 id="features-title">From a quick note to a decision you can trace.</h2>
         </div>
         <div class="feature-grid">
           <article>
-            <h3>Local semantic and hybrid search</h3>
-            <p>Find related passages by meaning or combine semantic and keyword ranking. Embeddings run on your server’s CPU.</p>
+            <h3>Capture an idea</h3>
+            <p>Save a thought to a permitted inbox with Quick Capture or create a Markdown note through an authorized client.</p>
           </article>
           <article>
-            <h3>MCP and REST API</h3>
-            <p>Connect an MCP-compatible assistant over stdio or opt-in HTTP. Use the authenticated REST API from scripts and automations.</p>
+            <h3>Find the original wording</h3>
+            <p>Search by phrase or meaning in the web library. Use Knowledge Query to narrow results by tag or folder and open the matching notes.</p>
           </article>
           <article>
-            <h3>Knowledge Spaces</h3>
-            <p>Start with one vault, or configure separate vault roots and policies. Search across the spaces that your deployment allows.</p>
+            <h3>See what depends on a decision</h3>
+            <p>Use MCP or REST to follow outgoing links and verified backlinks. Find the plans that refer to a decision before changing it.</p>
           </article>
           <article>
-            <h3>Knowledge Query</h3>
-            <p>Retrieve bounded, source-linked evidence for a question through REST, MCP or the CLI. Use the returned Markdown excerpts as context for your own client.</p>
+            <h3>Update one section</h3>
+            <p>With write access, an MCP client can append an update or edit one section. Section edits check for stale revisions and refuse ambiguous headings.</p>
           </article>
           <article>
-            <h3>Knowledge Hygiene</h3>
-            <p>Review read-only findings such as unresolved links and possible duplicates before deciding what to edit in your vault.</p>
+            <h3>Review vault hygiene</h3>
+            <p>Check for ambiguous links and compare possible duplicates through MCP or REST. These checks leave your files unchanged.</p>
           </article>
           <article>
-            <h3>Web Dashboard and capture</h3>
-            <p>Search notes in the bundled Dashboard. Named spaces add scoped browsing, a Markdown reader and optional Quick Capture for authorized destinations.</p>
+            <h3>Choose what to share</h3>
+            <p>Keep projects in separate Knowledge Spaces on your server. Control which workspaces and operations are available to connected tools.</p>
           </article>
         </div>
-        <p class="feature-note"><strong>Web Clipper for Chrome and Edge.</strong> Save a page or selection as a Markdown draft to an authorized inbox using Dashboard Quick Capture. The extension is <a href="https://github.com/mrtrollex/VaultBridge/tree/main/extensions/web-clipper">available in the source tree</a> and was added after the v1.6.0 release.</p>
+        <p class="feature-note"><strong><a href="https://github.com/mrtrollex/VaultBridge/tree/main/extensions/web-clipper">Web Clipper for Chrome and Edge</a>.</strong> Copy a page’s title and URL, optionally including selected text, then review the clip in Quick Capture before saving.</p>
       </div>
     </section>
 
@@ -132,22 +134,22 @@
       <div class="section-intro">
         <p class="eyebrow">Installation</p>
         <h2 id="install-title">Run VaultBridge on your server.</h2>
-        <p>Install on TrueNAS or use Docker Compose on a supported host. Have an existing Markdown vault ready to mount.</p>
+        <p>For the v2.0.0 walkthrough you need Linux/amd64, Docker Compose, control of DNS, a dedicated HTTPS reverse proxy with a trusted certificate and persistent local storage with SQLite locking. Keep the backend private. The local embedding model needs an initial download unless cached.</p>
+        <p>A hosted AI provider may receive your question, note paths, excerpts and full notes. Start with a disposable vault and the workshop example.</p>
       </div>
       <div class="install-grid">
         <article>
-          <h3>TrueNAS</h3>
-          <p>Requires Docker-based TrueNAS SCALE 24.10 or later on x86-64. Find VaultBridge in Discover Apps, then configure the API key and vault storage.</p>
-          <p>The standard catalog setup uses one vault. Named spaces require explicit configuration through a Custom App.</p>
-          <a class="button primary" href="https://apps.truenas.com/catalog/vaultbridge_community/">Install on TrueNAS <span aria-hidden="true">↗</span></a>
+          <h3>1. Open the sample note</h3>
+          <p>Follow the read-only installation guide, search for “amber lantern workshop” and open the result in your browser. You can do this without an AI client.</p>
+          <a class="button primary" href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/VB161F_DEPLOYMENT.md">Install with Docker Compose <span aria-hidden="true">↗</span></a>
         </article>
         <article>
-          <h3>Docker</h3>
-          <p>Requires Docker Engine or Docker Desktop with Compose. The published image targets Linux/amd64. Allow network access for the initial image and model downloads, and disk space for the local index and model cache.</p>
-          <a class="button secondary" href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/DOCKER.md#quick-start">Get started with Docker <span aria-hidden="true">↗</span></a>
+          <h3>2. Ask your question</h3>
+          <p>Connect Codex CLI over authenticated Streamable HTTP. Verify read-only tools first. Fresh writable installations enable MCP writes by default. Other AI clients were not tested in this walkthrough.</p>
+          <a class="button secondary" href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/MCP.md#verify-a-decision-with-codex-cli">Try the MCP walkthrough <span aria-hidden="true">↗</span></a>
         </article>
       </div>
-      <p class="source-install">Prefer to build from source? <a href="https://github.com/mrtrollex/VaultBridge">Get VaultBridge on GitHub</a>.</p>
+      <p class="source-install">Using TrueNAS? Check the <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/VB161F_DEPLOYMENT.md#truenas">separate storage and deployment requirements</a>. Catalog compatibility, installed upgrades and rollback remain unverified for v2.0.0.</p>
     </section>
 
     <section class="privacy" aria-labelledby="privacy-title">
@@ -158,12 +160,13 @@
         </div>
         <div>
           <p>VaultBridge is free under the MIT license. It runs on your infrastructure and builds embeddings locally. Your notes remain plain Markdown files that you can open in Obsidian or any text editor.</p>
-          <p>AI clients can receive the vault context they request. If you connect a hosted AI service, that provider may process the returned content under its own data policies.</p>
+          <p>Review workspace permissions and your AI provider’s data policies before connecting a real vault. Disabling MCP writes leaves REST permissions unchanged.</p>
           <ul class="resource-links" role="list">
             <li><a href="https://github.com/mrtrollex/VaultBridge">GitHub <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/mrtrollex/VaultBridge/tree/main/docs">Documentation <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://richardsenko.com/vaultbridge-1-0/">Historical v1.0 story <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/mrtrollex/VaultBridge/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
-            <li><a href="https://github.com/mrtrollex/VaultBridge/blob/v1.6.0/LICENSE">MIT license <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/mrtrollex/VaultBridge/blob/v2.0.0/LICENSE">MIT license <span aria-hidden="true">↗</span></a></li>
           </ul>
         </div>
       </div>
