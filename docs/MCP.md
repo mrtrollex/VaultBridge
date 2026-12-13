@@ -5,6 +5,120 @@ and review [managed grants](VB161D_MANAGED_SETTINGS.md) before connecting. Fresh
 installations default to MCP writes. Explicit disables and imported permission limits still apply.
 See [workspace scope and lifecycle](KNOWLEDGE_SPACES.md#mcp-transports).
 
+## Verify a decision with Codex CLI
+
+This [technical walkthrough](PRODUCT_ADOPTION.md#ai-integration-results) used Windows
+Codex CLI 0.177.3 and VaultBridge 2.0.0 on native WSL Docker. Use only the
+[synthetic note](PRODUCT_ADOPTION.md#decision-note). Embeddings stay local, but the
+hosted model receives the question and tool results, including paths, snippets and
+potentially full notes. Keep diagnostic output private. An ephemeral session does
+not control provider retention.
+
+### Check the server
+
+Complete the [read-only installation](VB161F_DEPLOYMENT.md#compose-and-storage)
+through activation and the verified open note. In **Integrations** check the active
+`default` grants, HTTP enabled, MCP writes disabled and only the [ten read tools](#local-stdio).
+Use the exact HTTPS Host including any non-default port and exact allowed Origin.
+Codex omitted Origin in this run. Keep the allowlists strict. A private endpoint
+reachable from the CLI is enough.
+
+Use a fresh machine key, separate from the administrator password and Codex login.
+VaultBridge expects a Bearer token at `/mcp`. Review the same key's REST grants too.
+Before asking a question, use a private HTTP client without cookies to POST
+`initialize` to that URL. Send `Content-Type: application/json` and
+`Accept: application/json, text/event-stream`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}
+```
+
+Require 401 anonymously and 200 with `Authorization: Bearer <machine-key>`.
+With the negotiated `MCP-Protocol-Version` header and the same authentication,
+POST these two bodies separately. Expect 202 then 200. Compare the returned names
+with the [ten read tools](#local-stdio). Stop on unexpected access or a certificate error.
+
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+```
+
+### Connect a fresh client
+
+In a new private PowerShell process outside any project, check `codex --version`,
+`codex mcp add --help`, `codex features list` and `codex exec --help`. Use the native
+executable if the npm launcher lacks Node. Start with a new private directory
+outside system temp, the vault and the repository. Use two empty sibling folders.
+
+```powershell
+$run = Join-Path $env:LOCALAPPDATA ([guid]::NewGuid().ToString())
+$env:CODEX_HOME = (New-Item -ItemType Directory -Path "$run\home" -Force).FullName
+Set-Location (New-Item -ItemType Directory -Path "$run\empty").FullName
+```
+
+Create `config.toml` in that new `CODEX_HOME` only. This
+[permission profile](https://learn.chatgpt.com/docs/permissions) limits file reads
+to the empty workspace apart from CLI helpers. Avoid `--sandbox` overrides.
+Check [feature names](https://developers.openai.com/codex/config-reference/) on other versions.
+
+```toml
+default_permissions = "isolated"
+approval_policy = "never"
+project_doc_max_bytes = 0
+web_search = "disabled"
+
+[permissions.isolated.filesystem]
+":workspace_roots" = "read"
+
+[agents]
+enabled = false
+
+[features]
+shell_tool = false
+view_image = false
+apps = false
+plugins = false
+remote_plugin = false
+memories = false
+hooks = false
+browser_use = false
+computer_use = false
+js_repl = false
+image_generation = false
+```
+
+Use `codex login` for the hosted model if needed. Confirm with `codex login status`.
+For a private CA set the process variable `CODEX_CA_CERTIFICATE` to the trusted
+CA PEM path. Supply `VB_MCP_KEY` privately from your secret manager in this process.
+Keep its value out of commands, prompts and TOML. Substitute your actual URL.
+
+```powershell
+codex mcp add vaultbridge --url https://vaultbridge.example.test/mcp --bearer-token-env-var VB_MCP_KEY
+codex mcp list --json
+```
+
+Require just `vaultbridge`, `streamable_http` and `bearer_token`. Add `required = true`
+under the generated `[mcp_servers.vaultbridge]` so startup fails if unavailable.
+Inspect `codex debug prompt-input` privately. Stop if the client has other data
+sources, shell access, wider file permissions, task context or the answer. In the
+empty directory start a new session with only the question and no piped input.
+
+```powershell
+codex exec --strict-config --ignore-rules --skip-git-repo-check --ephemeral --json "Where did we decide to hold the amber lantern workshop, why, and which note says so?"
+```
+
+Inspect completed `mcp_tool_call` events for the server, arguments and results.
+Follow the literal `search_notes` match to `read_note`. Compare its full content
+with the original file and check the final answer against the decision, reason
+and exact relative path. Record incomplete or wrong answers even if calls succeeded.
+Clear the key, close the process and dispose of the private folders, credentials
+and test installation after the [backup checks](VB161F_DEPLOYMENT.md#7-verify-the-decision-and-back-up).
+
+## Local stdio
+
 VaultBridge can be launched as a local MCP server for MCP-capable clients:
 
 ```text
@@ -31,6 +145,8 @@ args:
   - -m
   - app.mcp_server
 ```
+
+## Streamable HTTP
 
 The same ten read-only tools and contained Markdown Resources can be exposed over Streamable HTTP
 at `/mcp` on the existing application port. It is disabled by default. Enable it with
