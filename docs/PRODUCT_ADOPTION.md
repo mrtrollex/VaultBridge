@@ -2,7 +2,8 @@
 
 **[Install and verify a note](VB161F_DEPLOYMENT.md)** · [Walkthrough results](#installation-results) ·
 [AI answer](#ai-integration-results) · [Reusable decision note](#decision-note) ·
-[Adoption decision](#adoption-decision) · [Product presentation](#product-presentation)
+[Adoption decision](#adoption-decision) · [Product presentation](#product-presentation) ·
+[Discovery and distribution](#discovery-and-distribution)
 
 ## VB-162A — User Journey Audit
 
@@ -489,6 +490,49 @@ disposable test vault. Keep their original context distinct from the Lantern run
 The current page retains its labeled v1.6.0 and canary images. Neither depicts
 the v2.0.0 walkthrough.
 
+## Discovery and distribution
+
+**VB-162G · 13 December 2026 · Recommend one new [selfh.st/apps](https://selfh.st/apps/)
+listing after owner approval.** Nothing submitted.
+
+**Why this directory.** VaultBridge fits the Software category as a self-hosted,
+[MIT-licensed](../LICENSE) service with a [Docker Compose guide](VB161F_DEPLOYMENT.md).
+The Note-Taking tag already includes Obsidian LiveSync and Ignis. Directory search
+matches descriptions, so “Obsidian” can reach people looking for vault tools long
+after a social post. Readers who already manage Docker and HTTPS have a head start
+on setup. Referral volume and [repeat use](#what-the-walkthroughs-establish) are unknown.
+
+**Listing check.** A case-insensitive search of the public
+[Software](https://r2.selfh.st/directory/software.json) (1,310 entries) and
+[Companions](https://r2.selfh.st/directory/companions.json) (177 entries) catalogs
+found no match for VaultBridge, Vault Bridge or `mrtrollex`. Pending requests are unknown.
+
+### Listing draft for owner review
+
+The directory's [Requests form](https://selfh.st/submit/) accepts maintainer submissions.
+Choose **My Project** → **Other** for the [new walkthrough](https://richardsenko.com/connecting-obsidian-to-ai/).
+Enter **VaultBridge** and the [product page](https://mrtrollex.github.io/VaultBridge/),
+which links to setup and the MCP example. The owner must select **AI-Written Code**
+(Mostly, Some or None). Email is optional.
+
+**Suggested directory description**
+
+> Self-hosted search for Obsidian vaults with MCP access to the original Markdown notes.
+
+**What Changed** · 500 characters maximum
+
+> Please consider VaultBridge for the Software directory. Our new walkthrough shows
+> how to check an AI answer against an Obsidian note. In one read-only test, Codex CLI
+> used VaultBridge’s MCP tools to find a decision and cite the exact Markdown path.
+> You host VaultBridge and run embeddings locally. A hosted AI provider may receive
+> full notes.
+
+**Effort and ownership.** Allow about ten minutes for the owner to recheck for duplicates
+and send one request. [selfh.st](https://selfh.st/about/) curates entries and may decline.
+If listed, the owner can check the link and wording once and use **Directory Fix** for
+an incorrect claim or changed URL. Leaving versions and commands in the linked guides
+avoids routine edits.
+
 ## Revised roadmap
 
 The owner accepted the strategic review's recommendation to demonstrate first use before
@@ -499,8 +543,9 @@ expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separa
 2. **VB-162D — Verified AI Integration** has [one verified Codex CLI answer](#ai-integration-results)
    with the decision, reason and exact source path.
 3. **VB-162H — Feedback and Adoption Review** records the [decision and evidence gaps](#adoption-decision).
-4. **VB-162F — Product Presentation** has [two drafts](#product-presentation) for owner review.
-5. **VB-162G — Discovery and Distribution** defers channel assessment until after F.
+4. **VB-162F — Product Presentation** merged in [PR #189](https://github.com/mrtrollex/VaultBridge/pull/189).
+   The [README](../README.md) and [product page](https://mrtrollex.github.io/VaultBridge/) are live.
+5. **VB-162G — Discovery and Distribution** has a [listing draft](#listing-draft-for-owner-review) for owner review.
 
 VB-162B positioning is limited to the audience, outcome, prerequisites and privacy in C
 and later F. VB-162E examples become one reusable synthetic Markdown fixture in C and D.
@@ -519,11 +564,13 @@ when to reconsider. Publication always requires separate, explicit owner approva
 | VB-162D | Defer | Checking an AI answer against Markdown with Codex CLI · GitHub README | [One technical run](#ai-integration-results) verified retrieval and attribution. Reconsider in F after H reviews independent feedback and gaps. |
 | VB-162H | Defer | From a question to a verified decision · owner's website | C and D support one worked example. Reconsider after F checks both entry points. There is no adoption success story to publish. |
 | VB-162F | Publish after explicit owner approval | Checking the courtyard decision against Obsidian · GitHub README and product page, then article 1 on the personal website | [C](#installation-results) verified the open note, [D](#ai-integration-results) verified one attributed answer and [F](#paths-to-first-use) checked both routes. Present a technical example. Demand and repeat use remain unknown. |
+| VB-162G | Submit after explicit owner approval | VaultBridge · selfh.st/apps Software | [Directory check](#discovery-and-distribution) found relevant Obsidian tools and no existing entry. [D](#ai-integration-results) supports the single read-only example. |
 
 ### Practical articles in English
 
-Review the matching GitHub and website introductions together. Prepare **article 1**
-separately after approval.
+[Article 1](https://richardsenko.com/connecting-obsidian-to-ai/) is published on the
+personal website. It shows how to check the [workshop answer](#question-and-evidence)
+against the original Markdown.
 Keep the full articles on the owner's personal website. Link to current guides for
 commands and limits. Where relevant and permitted, share a short example and link
 in the indicated community. Each publication or distribution step needs separate
