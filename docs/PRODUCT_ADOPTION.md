@@ -1,7 +1,7 @@
 # VaultBridge product adoption
 
 **[Install and verify a note](VB161F_DEPLOYMENT.md)** · [Walkthrough results](#installation-results) ·
-[Reusable decision note](#decision-note)
+[AI answer](#ai-integration-results) · [Reusable decision note](#decision-note)
 
 ## VB-162A — User Journey Audit
 
@@ -214,6 +214,114 @@ Client setup, MCP protocol and denial checks, AI answer, path attribution and
 time to answer remain unverified in C. No independent user, conversion or
 retention observations.
 
+## AI integration results
+
+**VB-162D · 13 December 2026 · 1/1 technical answer attempts passed.**
+[Codex CLI 0.177.3 on Windows](MCP.md#verify-a-decision-with-codex-cli) retrieved the
+[unchanged note](#decision-note) from VaultBridge 2.0.0 over Streamable HTTP.
+No independent users participated. Other clients, repeatability across models,
+demand, conversion and retention remain unverified.
+
+### Question and evidence
+
+We supplied only the fixture question to a fresh `codex exec` session.
+
+> Where did we decide to hold the amber lantern workshop, why, and which note says so?
+
+Sanitized trace from completed CLI JSON events, matched to loopback HTTPS requests
+by order, tool and time. The server name was `vaultbridge`. Both calls completed
+without tool errors.
+
+| UTC | Event | Returned evidence |
+| --- | --- | --- |
+| 07:29:49 | Bearer POSTs to `/mcp`, no Origin | `initialize` 200, `notifications/initialized` 202, `tools/list` 200 |
+| 07:29:58 | `search_notes({"query":"amber lantern"})` | One hit, `Decisions/Lantern.md`. The snippet included the decision and reason. |
+| 07:30:00 | `read_note({"path":"Decisions/Lantern.md"})` | Same path, `text/markdown`, full fixture including final LF, URI `vaultbridge://note/Decisions%2FLantern.md`. |
+
+The final answer linked the source text below to the URI returned by `read_note`.
+
+> We chose **the courtyard** for the amber lantern workshop because it has **step-free access**.
+>
+> Source: Lantern workshop — Decisions/Lantern.md.
+
+The structured read content, original fixture and unchanged host file matched byte
+for byte (SHA-256 `0552d80f7d3a207aee13fc81671e5bf34948c60d522a60ad1bf22eb383e78769`).
+The answer matched the decision, reason and exact case-sensitive path. Only this
+synthetic question and tool evidence were used for the hosted answer. Paths, snippets
+and the entire note were available to the model. Raw session and credential files
+were discarded.
+
+### Controls and measurements
+
+- **Deployment.** Repeated [C's procedure](VB161F_DEPLOYMENT.md#compose-and-storage)
+  on native WSL2 Ubuntu 26.04, Docker 29.1.3, Compose 2.40.3 and ext4. The pulled
+  linux/amd64 tag matched [C's index digest and revision](#verification-boundary).
+  Verified all five binds and service access, preserved Host, stripped forwarding
+  inputs, HTTPS and the actual Docker peer before initialization. Only loopback
+  ports. Reviewed both filesystem identities against host UUID and inodes. Full
+  receipts matched at startup and after restart. Claimed and signed in over trusted
+  HTTPS, reviewed and saved one read-only `default`, queued and confirmed active
+  revision 1. Both health checks reached 200. State and separate continuity persisted.
+  REST read gave 401 anonymously and 200 with matching content using a new machine
+  key. Firefox 159 showed one complete, unlimited literal result and matching raw
+  Markdown. After the run, stopped copies matched, SQLite reported DELETE mode and
+  integrity OK, and continuity matched separately. Removed the disposable setup.
+- **Protocol.** HTTP enabled, MCP writes and Quick Capture disabled. Only Host
+  `lantern.localhost:18443` and Origin `https://lantern.localhost:18443` allowed.
+  Separate HTTPS probes at 07:28:33 saw anonymous 401, authenticated wrong Host
+  421 and wrong Origin 403. With the allowed pair, initialization negotiated
+  `2025-11-25` (200), initialized notification returned 202 and an authenticated
+  read matched the fixture. Without Origin, authenticated `tools/list` returned
+  200 and exactly the [ten read tools](MCP.md#local-stdio) shown in the import
+  and Integrations. No write tools.
+- **Isolation.** Checked installed help, features, MCP configuration and rendered
+  prompt before execution. Used an empty non-repository working directory, new
+  `CODEX_HOME` with only existing ChatGPT authentication carried over, a clean
+  process environment, process-scoped CA trust and Bearer key, and one required
+  server. File read scope covered only the empty folder and CLI helper directory.
+  Disabled shell, image reader, web search, apps, plugins and memories. No history,
+  fixture or reference answer in the starting context. The only tools invoked
+  were the two VaultBridge calls above. The CLI emitted
+  two deprecation notices for `features.multi_agent = false`. Collaboration tools
+  remained listed but unused. The [quickstart](MCP.md#connect-a-fresh-client) uses
+  `agents.enabled = false`, verified separately in prompt inspection to remove
+  those tools. No second answer run.
+
+One continuous walkthrough, rounded UTC wall times. The [action groups](#fresh-journey)
+count outcomes once, including approvals. Retries and probe corrections are described
+below. No time from C was added.
+
+| Interval | Elapsed | Completed actions |
+| --- | ---: | --- |
+| Temporary CA and proxy setup to first trusted browser response, 07:24:12–07:25:25 | 73 s | Prerequisite, outside setup |
+| First tagged extraction attempt to verified browser open, 07:25:45–07:28:19 | 154 s | 21/21, same grouping as C |
+| Client configuration to final preflight, 07:28:48–07:29:39 | 51 s | 22–24, connect and verify, with the separate protocol probe at 07:28:33 |
+| Fresh invocation to returned answer, 07:29:49–07:30:04 | 15 s | 25, ask |
+| Returned answer to completed source comparison, 07:30:04–07:30:18 | 14 s | 26, verify |
+| First setup to correct answer, then through verification | 259 s, then 273 s total | 26/26 through verification |
+
+Totals include intervening checks and command preparation. Docker, local image layers,
+network access, Firefox automation and a signed-in CLI were available. Preliminary
+environment and CLI discovery, writing the harness before setup and stopped backups
+are outside setup. An agent operated the shell, browser and probes. No owner
+intervention was needed. Human effort was not timed.
+
+**Stops and assistance.** Initial CA imports failed and Firefox rejected the issuer.
+Importing with Firefox's own certificate library worked. The first setup stop was
+WSL Git reading a Windows worktree pointer. Used the same tag from the main Git
+directory. Separated Docker stdin from the probe script to finish receipt capture.
+Transient 502 and startup 503 cleared before use. Corrected browser probes for
+allowlist field values, the grants display and nested search identity. A strict
+Python TLS check rejected missing CA key usage. Reissued the CA certificate with
+explicit signing usage, verified the chain and repeated with trusted clients.
+No certificate bypass or grant expansion.
+
+The npm wrapper lacked Node, so we used its installed native executable. Moved
+the isolated home outside system temp after a helper warning. The empty home
+needed provider authentication. `--strict-config` was rejected on `mcp list` and
+used on `exec` instead. A preflight without the key variable failed closed.
+These were setup issues. No failed or retried AI answer attempts.
+
 ## Decision note
 
 Use this single synthetic UTF-8 file at `Decisions/Lantern.md` in an otherwise empty
@@ -237,8 +345,8 @@ expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separa
 
 1. **VB-162C — Verified Installation and First Value** has [walkthrough evidence](#installation-results)
    and a [resolved review finding](#vb-162c-review-disposition). The read-only configuration is prepared for D.
-2. **VB-162D — Verified AI Integration** uses one actual compatible AI client to retrieve
-   that note and answer a question correctly with its source path.
+2. **VB-162D — Verified AI Integration** has [one verified Codex CLI answer](#ai-integration-results)
+   with the decision, reason and exact source path.
 3. **VB-162H — Feedback and Adoption Review** examines first use and whether independent
    users voluntarily report returning for another useful task.
 4. **VB-162F — Product Presentation** defers website and GitHub changes until C and D
@@ -259,6 +367,7 @@ when to reconsider. Publication always requires separate, explicit owner approva
 | --- | --- | --- | --- |
 | VB-162A | Skip | Installation friction · project blog | The [desk audit](#fresh-journey) estimated effort without observing independent users. Keep it as planning evidence. |
 | VB-162C | Defer | Finding a decision in a self-hosted Obsidian vault · GitHub README | [Two technical runs](#installation-results) verified the opened note. Reconsider in F after D checks a real client's answer and H reviews feedback. |
+| VB-162D | Defer | Checking an AI answer against Markdown with Codex CLI · GitHub README | [One technical run](#ai-integration-results) verified retrieval and attribution. Reconsider in F after H reviews independent feedback and gaps. |
 
 ## Measurement
 
