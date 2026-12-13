@@ -4,31 +4,63 @@
 
 # VaultBridge
 
-**A self-hosted REST, MCP and semantic-search bridge for Markdown vaults.**
-Use it to connect Obsidian notes to AI clients, scripts and automations while keeping your files
-portable. Markdown remains the source of truth; local CPU embeddings and a rebuildable SQLite
-index provide semantic retrieval. Your vault stays usable without VaultBridge.
+**VaultBridge is a self-hosted knowledge layer that connects your Markdown notes to AI.**
+Capture a decision in your Obsidian vault, ask why you made it months later and check
+the answer against the original note. You control access by workspace and operation.
+Your files stay usable in Obsidian or any text editor.
 
 [Stable v2.0.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) ·
-[MIT](LICENSE) · Python 3.12 · Linux/amd64 container
+[MIT](LICENSE) · Python 3.12 · Linux/amd64 container · [Quick start](#quick-start)
 
-- Read, list, search, create and append notes through a small authenticated API.
-- Find related notes and verified relationships; use bounded Knowledge Query and read-only Hygiene.
-- Browse, read, search and run Knowledge Query in the Deep Ocean web library.
-- Review Web Clipper text in Quick Capture, save to a permitted workspace and promote via CLI.
-- Use MCP for batch reads and, when authorized, capture and guarded section edits.
-- Manage one default vault or up to eight Knowledge Spaces from one local administrator account.
-- Keep embeddings local, note paths vault-relative and indexes disposable.
+## Check an answer against your notes
+
+> Where did we decide to hold the amber lantern workshop, why, and which note says so?
+
+**The courtyard, because it has step-free access.** Open [`Decisions/Lantern.md`](docs/PRODUCT_ADOPTION.md#decision-note)
+to compare the answer with the single synthetic note.
+
+In [one read-only walkthrough](docs/PRODUCT_ADOPTION.md#ai-integration-results), Codex CLI
+0.177.3 on Windows searched for “amber lantern” and read the full note through the
+Model Context Protocol (MCP). It returned the decision, reason and exact path.
+Other clients and models were not verified in this walkthrough.
+
+## What you can do in v2.0
+
+- **Capture ideas with Web Clipper.** Copy a page’s title and URL, optionally including selected text, then review the clip in Quick Capture before saving.
+  You can also create a Markdown note through an authorized client.
+- **Recover context.** Search by phrase or meaning in the web library. Narrow results
+  by tag or folder with Knowledge Query and open the matching notes.
+- **Trace a decision.** Follow outgoing links and verified backlinks through MCP or REST
+  to find the plans that refer to a note.
+- **Keep notes current.** With write permission, append an update or use MCP to
+  [edit one section](docs/MCP.md#edit-a-note-section).
+  Section edits check for stale revisions and refuse ambiguous headings.
+- **Review vault hygiene.** Inspect ambiguous links and possible duplicates through MCP
+  or REST. You decide what to fix. These checks leave the files unchanged.
+- **Control access.** Manage up to eight [Knowledge Spaces](docs/KNOWLEDGE_SPACES.md)
+  from one local administrator account. The SQLite search index can be rebuilt from Markdown.
 
 ## Quick start
 
-1. Start with the [v2.0.0 installation and migration guide](docs/VB161F_DEPLOYMENT.md).
-   Use `ghcr.io/mrtrollex/vaultbridge:2.0.0` or build the tagged source. Before upgrading,
-   review [backup, recovery and qualification limits](docs/V200_RELEASE_NOTES.md).
-2. Configure a dedicated HTTPS proxy, verify storage and persist state and continuity separately.
-   Initialize the account store as directed for a fresh install or upgrade.
-3. Claim the administrator at `/ui/account/`, review Settings and machine grants, activate and
-   restart. Open `/ui/` for the library or `/ui/#quick-capture` for capture.
+The walkthrough assumes you manage a Linux/amd64 host with Docker Compose, DNS,
+a dedicated trusted HTTPS reverse proxy and persistent local storage with SQLite locking.
+Keep the backend private. The embedding model runs on your CPU and needs an initial
+download unless cached.
+
+**Before connecting AI**, consider what you share. VaultBridge retrieves the notes.
+Your AI client produces the answer. A hosted provider may receive your question,
+note paths, excerpts and entire notes returned to the client.
+
+1. [Install v2.0.0 and verify the note](docs/VB161F_DEPLOYMENT.md). Start with a
+   disposable read-only vault and the published `ghcr.io/mrtrollex/vaultbridge:2.0.0`
+   image. Search for “amber lantern workshop” and open the result.
+   You can stop here without an AI client.
+2. [Try the question with Codex CLI](docs/MCP.md#verify-a-decision-with-codex-cli).
+   Verify read-only tools over authenticated Streamable HTTP before asking.
+
+**Upgrading?** Review [backup and migration requirements](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
+**Using TrueNAS?** Check the [separate requirements](docs/VB161F_DEPLOYMENT.md#truenas).
+The published image alone does not establish catalog compatibility or a verified upgrade.
 
 ## Setup and integration guides
 
@@ -73,5 +105,6 @@ See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md)
   <img src="docs/assets/vaultbridge-architecture.webp" alt="Clients connect through VaultBridge to portable Markdown and a local semantic index" width="720">
 </p>
 
-Read the [story behind v1.0](https://richardsenko.com/vaultbridge-1-0/).
+The [v1.0 story](https://richardsenko.com/vaultbridge-1-0/) is historical.
+Use the [current setup guides](#quick-start) for v2.0.
 VaultBridge is licensed under the [MIT License](LICENSE).

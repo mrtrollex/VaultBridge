@@ -2,7 +2,7 @@
 
 **[Install and verify a note](VB161F_DEPLOYMENT.md)** · [Walkthrough results](#installation-results) ·
 [AI answer](#ai-integration-results) · [Reusable decision note](#decision-note) ·
-[Adoption decision](#adoption-decision)
+[Adoption decision](#adoption-decision) · [Product presentation](#product-presentation)
 
 ## VB-162A — User Journey Audit
 
@@ -407,8 +407,8 @@ only the read-only starting point of the first one.
    [CLI promotion](KNOWLEDGE_SPACES.md#stopped-service-cli) is a separate step.
    Authorized MCP clients can [create or append notes](MCP.md#streamable-http).
    Creation refuses to overwrite an existing note.
-   A [section edit](MCP.md#edit-a-note-section) replaces one heading's immediate body
-   and rejects stale revisions and ambiguous headings.
+   A [section edit](MCP.md#edit-a-note-section) replaces one heading's immediate body.
+   Section edits check for stale revisions and refuse ambiguous headings.
    This gives the next search something useful to find, at the cost of write access
    and review. D exposed no write tools.
 3. **Review a growing vault periodically.** Use [read-only hygiene findings](adr/0008-knowledge-hygiene-diagnostics.md)
@@ -434,6 +434,61 @@ and usefulness among returners who answered. Keep missing replies and skipped
 questions separate. A voluntary sample can surface a repeated obstacle or a useful
 routine without establishing population demand.
 
+## Product presentation
+
+**VB-162F · 13 December 2026 · Drafts for owner review.**
+The [GitHub README](../README.md) and [product page](../website/public/index.html)
+introduce VaultBridge as a self-hosted knowledge layer connecting Markdown notes to AI.
+Start with a decision the reader can check. Then show how to capture the next one,
+find the plans it affects, update a section and review possible duplicates while
+controlling access to each workspace.
+
+The personal website hosts the historical v1.0 story and is the proposed home for
+the practical articles below.
+
+### VB-162F review disposition
+
+**Both findings confirmed and corrected.** The README and product page now describe
+the page title, URL and optional selected text that Web Clipper copies. Both drafts
+and this record now describe the revision check without promising protection against
+every concurrent edit.
+The [MCP guide](MCP.md#edit-a-note-section) explains the remaining race with external editors.
+
+**Manual deployment confirmed.** Merging to `main` does not deploy the website.
+After separate owner approval, [run **Deploy product website** manually on `main`](../website/README.md#publish-manually).
+The [Pages workflow](../.github/workflows/pages.yml) publishes only `website/public/`.
+No publication or deployment occurred in F.
+
+### Paths to first use
+
+From [Quick start](../README.md#quick-start) or **Check requirements** on the
+product page, follow the [v2.0.0 deployment guide](VB161F_DEPLOYMENT.md) to open
+the sample note, then the [MCP walkthrough](MCP.md#verify-a-decision-with-codex-cli)
+to check the answer. Both drafts explain the hosting requirements and potential
+disclosure of the question, paths, excerpts and full notes before those steps.
+The [TrueNAS guidance](VB161F_DEPLOYMENT.md#truenas) is separate.
+
+Both routes use the [same note](#decision-note) and [recorded answer](#ai-integration-results).
+The one read-only Codex CLI run supports the example. It did not exercise writes,
+other clients or routine use. F checked the draft links without repeating C or D.
+Both public guides returned HTTP 200 and the Codex CLI section resolved. Local
+Chromium and Firefox previews under `/VaultBridge/` loaded the images and reached
+the example and setup sections at 320, 390, 900 and 1440 CSS pixels without
+horizontal overflow.
+
+### Screenshot recommendations
+
+Consider two [existing application renders](evidence/vb-161e/README.md) from a
+disposable test vault. Keep their original context distinct from the Lantern run.
+
+- [Literal search](evidence/vb-161e/windows/search.png) shows how a reader can check
+  coverage, paths and matching text before opening a note.
+- [Quick Capture](evidence/vb-161e/windows/capture.png) shows the imported clip and
+  destination before saving. This requires a writable inbox.
+
+The current page retains its labeled v1.6.0 and canary images. Neither depicts
+the v2.0.0 walkthrough.
+
 ## Revised roadmap
 
 The owner accepted the strategic review's recommendation to demonstrate first use before
@@ -444,8 +499,7 @@ expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separa
 2. **VB-162D — Verified AI Integration** has [one verified Codex CLI answer](#ai-integration-results)
    with the decision, reason and exact source path.
 3. **VB-162H — Feedback and Adoption Review** records the [decision and evidence gaps](#adoption-decision).
-4. **VB-162F — Product Presentation** is recommended next, pending separate authorization
-   to draft and check the website and GitHub entry points for owner review.
+4. **VB-162F — Product Presentation** has [two drafts](#product-presentation) for owner review.
 5. **VB-162G — Discovery and Distribution** defers channel assessment until after F.
 
 VB-162B positioning is limited to the audience, outcome, prerequisites and privacy in C
@@ -464,11 +518,12 @@ when to reconsider. Publication always requires separate, explicit owner approva
 | VB-162C | Defer | Finding a decision in a self-hosted Obsidian vault · GitHub README | [Two technical runs](#installation-results) verified the opened note. Reconsider in F after D checks a real client's answer and H reviews feedback. |
 | VB-162D | Defer | Checking an AI answer against Markdown with Codex CLI · GitHub README | [One technical run](#ai-integration-results) verified retrieval and attribution. Reconsider in F after H reviews independent feedback and gaps. |
 | VB-162H | Defer | From a question to a verified decision · owner's website | C and D support one worked example. Reconsider after F checks both entry points. There is no adoption success story to publish. |
+| VB-162F | Publish after explicit owner approval | Checking the courtyard decision against Obsidian · GitHub README and product page, then article 1 on the personal website | [C](#installation-results) verified the open note, [D](#ai-integration-results) verified one attributed answer and [F](#paths-to-first-use) checked both routes. Present a technical example. Demand and repeat use remain unknown. |
 
 ### Practical articles in English
 
-After F checks both routes to setup, consider publishing **article 1** and the
-matching website and GitHub introductions with explicit owner approval.
+Review the matching GitHub and website introductions together. Prepare **article 1**
+separately after approval.
 Keep the full articles on the owner's personal website. Link to current guides for
 commands and limits. Where relevant and permitted, share a short example and link
 in the indicated community. Each publication or distribution step needs separate

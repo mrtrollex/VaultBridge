@@ -19,7 +19,7 @@ records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summariz
 
 | Work class | Current boundary / where to start |
 | --- | --- |
-| Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C and D merged. VB-162H recommends VB-162F next, pending separate authorization. |
+| Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C, D and H merged. VB-162F is ready for owner review. |
 | Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
 | Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
 | Also shipped | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
@@ -93,7 +93,7 @@ alone is insufficient. Report missing evidence or a wrong answer as a failed att
 
 ### VB-162H — Feedback and Adoption Review
 
-**For review.** The [adoption decision](docs/PRODUCT_ADOPTION.md#adoption-decision)
+**Merged in PR #188.** The [adoption decision](docs/PRODUCT_ADOPTION.md#adoption-decision)
 recommends F. Independent use and retention remain unknown.
 
 Immediately after C and D, review technical runs separately from voluntary independent
@@ -103,8 +103,9 @@ Recommend one improvement, proceeding or waiting for more evidence.
 
 ### VB-162F — Product Presentation
 
-**Recommended after H, pending separate authorization.** Draft minimal website
-and GitHub changes for owner review. Verify both routes reach current setup, label
+**For owner review.** [Drafts and publication recommendation](docs/PRODUCT_ADOPTION.md#product-presentation).
+
+Draft minimal website and GitHub changes for owner review. Verify both routes reach current setup, label
 historical material and explain what a hosted AI client may receive. No redesign or publishing.
 
 ### VB-162G — Discovery and Distribution
