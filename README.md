@@ -67,6 +67,7 @@ The published image alone does not establish catalog compatibility or a verified
 | I want to… | Start here |
 | --- | --- |
 | Install or upgrade with Docker | [Compose and storage](docs/VB161F_DEPLOYMENT.md#compose-and-storage) |
+| Try read-only local MCP on Windows x64 | [Windows Quick Setup (source candidate)](docs/WINDOWS.md) |
 | Check TrueNAS compatibility and catalog limits | [TrueNAS runbook](README_TRUENAS.md) |
 | Configure named roots, policies and scopes | [Knowledge Spaces](docs/KNOWLEDGE_SPACES.md) |
 | Use REST, health or semantic retrieval | [REST API guide](docs/API.md) |
