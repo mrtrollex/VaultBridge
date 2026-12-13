@@ -1,7 +1,8 @@
 # VaultBridge product adoption
 
 **[Install and verify a note](VB161F_DEPLOYMENT.md)** · [Walkthrough results](#installation-results) ·
-[AI answer](#ai-integration-results) · [Reusable decision note](#decision-note)
+[AI answer](#ai-integration-results) · [Reusable decision note](#decision-note) ·
+[Adoption decision](#adoption-decision)
 
 ## VB-162A — User Journey Audit
 
@@ -338,6 +339,101 @@ For the amber lantern workshop we chose the courtyard because it has step-free a
 - Question — Where did we decide to hold the amber lantern workshop, why, and which note says so?
 - Reference — The courtyard because it has step-free access, from `Decisions/Lantern.md`.
 
+## Adoption decision
+
+**VB-162H · 13 December 2026 · Recommend VB-162F for separate owner approval.**
+Draft the website and GitHub introductions around the [workshop question](#decision-note).
+Show how to check the answer against Markdown, then explain how someone could
+capture and maintain decisions of their own. State the hosting requirements and
+what a hosted AI provider may receive before linking to setup. The runs reveal no
+unresolved product blocker that warrants a fix before drafting. Another automated
+run would tell us little about who finds this worth doing twice.
+
+### What the walkthroughs establish
+
+| Retained technical evidence | First value and elapsed time from setup | First stops and assistance |
+| --- | --- | --- |
+| [C, original guide](#before-and-after) · 1/1 | Matching note open in 89 s, 21 grouped actions | The operator consulted several guides for permissions and trust. After two failed CA imports during preparation, the first setup stop was a missed proof in terminal capture. A replacement proof recovered the run. |
+| [C, revised guide](#what-needed-clarification) · 1/1 | Same result in 31 s, 21 actions | Reused the CA, proxy and corrected probes. The first readiness poll gave no reading and had to be reissued. |
+| [D, fresh setup](#controls-and-measurements) · 1/1 open, 1/1 answer | Open at 154 s, correct answer at 259 s, source checked at 273 s, 26 actions total | Certificate trust failed during preparation. A WSL Git path stopped setup first. The agent corrected extraction, TLS, probes and CLI configuration without owner intervention. No answer retry. |
+
+These are **automation timings**. D includes 51 s of client configuration, 15 s to
+answer and 14 s to compare the source, with intervening checks. Each clock excludes
+prerequisite preparation and stopped backups. C used shell and browser automation
+and reused work between runs. We cannot attribute the faster second run to the guide
+or estimate human effort or unaided success.
+
+The largest apparent cost comes before search. Even with Docker, local image layers
+and model download access, the operator must establish HTTPS trust, confirm access
+to five mounts and storage identities, claim the account and verify activation after
+restart. Startup 502/503 responses required distinguishing readiness from failure.
+D also needed a compatible authenticated client and separate machine credentials.
+The [image selection correction](#vb-162c-review-disposition) is resolved. No run
+needed weaker controls.
+
+**Reproducibility is narrow.** All three runs opened the note using the same published v2.0.0
+image, WSL2 Linux/amd64 with ext4, one default workspace and one synthetic note.
+Only D used Windows Codex CLI 0.177.3. Literal search and a full read supported
+the decision, reason and exact path. One answer cannot establish repeatability
+across clients, models, hosts or a vault full of competing notes. Embeddings run
+locally. In D the path, a snippet and the full synthetic note were available to the
+hosted model.
+
+**Independent evidence is absent.** The record contains zero independent walkthroughs,
+zero user feedback reports and zero follow-up responses. There is no cohort or
+observation interval for measuring conversion or retention. The biggest unknown is demand. Which task
+would justify hosting this service? Next, can someone complete setup unaided and
+how long would it take? Would they return and find it useful?
+
+### What might bring someone back
+
+VaultBridge lets people build and maintain a self-hosted Markdown collection through
+a browser, scripts and permitted AI tools. The files remain usable in Obsidian.
+The [workspace policy](KNOWLEDGE_SPACES.md#rest-and-explicit-selection) keeps equal
+paths in different roots distinct. Omitted API scope selects only the default.
+[Operation checks](../app/services/knowledge_spaces.py) enforce workspace permissions
+and applicable machine grants. A valid key alone grants no workspace access.
+
+These are **ranked hypotheses** based on shipped capabilities. C and D demonstrated
+only the read-only starting point of the first one.
+
+1. **Resume a project before the next meeting.** Recover the reason for a decision
+   by phrase, or try [local semantic search](DASHBOARD.md) when the wording escapes
+   you. Follow [outgoing links and verified backlinks](../app/mcp_server.py) to see
+   which plans depend on it. Start here because the answer has a checkable source
+   and the reader can get value without granting writes.
+2. **Keep the decision current after each meeting.** Save a new observation as
+   Markdown with [Quick Capture](DASHBOARD.md) in a permitted inbox. Reviewed
+   [CLI promotion](KNOWLEDGE_SPACES.md#stopped-service-cli) is a separate step.
+   Authorized MCP clients can [create or append notes](MCP.md#streamable-http).
+   Creation refuses to overwrite an existing note.
+   A [section edit](MCP.md#edit-a-note-section) replaces one heading's immediate body
+   and rejects stale revisions and ambiguous headings.
+   This gives the next search something useful to find, at the cost of write access
+   and review. D exposed no write tools.
+3. **Review a growing vault periodically.** Use [read-only hygiene findings](adr/0008-knowledge-hygiene-diagnostics.md)
+   to inspect ambiguous links or colliding aliases. Compare [duplicate candidates](../app/services/duplicate_candidates.py)
+   based on titles or semantic similarity. Check coverage and decide manually.
+   The scan makes no automatic repairs. This task may matter more as the collection grows.
+
+### Voluntary feedback
+
+If someone independently shares a walkthrough, they can opt into a short
+self-report and decide whether to return with an update.
+Accept incomplete attempts and approximate times under the [measurement rules](#measurement).
+No recruitment, contact, tracking or collection of private material is part of H.
+
+- **At first use** — What was already set up, where did you first stop or need help,
+  and how far did you get (open note, checked answer or neither)? Include rough
+  setup time and retries if known.
+- **Optional self-report after a week** — Did you return for another real task?
+  If so, did VaultBridge help (yes, partly or no)? No task details needed.
+
+Record the actual interval. Count replies among opt-ins, returns among replies
+and usefulness among returners who answered. Keep missing replies and skipped
+questions separate. A voluntary sample can surface a repeated obstacle or a useful
+routine without establishing population demand.
+
 ## Revised roadmap
 
 The owner accepted the strategic review's recommendation to demonstrate first use before
@@ -347,10 +443,9 @@ expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separa
    and a [resolved review finding](#vb-162c-review-disposition). The read-only configuration is prepared for D.
 2. **VB-162D — Verified AI Integration** has [one verified Codex CLI answer](#ai-integration-results)
    with the decision, reason and exact source path.
-3. **VB-162H — Feedback and Adoption Review** examines first use and whether independent
-   users voluntarily report returning for another useful task.
-4. **VB-162F — Product Presentation** defers website and GitHub changes until C and D
-   demonstrate the journey and H reviews the evidence.
+3. **VB-162H — Feedback and Adoption Review** records the [decision and evidence gaps](#adoption-decision).
+4. **VB-162F — Product Presentation** is recommended next, pending separate authorization
+   to draft and check the website and GitHub entry points for owner review.
 5. **VB-162G — Discovery and Distribution** defers channel assessment until after F.
 
 VB-162B positioning is limited to the audience, outcome, prerequisites and privacy in C
@@ -368,6 +463,24 @@ when to reconsider. Publication always requires separate, explicit owner approva
 | VB-162A | Skip | Installation friction · project blog | The [desk audit](#fresh-journey) estimated effort without observing independent users. Keep it as planning evidence. |
 | VB-162C | Defer | Finding a decision in a self-hosted Obsidian vault · GitHub README | [Two technical runs](#installation-results) verified the opened note. Reconsider in F after D checks a real client's answer and H reviews feedback. |
 | VB-162D | Defer | Checking an AI answer against Markdown with Codex CLI · GitHub README | [One technical run](#ai-integration-results) verified retrieval and attribution. Reconsider in F after H reviews independent feedback and gaps. |
+| VB-162H | Defer | From a question to a verified decision · owner's website | C and D support one worked example. Reconsider after F checks both entry points. There is no adoption success story to publish. |
+
+### Practical articles in English
+
+After F checks both routes to setup, consider publishing **article 1** and the
+matching website and GitHub introductions with explicit owner approval.
+Keep the full articles on the owner's personal website. Link to current guides for
+commands and limits. Where relevant and permitted, share a short example and link
+in the indicated community. Each publication or distribution step needs separate
+approval. The later topics are ideas with evidence requirements, outside F and G.
+
+| Article on the personal website | Reader and practical outcome | Evidence needed before publication | Optional secondary channel |
+| --- | --- | --- | --- |
+| 1. Why did we choose the courtyard? Checking an AI answer against Obsidian | Self-hosting Obsidian users can verify a decision and its source. | C's opened fixture and D's tool trace, answer and path. Include prerequisites, read-only scope and hosted data exposure. Check current links in F. | Obsidian Forum, workflow discussion |
+| 2. Turn a meeting fragment into a durable decision | Project note-takers can capture a thought and review it for promotion. | A permitted synthetic capture, saved inbox file and reviewed CLI outcome with provenance. Show the separate write permission. | Obsidian Forum, note-taking workflows |
+| 3. Change one section without rewriting the plan | MCP developers can update a decision and recognize a conflicting edit. | A supported writable setup, before/after Markdown diff, unchanged surrounding text and stale revision refusal. | DEV Community, MCP developers |
+| 4. Find the plans affected by an old decision | Obsidian users can rediscover a topic by meaning and trace references. | A linked multi-note example comparing literal and semantic results with verified backlinks, coverage and workspace scope. | Obsidian Forum, linking workflows |
+| 5. Are these two notes really duplicates? | Vault maintainers can triage a hygiene report before editing. | A bounded scan with coverage, a plausible match and a distinct near-match checked against the files. | Personal website only |
 
 ## Measurement
 

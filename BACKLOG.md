@@ -19,7 +19,7 @@ records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summariz
 
 | Work class | Current boundary / where to start |
 | --- | --- |
-| Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. VB-162A is complete. VB-162C is next and awaits authorization. |
+| Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C and D merged. VB-162H recommends VB-162F next, pending separate authorization. |
 | Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
 | Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
 | Also shipped | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
@@ -58,7 +58,9 @@ phrase, expected path, question and reference answer. D reuses it unchanged.
 
 ### VB-162C — Verified Installation and First Value
 
-**Next, pending authorization.** Document and perform one disposable fresh installation
+**Merged.** [Installation results](docs/PRODUCT_ADOPTION.md#installation-results) · PR #186.
+
+Document and perform one disposable fresh installation
 using the [existing Compose deployment](docs/VB161F_DEPLOYMENT.md), published stable
 `ghcr.io/mrtrollex/vaultbridge:2.0.0` on linux/amd64, one default workspace and the
 single fixture described under VB-162E. Keep upgrades and recovery in their existing guides.
@@ -80,6 +82,8 @@ steps unverified. No workarounds that weaken controls or expand the task.
 
 ### VB-162D — Verified AI Integration
 
+**Merged.** [AI integration results](docs/PRODUCT_ADOPTION.md#ai-integration-results) · PR #187.
+
 Use one actual compatible AI client with C's workspace and fixture. Record client version
 and data handling. Verify Streamable HTTP, exact allowlists, Bearer authentication,
 anonymous denial and effective read-only MCP tools. Ask the fixture question without
@@ -89,6 +93,9 @@ alone is insufficient. Report missing evidence or a wrong answer as a failed att
 
 ### VB-162H — Feedback and Adoption Review
 
+**For review.** The [adoption decision](docs/PRODUCT_ADOPTION.md#adoption-decision)
+recommends F. Independent use and retention remain unknown.
+
 Immediately after C and D, review technical runs separately from voluntary independent
 walkthroughs. Include opt-in follow-up on return for another real task and usefulness.
 Report observed counts, assistance, first stops and unknowns, including absent feedback.
@@ -96,7 +103,7 @@ Recommend one improvement, proceeding or waiting for more evidence.
 
 ### VB-162F — Product Presentation
 
-**Deferred until C and D demonstrate first use and H reviews it.** Draft minimal website
+**Recommended after H, pending separate authorization.** Draft minimal website
 and GitHub changes for owner review. Verify both routes reach current setup, label
 historical material and explain what a hosted AI client may receive. No redesign or publishing.
 
