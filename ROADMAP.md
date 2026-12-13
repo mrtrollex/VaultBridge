@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-12-12 after v2.0.0 publication.
+Updated 2026-12-13 for the post-v2.0.0 adoption review.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -38,12 +38,27 @@ See [installation and migration](docs/VB161F_DEPLOYMENT.md) and [verification li
 
 ## 4. Current priorities
 
-The following opportunities require separate decisions and task contracts.
+### P0 — Product adoption
 
-### P0 — Documentation and productization
+Focus first on technically capable Obsidian users who already self-host services and use
+MCP-compatible AI clients. The [completed VB-162A audit](docs/PRODUCT_ADOPTION.md)
+identifies likely barriers. Demand and repeat use remain open questions.
 
-- Improve first-run and upgrade guidance using operator feedback.
-- Keep image evidence, migration limits and catalog compatibility visible at installation.
+The owner approved this sequence. The [task contracts](BACKLOG.md#product-adoption)
+require separate authorization before execution.
+
+| Order | Task | Evidence sought |
+| --- | --- | --- |
+| 1 · Next | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh v2.0.0 Compose install. |
+| 2 | VB-162D — Verified AI Integration | Verify one real AI client's read-only MCP answer against that same note and path. |
+| 3 | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
+| 4 · Deferred | VB-162F — Product Presentation | Align website and GitHub guidance with demonstrated results. |
+| 5 · Deferred | VB-162G — Discovery and Distribution | Assess one discovery channel and its upkeep. |
+
+VB-162B (Product Positioning) merges into C and F. VB-162E (Use Cases and Examples)
+merges into C and D through one shared fixture. Neither has a separate implementation.
+Keep F and G deferred until C and D demonstrate first use and H reviews the evidence.
+Prioritize this work over feature expansion.
 
 ### P1 — Reliability and developer experience
 

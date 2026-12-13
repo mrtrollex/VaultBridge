@@ -14,11 +14,12 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-12. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+Updated 2026-12-13. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
 records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
+| Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. VB-162A is complete. VB-162C is next and awaits authorization. |
 | Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
 | Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
 | Also shipped | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
@@ -31,6 +32,79 @@ TrueNAS catalog image versions update automatically. Do not force an image updat
 a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
+
+## Product adoption
+
+The first audience hypothesis is technically capable Obsidian users who already self-host
+services and use MCP-compatible AI clients. The owner approved the order **C → D → H → F → G**.
+Each task requires separate authorization. No runtime changes, new infrastructure, telemetry,
+publication, outreach or TrueNAS work are authorized here.
+
+### VB-162A — User Journey Audit
+
+**Complete.** The [journey audit](docs/PRODUCT_ADOPTION.md) estimates fresh-install effort,
+separates upgrade costs and records findings, trade-offs and evidence limits. The owner
+accepted the strategic review's recommendation to revise the roadmap.
+
+### VB-162B — Product Positioning
+
+**Merged into C and F.** C needs only a short explanation of audience, outcome, hosting
+prerequisites and privacy. F may later adapt verified claims for public entry points.
+
+### VB-162E — Use Cases and Examples
+
+**Merged into C and D.** C defines one synthetic Markdown decision note with a known
+phrase, expected path, question and reference answer. D reuses it unchanged.
+
+### VB-162C — Verified Installation and First Value
+
+**Next, pending authorization.** Document and perform one disposable fresh installation
+using the [existing Compose deployment](docs/VB161F_DEPLOYMENT.md), published stable
+`ghcr.io/mrtrollex/vaultbridge:2.0.0` on linux/amd64, one default workspace and the
+single fixture described under VB-162E. Keep upgrades and recovery in their existing guides.
+
+1. Record prerequisites and image identity. Verify the five bind sources, service access,
+   independent state and continuity persistence, trusted HTTPS proxy and storage receipts.
+2. Initialize fresh, claim the administrator, review the mount and machine grants, save
+   the import, queue activation and restart. Recheck identities, active revision, health
+   and protected access. Preserve the documented backup requirements.
+3. Verify that literal search returns the expected path. Open the source note and compare
+   the decision with the fixture. Record coverage and the [walkthrough measures](docs/PRODUCT_ADOPTION.md#measurement).
+4. Record what D needs for read-only MCP HTTP, including separate credentials, exact
+   Host and Origin rules and disabled MCP writes. Leave client testing to D.
+
+Accept only with evidence of the opened, matching note and intact safeguards. If storage
+identity changes, readiness fails or another prerequisite blocks the path, record the
+failed step, expected and actual result, and any product decision needed. Leave blocked
+steps unverified. No workarounds that weaken controls or expand the task.
+
+### VB-162D — Verified AI Integration
+
+Use one actual compatible AI client with C's workspace and fixture. Record client version
+and data handling. Verify Streamable HTTP, exact allowlists, Bearer authentication,
+anonymous denial and effective read-only MCP tools. Ask the fixture question without
+supplying its answer. Verify that the client retrieves the note and gives the correct
+decision with its exact source path. Record measures through that answer. Tool success
+alone is insufficient. Report missing evidence or a wrong answer as a failed attempt.
+
+### VB-162H — Feedback and Adoption Review
+
+Immediately after C and D, review technical runs separately from voluntary independent
+walkthroughs. Include opt-in follow-up on return for another real task and usefulness.
+Report observed counts, assistance, first stops and unknowns, including absent feedback.
+Recommend one improvement, proceeding or waiting for more evidence.
+
+### VB-162F — Product Presentation
+
+**Deferred until C and D demonstrate first use and H reviews it.** Draft minimal website
+and GitHub changes for owner review. Verify both routes reach current setup, label
+historical material and explain what a hosted AI client may receive. No redesign or publishing.
+
+### VB-162G — Discovery and Distribution
+
+**Deferred until after F.** Assess one existing Obsidian or self-hosting directory listing
+against the demonstrated journey. Record claims, destination, ownership and correction
+cost. Recommend update or skip with evidence. No submission or package changes.
 
 ## VaultBridge v2.0 product consolidation
 
