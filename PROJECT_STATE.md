@@ -17,7 +17,7 @@ See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for h
 - REST `/api/v1` and legacy aliases preserve their operation IDs and compatibility behavior.
   HTTP uses current/previous Bearer keys; these authenticate a deployment, not per-user space grants.
   Configured policy/capabilities authorize named operations before owner dispatch.
-- Local MCP stdio and enabled HTTP `/mcp` expose ten read tools:
+- Local MCP stdio and enabled HTTP `/mcp` expose exactly ten default read-only tools:
   `list_notes`, `read_note`, `read_notes`, `search_notes`, `related_notes`, `duplicate_candidates`,
   `note_links`, `note_backlinks`, `knowledge_hygiene_scan`, `knowledge_query`.
   Fresh writable installs default to MCP writes.

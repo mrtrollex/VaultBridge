@@ -1,6 +1,12 @@
-# VB-162A — User Journey Audit
+# VaultBridge product adoption
 
-13 December 2026 · v2.0.0 · Completed audit and revised roadmap
+**[Install and verify a note](VB161F_DEPLOYMENT.md)** · [Walkthrough results](#installation-results) ·
+[Reusable decision note](#decision-note)
+
+## VB-162A — User Journey Audit
+
+13 December 2026 · v2.0.0 · The audit through **Upgrade costs** describes the
+original guide before VB-162C. Its estimates and observations remain historical.
 
 **The biggest likely stop is before the first search.** The three-item [README quick start](../README.md#quick-start)
 assumes a trusted HTTPS endpoint, verified host storage and an operator who can restart the
@@ -98,14 +104,139 @@ obscure a destructive mistake. C should route upgrades directly to the
 [existing recovery contract](V200_RELEASE_NOTES.md#upgrade-and-recovery) with no duplicate
 procedure or reduced checks (Small). Exclude upgrades from fresh-install counts.
 
+## Installation results
+
+**VB-162C · 13 December 2026 · 2/2 technical walkthroughs reached the opened note.**
+Both found exactly one literal match for `amber lantern workshop` with complete
+`default` coverage and no result limit. Selecting it opened
+`default / Decisions/Lantern.md`. The reader showed the courtyard and step-free
+access. **Raw Markdown** matched the [fixture](#decision-note) exactly, including the
+final newline. The host file was unchanged.
+
+### Before and after
+
+One run per guide on the same host. Start at extraction of the tagged files and stop
+at the verified browser open. Count the [audit outcomes](#fresh-journey) once each,
+including the approvals. Both runs used 2 actions to obtain files and select the image,
+9 preparation actions, 3 initialization and startup actions, 2 account actions,
+4 import and restart actions, and 1 search and open. Count retries separately.
+Prerequisite provisioning and
+stopped backups are outside that interval.
+
+| Measure | Before · guide at `395bc58` | After · [revised guide](VB161F_DEPLOYMENT.md) |
+| --- | --- | --- |
+| Prerequisite preparation | About 39 s for fixture, temporary CA, browser trust and loopback TLS proxy | 2.2 s for a fresh trusted browser profile using the same CA and proxy |
+| First setup to verified open, UTC | 06:41:41–06:43:10 · 89 s | 06:46:06–06:46:37 · 31 s |
+| Operator actions completed | 21/21 | 21/21 |
+| Receipt and import review intervals | About 13 s + 12 s | About 3 s + 2 s |
+| Image pull, layers already local | 1.6 s | 1.3 s |
+| Cold model download estimate | 5.0 s | 5.1 s |
+| Extra attempts | One replacement proof, two additional health checks | One restart of the startup polling script, no replacement proof |
+
+These are elapsed times on the WSL clock. Pull, model and review intervals are
+**within** the setup times. The model estimate spans the first and last model cache
+file writes, excluding prior network negotiation. Active effort is counted in grouped
+operator actions. The two timed decisions span candidate output to installation and
+preview display to starting the save step. They include preparing commands.
+Shell and Firefox automation performed the mechanics. Total hands-on human time
+was not measured. The first run included writing and correcting probes reused in
+the second. The timing difference cannot be attributed to the guide.
+
+### What needed clarification
+
+- **Before.** The guide mixed fresh and upgrade steps. As the audit showed, Compose
+  accepts placeholders. We used the tagged Compose file, Account, Settings and MCP
+  references to resolve the effective user, read-only grants and proof window.
+  We tested the proxy before initialization and compared receipts explicitly.
+  The first stop was our terminal capture missing the proof after successful
+  initialization. We corrected the capture and used `setup-proof` once without
+  reinitializing. During prerequisite setup the first two attempts to trust the
+  temporary CA failed. Importing it into the isolated browser profile succeeded.
+  Health checks saw a gateway 502 during startup, then live 200
+  and ready 503 during model loading, then both 200. No import while unready.
+- **After.** The revised steps specify the five host variables, access checks,
+  exact transport rules, pre-claim proxy test, receipt comparisons, activation
+  checks and expected note. The first polling invocation returned no reading.
+  Reissuing the check showed ready 503 then 200. Restart briefly gave 502 then
+  503 before 200. No storage changes, grant expansion or product workaround
+  was needed. No material product blocker surfaced in these runs.
+
+### Verification boundary
+
+- **Host and image.** Native WSL2 Ubuntu 26.04, kernel 6.18, Docker Engine 29.1.3,
+  Compose 2.40.3, local ext4, Firefox 157 and network access were available.
+  After each pull, inspection of `ghcr.io/mrtrollex/vaultbridge:2.0.0` showed linux/amd64,
+  revision `4065c83285bc08e50cced9d155b716a21279f090` and the [published index](RELEASE_CHECKLIST.md#v200-published-image-verification)
+  `sha256:831c549773e2acb7be660cfad993fbff10a75a9796c4642eb342bc4bb62f6152`.
+- **Storage.** New directories, empty index and separate state and continuity binds
+  each time. Host mount and ownership inspection matched the five Compose sources.
+  UID/GID 1000:1000 could read the note and installed receipt, write to index,
+  state and continuity, and could not write to vault or operator mounts.
+  Both `linux-filesystem` UUIDs and inodes matched host observations. After explicit
+  review the full approved receipts matched the running observations at startup
+  and after restart in both runs. The same database and separate, updated continuity
+  record persisted. Stopped database copies passed DELETE mode and integrity checks.
+  Continuity was copied outside the database backup and compared. The binds shared
+  one ext4 filesystem. No whole-host rollback, restore or reboot was tested.
+- **Trust and activation.** The disposable certificate authority was trusted in
+  isolated browser profiles and HTTPS probes. No certificate bypass. A temporary
+  responder on the Compose port checked preserved Host, stripped forwarding inputs,
+  HTTPS scheme and the single observed Docker peer before proof issuance. Only
+  loopback ports were published. In both runs we claimed the administrator and
+  signed in over HTTPS, reviewed the available default mount and grants, saved
+  revision 1, queued activation and saw **Active revision 1** after Compose restart.
+  Cookie-free live and ready checks passed. The protected REST read returned 401 anonymously
+  and 200 with matching path and content using the separate machine key.
+
+### VB-162C review disposition
+
+**Resolved.** The [image check](VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https)
+previously inspected the fixed tag even when Compose used a digest pin. It now inspects
+the image that Compose resolves for `obsidian-api`. With the tagged v2.0.0 Compose
+files and Compose 2.40.3 on WSL, both `:2.0.0` and the published `@sha256:` pin
+resolved to their respective configured references. The documented command returned
+`linux/amd64` and the [published OCI index digest](RELEASE_CHECKLIST.md#v200-published-image-verification)
+for both. This check used the local image without repeating either installation.
+
+### Handoff to VB-162D
+
+Reuse the fixture unchanged and the [read-only configuration](VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https).
+The second run also checked the saved **Integrations** view against the preview.
+It showed operator-managed credentials, exact Host `lantern.localhost:18443`,
+Origin `https://lantern.localhost:18443` and ten read-only tools, including
+`search_notes` and `read_note`. HTTP was enabled, MCP writes and Quick Capture
+disabled, and the vault read-only. Both stopped database copies confirmed revision 1,
+the exact allowlists, ten tools and disabled MCP writes. Recreate the disposable
+workspace with a new machine key and exact values for the actual endpoint and
+any client Origin. Keep credentials and session data private.
+
+Client setup, MCP protocol and denial checks, AI answer, path attribution and
+time to answer remain unverified in C. No independent user, conversion or
+retention observations.
+
+## Decision note
+
+Use this single synthetic UTF-8 file at `Decisions/Lantern.md` in an otherwise empty
+vault for VB-162C and VB-162D. Use LF endings and a final newline. Keep the question
+and reference answer outside the vault.
+
+```markdown
+# Lantern workshop
+
+For the amber lantern workshop we chose the courtyard because it has step-free access.
+```
+
+- Literal phrase — `amber lantern workshop`.
+- Question — Where did we decide to hold the amber lantern workshop, why, and which note says so?
+- Reference — The courtyard because it has step-free access, from `Decisions/Lantern.md`.
+
 ## Revised roadmap
 
 The owner accepted the strategic review's recommendation to demonstrate first use before
 expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separate approval.
 
-1. **VB-162C — Verified Installation and First Value** is next. Use the published v2.0.0
-   image and existing Compose setup with one fresh default workspace. Verify a literal
-   hit and open the matching synthetic note. Prepare read-only MCP access for D.
+1. **VB-162C — Verified Installation and First Value** has [walkthrough evidence](#installation-results)
+   and a [resolved review finding](#vb-162c-review-disposition). The read-only configuration is prepared for D.
 2. **VB-162D — Verified AI Integration** uses one actual compatible AI client to retrieve
    that note and answer a question correctly with its source path.
 3. **VB-162H — Feedback and Adoption Review** examines first use and whether independent
@@ -117,6 +248,17 @@ expanding reach. [Task contracts](../BACKLOG.md#product-adoption) require separa
 VB-162B positioning is limited to the audience, outcome, prerequisites and privacy in C
 and later F. VB-162E examples become one reusable synthetic Markdown fixture in C and D.
 Neither remains a standalone task.
+
+### Publication checkpoint
+
+After each completed milestone, recommend **publish**, **defer** or **skip**.
+Record the suggested topic, platform and supporting evidence. If deferring, say
+when to reconsider. Publication always requires separate, explicit owner approval.
+
+| Milestone | Recommendation | Suggested topic and platform | Evidence and rationale |
+| --- | --- | --- | --- |
+| VB-162A | Skip | Installation friction · project blog | The [desk audit](#fresh-journey) estimated effort without observing independent users. Keep it as planning evidence. |
+| VB-162C | Defer | Finding a decision in a self-hosted Obsidian vault · GitHub README | [Two technical runs](#installation-results) verified the opened note. Reconsider in F after D checks a real client's answer and H reviews feedback. |
 
 ## Measurement
 
