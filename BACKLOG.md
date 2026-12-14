@@ -33,6 +33,14 @@ a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
+## VB-163B — Native Windows x64 installer
+
+Build an unsigned [owner test installer](docs/WINDOWS.md) for VB-163A. Run as the current
+user, require interactive approval of the live storage identity and publish client settings
+only after both stdio checks pass. Exercise the compiled wizard against disposable storage,
+including cancellation and occupied destinations. Keep cleanup and client registration manual.
+No release, upgrades, additional runtime or change to the read-only profile.
+
 ## VB-163A — Native Windows read-only MCP Quick Setup
 
 [Source candidate](docs/WINDOWS.md) for owner review. Provision private CPython 3.12 and the
