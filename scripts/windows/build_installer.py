@@ -15,7 +15,7 @@ def stage(directory):
     # Never glob the checkout into the installer. Only ship tracked application modules.
     modules = subprocess.check_output(["git", "ls-files", "-z", "app/*.py"], cwd=ROOT).decode().split("\0")
     payload = directory / "payload"
-    for name in ("scripts/windows/setup.ps1", "scripts/windows/quick_setup.py",
+    for name in ("scripts/windows/setup.ps1", "scripts/windows/quick_setup.py", "scripts/windows/connect_client.py",
                  "requirements.txt", "LICENSE", "docs/WINDOWS.md", *filter(None, modules)):
         target = payload / name
         target.parent.mkdir(parents=True, exist_ok=True)

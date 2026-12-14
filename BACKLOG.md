@@ -33,6 +33,17 @@ a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
+## VB-163C — Optional ChatGPT Desktop and Codex connection
+
+Extend the [verified Windows installer](docs/WINDOWS.md#connect-and-verify) with a separate
+informed approval to append only the installed read-only stdio entry to an existing native
+Windows user configuration. Preserve unrelated bytes and permissions, retain a private
+backup and refuse ambiguous, conflicting or changed settings. Repeating an equivalent
+registration must do nothing. Keep installation, manual setup and retry independent of
+registration. Exercise the rebuilt EXE, storage containment and isolated client discovery
+and retrieval. Actual desktop access still requires owner verification after restart.
+No client installation, hosted turn, upgrade, signing or release.
+
 ## VB-163B — Native Windows x64 installer
 
 Build an unsigned [owner test installer](docs/WINDOWS.md) for VB-163A. Run as the current

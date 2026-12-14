@@ -16,9 +16,10 @@ global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint i
    Setup downloads private Python to check the folder. Verify the displayed path, volume,
    folder ID and creation time. Read the disclosure, type `READ ONLY` and choose
    **Approve read-only access** only for the intended storage.
-4. Wait for **VaultBridge connection verified**. Choose **Finish** to open `client.toml`
-   in Notepad. You can also open this guide. Follow [Connect and verify](#connect-and-verify)
-   to register the server manually. Keep `client.toml` and `config\storage.json` private.
+4. Wait for **VaultBridge installation verified**. Both local checks passed. Choose
+   **Connect ChatGPT & Codex** to [review registration](#connect-and-verify) or **Finish**
+   to skip. The two optional checkboxes open `client.toml` and this guide in Notepad.
+   Keep `client.toml` and `config\storage.json` private and in place.
 
 [Inno Setup](https://jrsoftware.org/inno-setup/documentation/topic_securitymeasures.htm)
 creates its temporary folders and loader files before you can select a vault. The wizard
@@ -58,17 +59,74 @@ have no semantic evidence.
 
 ## Connect and verify
 
+### Optional Windows registration
+
+Use this only if your client supports local MCP and uses the existing
+`%USERPROFILE%\.codex\config.toml` on this computer. ChatGPT Desktop, Codex CLI and IDE
+extensions on the [same host](https://learn.chatgpt.com/docs/extend/mcp) share this
+configuration. You do not need to install the CLI.
+
+1. Close those clients and any editors of the file. Choose **Connect ChatGPT & Codex**.
+2. Check the displayed user file and server name. **Yes** authorizes adding
+   `vaultbridge_local` from the installed `client.toml`, including the private Python
+   command, six arguments, working directory and 60-second startup timeout. A hosted
+   AI provider may receive returned Markdown notes, excerpts and paths. Choose **No**
+   if unsure. Skipping, declining or a failed registration leaves setup usable.
+3. Acknowledge the result and choose **Finish**. **Already connected** means the same
+   table was present. A conflict, including an entry with different approval settings
+   or a disabled server, leaves the entry untouched. If another server has an argument
+   named `quick_setup.py`, setup requires manual review even if the interpreter or folder
+   differs. Check that server's tool access and approvals before adding any entry.
+4. Restart the client yourself. Check `/mcp` for `vaultbridge_local` and ten read tools.
+   Registration alone cannot verify client access. Account, policy and execution host
+   can affect availability. The wizard never starts a conversation.
+
+For a retry after Finish, run the same interactive step from a normal PowerShell window
+
+```powershell
+$vb = "$env:LOCALAPPDATA\VaultBridge"
+& "$vb\runtime\cpython-3.12.13-windows-x86_64-none\python.exe" -I -S -B -X utf8 "$vb\quick_setup.py" --connect
+```
+
+Automatic setup requires an ordinary user-owned file and directory on local NTFS,
+separate from the vault, with a standard Windows profile and local AppData layout.
+It accepts UTF-8 without a BOM and consistent LF or CRLF, up to 1 MiB including the
+addition. It preserves the original bytes and checks the complete parsed result and
+file permissions. Only normal or archive file attributes are supported. If the file
+excludes content indexing, setup stops before creating a backup or replacement.
+Missing files, links, unsupported TOML, profiles, ambiguous permissions
+and detected changes require manual setup. It never creates a client home or edits
+project settings. Use manual setup for a [CODEX_HOME override](https://learn.chatgpt.com/docs/config-file/environment-variables),
+remote execution or [WSL](https://learn.chatgpt.com/docs/windows/windows-app). Those hosts
+can have different homes and may be unable to run this Windows launcher.
+
+**Backup and recovery.** Registration keeps the original bytes in a unique, user-only
+`config.toml.vaultbridge-*.bak` beside the file. Backups can contain credentials. Keep
+them private and local, outside vaults, reports and source control. The installer checks
+again before replacing the file from the same directory. Another writer can still race
+that final step. To undo, close clients and remove only the added table. Restore the
+matching backup's contents only after checking for later changes and preserving any edits.
+Keep existing permissions and restart the client. Never post the file or backup in a report.
+
+### Manual setup
+
+Open `%LOCALAPPDATA%\VaultBridge\client.toml` locally. Keep existing approvals and sandbox
+settings. If the file has been altered or setup is incomplete, stop and check the
+installation first. Do not bypass an intentional restriction by duplicating a disabled server.
+
 - **ChatGPT Desktop** — On a host that offers local MCP, open **Settings → MCP servers
   → Add server**. Use an unused name such as `vaultbridge_local` and select **STDIO**.
   Copy the `command` value without quotes, then each `args` item separately in order.
   Use `cwd` for the working directory if offered. The launcher also sets it itself.
   Leave environment and authentication empty. Save, select **Restart**, then type
   `/mcp` in the composer. Confirm the local server and ten read tools.
-- **Codex** — Clients on the same host can share this registration. Otherwise, add
-  just the generated table to a trusted project's `.codex/config.toml` under a unique
-  server name. Preserve all existing settings. Restart Codex and check `/mcp`.
+- **Codex** — If the server is absent, add just the generated table to the intended
+  [user configuration](https://learn.chatgpt.com/docs/config-file/config-basic) under
+  an unused name. Preserve all existing settings. Restart Codex and check `/mcp`.
   See [OpenAI's MCP instructions](https://learn.chatgpt.com/docs/extend/mcp).
   This workflow covers local clients only.
+
+### Verify the client
 
 For a client test, select a disposable vault containing a note you created beforehand
 with a distinctive phrase. Ask the client to use only this server to search for the
@@ -122,7 +180,11 @@ Get-FileHash .\dist\windows\VaultBridge-Setup-x64.exe -Algorithm SHA256
 ```
 
 On an interactive Windows desktop, run `python -m pytest tests/windows_installer_containment.py`
-to check the freshly built wizard offline with disposable folders.
+to check the freshly built wizard offline with disposable folders. Run
+`python -m pytest tests/windows_installer_connection.py` separately for the online
+installation, cancellation, concurrent edit, registration and repeat checks with a
+disposable profile and vault. Neither wizard automation nor isolated Codex CLI checks
+qualify ChatGPT Desktop or a clean machine.
 
 The compiler runs only at build time. The EXE carries the bootstrap, tracked Python
 modules, requirements, license and this guide. It uses the same pinned downloads as
