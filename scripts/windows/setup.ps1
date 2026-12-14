@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([string] $VaultPath)
+param([string] $VaultPath, [switch] $Wizard)
 
 $ErrorActionPreference = 'Stop'
 
@@ -34,6 +34,9 @@ function Invoke-PrivateProgram([string] $Program, [string[]] $Arguments) {
     $info.FileName = $Program
     $info.WorkingDirectory = $root
     $info.UseShellExecute = $false
+    $info.CreateNoWindow = $Wizard.IsPresent
+    $info.RedirectStandardOutput = $Wizard.IsPresent
+    $info.RedirectStandardError = $Wizard.IsPresent
     # Fixed switches and absolute Windows file names without trailing slashes.
     $info.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
     $info.EnvironmentVariables.Clear()
@@ -46,6 +49,13 @@ function Invoke-PrivateProgram([string] $Program, [string[]] $Arguments) {
     }
     $process = [Diagnostics.Process]::Start($info)
     try {
+        if ($Wizard) {
+            # Drain stderr independently. Only stdout carries setup progress.
+            $process.BeginErrorReadLine()
+            while ($null -ne ($line = $process.StandardOutput.ReadLine())) {
+                if ($line -cmatch '^VB [a-z]+$') { Write-Host $line }
+            }
+        }
         $process.WaitForExit()
         if ($process.ExitCode -ne 0) { throw 'child' }
     } finally {
@@ -59,6 +69,7 @@ try {
 
     $failure = 'Select an existing folder on a local fixed drive, without junctions or links.'
     if (-not $PSBoundParameters.ContainsKey('VaultPath')) {
+        if ($Wizard) { throw 'wizard requires a selection' }
         $VaultPath = Select-VaultBridgeFolder
         if (-not $VaultPath) { Write-Host 'Selection cancelled. Nothing installed.'; exit 1 }
     }
@@ -77,6 +88,10 @@ try {
         'VaultBridge Windows Quick Setup. Only client.toml indicates completed verification.'
         'Close clients before removal. Preserve the separate vault and any unrelated files.'
     )
+    if ($Wizard) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\docs\WINDOWS.md') -Destination $root
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\LICENSE') -Destination $root
+    }
     $failure = 'Cannot download or verify uv 0.12.5. Check access to files.pythonhosted.org and retry with a fresh folder.'
     Write-Host 'Downloading and verifying uv 0.12.5 from PyPI...'
     $wheel = Join-Path $root 'uv.whl'
@@ -99,14 +114,17 @@ try {
     }
     [IO.File]::Delete($wheel)
 
-    Write-Host 'Installing private CPython 3.12.13 to verify the selected folder...'
+    if ($Wizard) { Write-Host 'VB python' }
+    else { Write-Host 'Installing private CPython 3.12.13 to verify the selected folder...' }
     $failure = 'Python download failed. Check access to GitHub releases and available disk space.'
     Invoke-PrivateProgram $uv @('--no-config', '--no-cache', 'python', 'install', '3.12.13',
         '--install-dir', 'runtime', '--no-bin', '--no-registry')
     $python = Join-Path $root 'runtime\cpython-3.12.13-windows-x86_64-none\python.exe'
     $failure = 'Setup incomplete. Check the message above and the Windows runtime prerequisites. See docs/WINDOWS.md for safe retry.'
-    Invoke-PrivateProgram $python @('-I', '-S', '-B', '-X', 'utf8', (Join-Path $PSScriptRoot 'quick_setup.py'), '--setup', $vault)
+    if ($Wizard) { $failure = 'Cannot start private Python. Check the x64 Visual C++ runtime and disk space.' }
+    $mode = if ($Wizard) { '--setup-wizard' } else { '--setup' }
+    Invoke-PrivateProgram $python @('-I', '-S', '-B', '-X', 'utf8', (Join-Path $PSScriptRoot 'quick_setup.py'), $mode, $vault)
 } catch {
-    [Console]::Error.WriteLine($failure)
+    if ($Wizard) { Write-Host "VB failure: $failure" } else { [Console]::Error.WriteLine($failure) }
     exit 1
 }

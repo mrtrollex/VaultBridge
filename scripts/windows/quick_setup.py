@@ -151,26 +151,73 @@ def check(home, *, installing=False):
         print(f"Passed with ten read tools and clean shutdown. Initialization {elapsed:.2f} s.")
 
 
-def install(home, vault):
+def ask_in_window(disclosure):
+    """Keep the live receipt in this process. No approval file or command-line answer."""
+    import tkinter as tk
+    from tkinter import ttk
+
+    window = tk.Tk()
+    window.title("VaultBridge | Confirm read-only access")
+    window.attributes("-topmost", True)
+    panel = ttk.Frame(window, padding=20)
+    panel.pack()
+    ttk.Label(panel, text=disclosure, wraplength=520, justify="left").pack(anchor="w")
+    ttk.Label(panel, text="Verify this folder and identity. Type READ ONLY to approve access.").pack(
+        anchor="w", pady=(16, 6))
+    answer = tk.StringVar()
+    entry = ttk.Entry(panel, textvariable=answer)
+    entry.pack(fill="x")
+    approved = False
+
+    def approve():
+        nonlocal approved
+        if answer.get() == "READ ONLY":
+            approved = True
+            window.destroy()
+
+    buttons = ttk.Frame(panel, padding=(0, 16, 0, 0))
+    buttons.pack(anchor="e")
+    submit = ttk.Button(buttons, text="Approve read-only access", command=approve, state="disabled")
+    submit.pack(side="left", padx=8)
+    ttk.Button(buttons, text="Cancel", command=window.destroy).pack(side="left")
+    answer.trace_add("write", lambda *_: submit.configure(
+        state="normal" if answer.get() == "READ ONLY" else "disabled"))
+    window.bind("<Escape>", lambda _: window.destroy())
+    window.tk.call("tk::PlaceWindow", window, "center")
+    entry.focus_set()
+    window.mainloop()
+    return approved
+
+
+def install(home, vault, *, wizard=False):
     source = Path(__file__).parents[2]
     sys.path.insert(0, str(source))
     from app.core.storage_identity import confirm_directory, verify_directory
 
     require(not (home / "quick_setup.py").exists() and (home / "uv.exe").is_file())
-    print("Verifying local storage. Links, unavailable directories and overlapping locations are unsupported.")
+    print("VB storage" if wizard else
+          "Verifying local storage. Links and overlapping locations are unsupported.", flush=True)
     receipt = confirm_directory(vault, mounted=False)
     require(vault.is_absolute() and not home.resolve().is_relative_to(vault.resolve())
             and not vault.resolve().is_relative_to(home.resolve()))
-    print(f"\nVaultBridge will read Markdown notes in {vault}")
-    print(f"Volume, folder ID and creation time: {' / '.join(map(str, receipt['identity'][1:]))}")
-    print("This profile cannot create, append, update or delete notes.")
-    print("No embedding model download or semantic indexing. No HTTP listener.")
-    print("A connected hosted AI provider may receive paths, excerpts or complete Markdown notes.")
-    if input("Verify this folder and identity. Type READ ONLY to approve access: ") != "READ ONLY":
-        print("Cancelled. No access configured.")
+    disclosure = (
+        f"VaultBridge will read Markdown notes in\n{vault}\n\n"
+        f"Volume, folder ID and creation time\n{' / '.join(map(str, receipt['identity'][1:]))}\n\n"
+        "This profile cannot create, append, update or delete notes. "
+        "No embedding model download, semantic indexing or HTTP listener.\n\n"
+        "A connected hosted AI provider may receive paths, excerpts or complete Markdown notes."
+    )
+    if wizard:
+        approved = ask_in_window(disclosure)
+    else:
+        print(disclosure)
+        approved = input("Verify this folder and identity. Type READ ONLY to approve access: ") == "READ ONLY"
+    if not approved:
+        print("VB cancelled" if wizard else "Cancelled. No access configured.")
         return 1
     verify_directory(vault, receipt)
-    print("Installing runtime wheels from PyPI. If this fails, check network access and free space.", flush=True)
+    print("VB packages" if wizard else
+          "Installing runtime wheels from PyPI. If this fails, check network access and free space.", flush=True)
     subprocess.run([
         str(home / "uv.exe"), "--no-config", "--no-cache", "pip", "install", "--no-build",
         "--no-sources", "--no-python-downloads", "--default-index", "https://pypi.org/simple",
@@ -186,6 +233,8 @@ def install(home, vault):
         shutil.copyfile(module, target)
     shutil.copyfile(__file__, home / "quick_setup.py")
     save_confirmation(home, receipt)
+    if wizard:
+        print("VB check", flush=True)
     check(home, installing=True)
     verify_directory(vault, receipt)
     executable, *args = command(home)
@@ -203,8 +252,8 @@ def install(home, vault):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--setup":
-        return install(Path(sys.executable).parents[2], Path(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--setup-wizard"):
+        return install(Path(sys.executable).parents[2], Path(sys.argv[2]), wizard=sys.argv[1] == "--setup-wizard")
     home = Path(__file__).parent
     os.chdir(home)
     if sys.argv[1:] == ["--check"]:

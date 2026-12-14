@@ -1,8 +1,34 @@
 # Windows Quick Setup for local MCP
 
-This source candidate connects one existing Markdown or Obsidian vault to a local
+This Windows x64 candidate connects one existing Markdown or Obsidian vault to a local
 stdio client. It runs under your Windows account on demand. No administrator account,
 global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint is needed.
+
+## Install with the test wizard
+
+1. Use a disposable vault for the first test. **Before launching the EXE**, keep the vault
+   separate from Windows temporary storage and `%LOCALAPPDATA%\VaultBridge`. Use local fixed
+   drives without links or junctions. Setup refuses any existing installation directory.
+2. Verify the SHA-256 against the local build report. Double-click `VaultBridge-Setup-x64.exe`
+   as your normal user. This unsigned internal build needs internet access and Windows
+   PowerShell 5.1 with permission to run the bundled script. If Windows blocks it, stop.
+3. Browse to an existing folder on a local fixed drive and choose **Next**.
+   Setup downloads private Python to check the folder. Verify the displayed path, volume,
+   folder ID and creation time. Read the disclosure, type `READ ONLY` and choose
+   **Approve read-only access** only for the intended storage.
+4. Wait for **VaultBridge connection verified**. Choose **Finish** to open `client.toml`
+   in Notepad. You can also open this guide. Follow [Connect and verify](#connect-and-verify)
+   to register the server manually. Keep `client.toml` and `config\storage.json` private.
+
+[Inno Setup](https://jrsoftware.org/inno-setup/documentation/topic_securitymeasures.htm)
+creates its temporary folders and loader files before you can select a vault. The wizard
+checks the actual extraction directory before unpacking VaultBridge. It cannot prevent
+those earlier Windows temporary writes. If the folders overlap, exit and use a vault
+outside Windows temporary storage.
+
+Cancelling before the download leaves nothing installed. Declining access or a later
+failure can leave private files. See [Troubleshooting and removal](#troubleshooting-and-removal)
+before retrying. No silent mode, automatic upgrade or uninstaller is provided.
 
 ## Install from a trusted source copy
 
@@ -81,4 +107,26 @@ and shutdown independently of desktop integration.
   directory this run created, contains `QuickSetup.txt` and holds only its files.
   Delete only that directory in File Explorer. Leave the separate vault, unrelated
   installations and any uncertain files untouched. An interrupted install can leave
-  partial files. Without `client.toml` it is unverified. Rerun from source after cleanup.
+  partial files. Without `client.toml` it is unverified. Retry only after cleanup.
+
+## Build the local test EXE
+
+On Windows, use the [Python 3.12 development environment](../DEVELOPMENT.md) with Git
+and Pillow (already included via FastEmbed). Obtain [Inno Setup 7.1.1 x64](https://jrsoftware.org/inno-setup/downloads)
+from the publisher and [verify the Pyrsys B.V. signature](https://jrsoftware.org/inno-setup/downloads/verify).
+From the repository root, pass the path to its command-line compiler, for example
+
+```powershell
+python scripts/windows/build_installer.py "C:\Tools\Inno Setup 7\ISCC.exe"
+Get-FileHash .\dist\windows\VaultBridge-Setup-x64.exe -Algorithm SHA256
+```
+
+On an interactive Windows desktop, run `python -m pytest tests/windows_installer_containment.py`
+to check the freshly built wizard offline with disposable folders.
+
+The compiler runs only at build time. The EXE carries the bootstrap, tracked Python
+modules, requirements, license and this guide. It uses the same pinned downloads as
+the source workflow. Inno's process-local RedirectionGuard blocks uv's private Python
+version junction (Windows error 448), so this wizard opts out and rejects elevated
+launches. The bootstrap still rejects reparse points, overlapping folders and
+existing destinations. PowerShell policy stays in force.

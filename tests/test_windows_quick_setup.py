@@ -16,6 +16,7 @@ from app.core.storage_identity import StorageUnavailableError, confirm_directory
 from app.mcp_server import create_mcp_server
 from app.services.knowledge_spaces import Capability, SpaceError, SpaceId, WriteScope
 from app.services.workspace_settings import bootstrap_settings, select_configuration
+from scripts.windows import build_installer
 from scripts.windows import quick_setup as setup
 
 
@@ -32,6 +33,19 @@ def folders(tmp_path):
 def snapshot(vault):
     return {path.relative_to(vault): (path.read_bytes() if path.is_file() else None, path.stat().st_mtime_ns)
             for path in (vault, *vault.rglob("*"))}
+
+
+def test_installer_stages_only_the_runtime_and_setup(tmp_path):
+    build_installer.stage(tmp_path)
+    payload = tmp_path / "payload"
+    fixed = {"scripts/windows/setup.ps1", "scripts/windows/quick_setup.py",
+             "requirements.txt", "LICENSE", "docs/WINDOWS.md"}
+    files = {path.relative_to(payload).as_posix() for path in payload.rglob("*") if path.is_file()}
+    assert fixed | {"app/mcp_server.py", "app/core/storage_identity.py"} <= files
+    for name in files - fixed:
+        assert name.startswith("app/") and name.endswith(".py")
+    for name in files:
+        assert (payload / name).read_bytes() == (build_installer.ROOT / name).read_bytes()
 
 
 def test_effective_named_profile_ignores_inherited_configuration(folders, tmp_path):
@@ -88,15 +102,22 @@ def test_missing_unavailable_and_substituted_storage_fail_closed(folders):
 
 
 @pytest.mark.parametrize("stage", ["cancel", "replaced", "dependencies", "configuration", "check"])
-def test_failed_install_never_publishes_client(folders, monkeypatch, stage):
+@pytest.mark.parametrize("wizard", [False, True])
+def test_failed_install_never_publishes_client(folders, monkeypatch, capsys, stage, wizard):
     home, vault = folders
     (home / "uv.exe").touch()
     monkeypatch.setattr(sys, "path", sys.path.copy())
 
-    def consent(_prompt):
+    def consent(prompt):
+        if wizard:
+            identity = confirm_directory(vault, mounted=False)["identity"]
+            assert str(vault) in prompt and all(str(value) in prompt for value in identity[1:])
+            assert "cannot create" in prompt and "hosted AI provider" in prompt
         if stage == "replaced":
             vault.rename(vault.with_name("original"))
             vault.mkdir()
+        if wizard:
+            return stage != "cancel"
         return "no" if stage == "cancel" else "READ ONLY"
 
     def dependencies(*args, **kwargs):
@@ -112,16 +133,30 @@ def test_failed_install_never_publishes_client(folders, monkeypatch, stage):
         assert stage == "check"
         raise TimeoutError
 
-    monkeypatch.setattr("builtins.input", consent)
+    if wizard:
+        monkeypatch.setattr(sys, "executable", str(home / "runtime/private/python.exe"))
+        monkeypatch.setattr(sys, "argv", ["quick_setup.py", "--setup-wizard", str(vault)])
+        monkeypatch.setattr("builtins.input", lambda _: pytest.fail("hidden console prompt"))
+        monkeypatch.setattr(setup, "ask_in_window", consent)
+    else:
+        monkeypatch.setattr("builtins.input", consent)
+
+    def run():
+        return setup.main() if wizard else setup.install(home, vault)
+
     monkeypatch.setattr(subprocess, "run", dependencies)
     monkeypatch.setattr(setup, "check", fail)
     if stage == "cancel":
-        assert setup.install(home, vault) != 0
+        assert run() != 0
     else:
         errors = {"replaced": StorageUnavailableError, "dependencies": subprocess.CalledProcessError,
                   "configuration": FileExistsError, "check": TimeoutError}
         with pytest.raises(errors[stage]):
-            setup.install(home, vault)
+            run()
+    if wizard:
+        expected = {"cancel": ["VB cancelled"], "replaced": [], "dependencies": ["VB packages"],
+                    "configuration": ["VB packages"], "check": ["VB packages", "VB check"]}
+        assert capsys.readouterr().out.splitlines() == ["VB storage", *expected[stage]]
     assert not (home / "client.toml").exists()
     if stage == "configuration":
         assert (home / "config/storage.json").read_bytes() == b"preserve"
@@ -209,7 +244,8 @@ def test_installed_protocol_check_and_removal(folders, monkeypatch, capfd):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native Windows PowerShell and junction handling")
-def test_bootstrap_refuses_invalid_or_occupied_paths(folders, tmp_path):
+@pytest.mark.parametrize("wizard", [False, True])
+def test_bootstrap_refuses_invalid_or_occupied_paths(folders, tmp_path, wizard):
     home, vault = folders
     ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     script = Path(setup.__file__).with_name("setup.ps1")
@@ -226,9 +262,11 @@ def test_bootstrap_refuses_invalid_or_occupied_paths(folders, tmp_path):
         for path, error in ((tmp_path / "missing", b"existing folder"), (vault / "Café.md", b"existing folder"),
                             (junction, b"existing folder"), (home.parent, b"separate"),
                             (vault, b"existing installation")):
-            result = subprocess.run([ps, "-NoProfile", "-File", script, "-VaultPath", path], env=env,
+            options = ["-Wizard"] if wizard else []
+            command = [ps, "-NoProfile", "-NonInteractive", "-File", script, *options, "-VaultPath", path]
+            result = subprocess.run(command, env=env,
                                     capture_output=True, input=b"", timeout=20)
-            assert result.returncode and error in result.stderr
+            assert result.returncode and error in (result.stdout if wizard else result.stderr)
             assert snapshot(home) == before
     finally:
         junction.rmdir()
