@@ -1,7 +1,7 @@
 ; VaultBridge Windows Quick Setup. Only the bootstrap creates the installation.
 [Setup]
 AppName=VaultBridge
-AppVersion=VB-163B
+AppVersion=VB-163C
 AppVerName=VaultBridge Quick Setup
 SetupArchitecture=x64
 ArchitecturesAllowed=x64os
@@ -23,16 +23,16 @@ OutputBaseFilename=VaultBridge-Setup-x64
 
 [Messages]
 WelcomeLabel1=VaultBridge Quick Setup
-WelcomeLabel2=Connect one local Markdown or Obsidian vault to ChatGPT Desktop or Codex with read-only access.%n%nSetup downloads a private Python runtime to check the folder. You will review its storage identity before approving access and installing dependencies.%n%nInternet required. No administrator access or changes to your AI clients.
-FinishedHeadingLabel=VaultBridge connection verified
-FinishedLabelNoIcons=Both local checks passed. Open client.toml for your connection settings.%n%nChatGPT Desktop with local MCP support: add a STDIO server using command and each argument in order.%n%nCodex: add the table to a trusted project's .codex\config.toml. Use a unique name and preserve other servers.
+WelcomeLabel2=Connect one local Markdown or Obsidian vault to ChatGPT Desktop or Codex with read-only access.%n%nSetup downloads a private Python runtime to check the folder. You will review its storage identity before approving access and installing dependencies.%n%nInternet required. Run as a normal user. Client registration is optional.
+FinishedHeadingLabel=VaultBridge installation verified
+FinishedLabelNoIcons=Both local MCP checks passed. AI client registration has not been requested.%n%nChoose Connect ChatGPT & Codex to review an optional change to your Windows user settings. Close supported clients before approving it.%n%nChoose Finish to skip. For manual setup, open client.toml and the instructions below.
 ExitSetupMessage=Exit VaultBridge Setup?%n%nAny partial downloads will remain in place. Check QuickSetup.txt before cleanup.
 
 [Files]
 Source: "payload\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs dontcopy notimestamp
 
 [Run]
-Filename: "{sys}\notepad.exe"; Parameters: """{code:Home}\client.toml"""; Description: "Open client.toml in Notepad"; Flags: postinstall nowait
+Filename: "{sys}\notepad.exe"; Parameters: """{code:Home}\client.toml"""; Description: "Open client.toml in Notepad"; Flags: postinstall nowait unchecked
 Filename: "{sys}\notepad.exe"; Parameters: """{code:Home}\WINDOWS.md"""; Description: "Open connection and removal instructions"; Flags: postinstall nowait unchecked
 
 [Code]
@@ -40,6 +40,7 @@ var
   Vault: TInputDirWizardPage;
   Progress: TOutputMarqueeProgressWizardPage;
   Failure: String;
+  ConnectButton: TNewButton;
 
 function Home(Param: String): String;
 begin
@@ -55,8 +56,46 @@ begin
   end;
 end;
 
+procedure ConnectClick(Sender: TObject);
+var
+  Code: Integer;
+  Status: String;
+begin
+  ConnectButton.Enabled := False;
+  WizardForm.NextButton.Enabled := False;
+  try
+    Status := 'Client registration failed. Use client.toml and the manual instructions below.';
+    if Exec(Home('') + '\runtime\cpython-3.12.13-windows-x86_64-none\python.exe',
+        '-I -S -B -X utf8 "' + Home('') + '\quick_setup.py" --connect', Home(''),
+        SW_HIDE, ewWaitUntilTerminated, Code) then begin
+      case Code of
+        0: Status := 'AI client registration successful. Restart your client and verify ten tools with /mcp.';
+        2: Status := 'Registration cancelled. Choose Connect to retry or Finish to skip.';
+        3: Status := 'Already connected. Restart your client and verify ten tools with /mcp.';
+      end;
+    end;
+    WizardForm.FinishedLabel.Caption := 'Both local MCP checks passed.' + #13#10#13#10 + Status;
+  finally
+    WizardForm.NextButton.Enabled := True;
+    ConnectButton.Enabled := True;
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  ConnectButton.Visible := CurPageID = wpFinished;
+end;
+
 procedure InitializeWizard;
 begin
+  ConnectButton := TNewButton.Create(WizardForm);
+  ConnectButton.Parent := WizardForm.NextButton.Parent;
+  ConnectButton.Visible := False;
+  ConnectButton.Caption := 'Connect ChatGPT && Codex';
+  ConnectButton.SetBounds(WizardForm.NextButton.Left - ScaleX(192), WizardForm.NextButton.Top,
+    ScaleX(180), WizardForm.NextButton.Height);
+  ConnectButton.Anchors := [akRight, akBottom];
+  ConnectButton.OnClick := @ConnectClick;
   Vault := CreateInputDirPage(wpWelcome, 'Choose your vault', 'Select an existing folder on a local drive.',
     'Keep your vault separate from %LOCALAPPDATA%\VaultBridge. Network shares, links and drive roots are unsupported.' + #13#10#13#10 +
     'Click Next to download private Python. You can decline access at the identity check.',

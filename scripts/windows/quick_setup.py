@@ -33,8 +33,7 @@ def save_confirmation(directory, receipt):
         json.dump({"version": 1, "directories": [receipt]}, file)
 
 
-def configure(directory):
-    from app.core.config import Settings
+def verified_vault(directory):
     from app.core.storage_identity import load_confirmations, verify_directory
 
     storage = directory / "config" / "storage.json"
@@ -42,6 +41,15 @@ def configure(directory):
     ((vault, receipt),) = load_confirmations(storage, (data,)).items()
     require(receipt["type"] == "local" and vault != vault.parent)
     verify_directory(vault, receipt)
+    return vault
+
+
+def configure(directory):
+    from app.core.config import Settings
+
+    vault = verified_vault(directory)
+    storage = directory / "config" / "storage.json"
+    data = directory / "state"
     space = {
         "space_id": "default", "root": str(vault), "semantic_data_path": str(data),
         "read": "allow", "write": "deny", "indexing": "disabled",
@@ -81,6 +89,17 @@ def serve_fixture(home):
 def command(home):
     # Forward slashes are valid in Windows paths and copy directly out of TOML.
     return [Path(sys.executable).as_posix(), *FLAGS, (home / "quick_setup.py").as_posix()]
+
+
+def client_text(home):
+    executable, *args = command(home)
+    return (
+        "[mcp_servers.vaultbridge_local]\n"
+        f"command = {json.dumps(executable, ensure_ascii=False)}\n"
+        f"args = {json.dumps(args, ensure_ascii=False)}\n"
+        f"cwd = {json.dumps(home.as_posix(), ensure_ascii=False)}\n"
+        "startup_timeout_sec = 60\n"
+    )
 
 
 async def probe(home, mode):
@@ -232,20 +251,14 @@ def install(home, vault, *, wizard=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(module, target)
     shutil.copyfile(__file__, home / "quick_setup.py")
+    shutil.copyfile(Path(__file__).with_name("connect_client.py"), home / "connect_client.py")
     save_confirmation(home, receipt)
     if wizard:
         print("VB check", flush=True)
     check(home, installing=True)
     verify_directory(vault, receipt)
-    executable, *args = command(home)
     pending = home / "client.tmp"
-    pending.write_text(
-        "[mcp_servers.vaultbridge_local]\n"
-        f"command = {json.dumps(executable, ensure_ascii=False)}\n"
-        f"args = {json.dumps(args, ensure_ascii=False)}\n"
-        f"cwd = {json.dumps(home.as_posix(), ensure_ascii=False)}\n"
-        "startup_timeout_sec = 60\n", encoding="utf-8",
-    )
+    pending.write_text(client_text(home), encoding="utf-8")
     pending.rename(home / "client.toml")
     print(f"Ready. Open {home / 'client.toml'} for ChatGPT Desktop or Codex settings.")
     return 0
@@ -261,6 +274,10 @@ def main():
         return 0
     sys.path.insert(0, str(home))
     site.addsitedir(str(home / "packages"))  # Includes pywin32's private .pth bootstrap.
+    if sys.argv[1:] == ["--connect"]:
+        from connect_client import connect
+
+        return connect(home, client_text(home), verified_vault)
     if sys.argv[1:] == ["--fixture"]:
         return serve_fixture(home)
     # A previous client registration may still point here during a retry.
