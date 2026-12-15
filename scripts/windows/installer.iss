@@ -1,7 +1,7 @@
 ; VaultBridge Windows Quick Setup. Only the bootstrap creates the installation.
 [Setup]
 AppName=VaultBridge
-AppVersion=VB-163C
+AppVersion=VB-163E
 AppVerName=VaultBridge Quick Setup
 SetupArchitecture=x64
 ArchitecturesAllowed=x64os
@@ -38,6 +38,7 @@ Filename: "{sys}\notepad.exe"; Parameters: """{code:Home}\WINDOWS.md"""; Descrip
 [Code]
 var
   Vault: TInputDirWizardPage;
+  Desktop: TNewCheckBox;
   Progress: TOutputMarqueeProgressWizardPage;
   Failure: String;
   ConnectButton: TNewButton;
@@ -54,6 +55,11 @@ begin
     MsgBox('Start VaultBridge Setup normally, without Run as administrator.', mbError, MB_OK);
     Result := False;
   end;
+end;
+
+function LaunchHint: String;
+begin
+  Result := 'Before starting your client, open VaultBridge Desktop in %LOCALAPPDATA%\VaultBridge.';
 end;
 
 procedure ConnectClick(Sender: TObject);
@@ -74,6 +80,7 @@ begin
         3: Status := 'Already connected. Restart your client and verify ten tools with /mcp.';
       end;
     end;
+    if Desktop.Checked then Status := LaunchHint + #13#10#13#10 + Status;
     WizardForm.FinishedLabel.Caption := 'Both local MCP checks passed.' + #13#10#13#10 + Status;
   finally
     WizardForm.NextButton.Enabled := True;
@@ -84,6 +91,11 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   ConnectButton.Visible := CurPageID = wpFinished;
+  if ConnectButton.Visible and Desktop.Checked then
+    WizardForm.FinishedLabel.Caption :=
+      'Both local MCP checks passed. AI client registration has not been requested.' + #13#10#13#10 +
+      LaunchHint + #13#10#13#10 +
+      'Close clients before choosing Connect to review registration, or choose Finish to skip.';
 end;
 
 procedure InitializeWizard;
@@ -96,11 +108,16 @@ begin
     ScaleX(180), WizardForm.NextButton.Height);
   ConnectButton.Anchors := [akRight, akBottom];
   ConnectButton.OnClick := @ConnectClick;
-  Vault := CreateInputDirPage(wpWelcome, 'Choose your vault', 'Select an existing folder on a local drive.',
+  Vault := CreateInputDirPage(wpWelcome, 'Choose your vault and profile', 'Choose Next to download private Python and review access.',
     'Keep your vault separate from %LOCALAPPDATA%\VaultBridge. Network shares, links and drive roots are unsupported.' + #13#10#13#10 +
-    'Click Next to download private Python. You can decline access at the identity check.',
+    'Lightweight starts with each client. For a shared runtime, choose Desktop and launch it manually before connecting.',
     False, '');
   Vault.Add('Markdown or Obsidian folder');
+  Desktop := TNewCheckBox.Create(Vault);
+  Desktop.Parent := Vault.Surface;
+  Desktop.SetBounds(0, Vault.Edits[0].Top + Vault.Edits[0].Height + ScaleY(16), Vault.SurfaceWidth, ScaleY(20));
+  Desktop.Caption := 'Install VaultBridge Desktop with a system tray icon';
+  Desktop.Checked := False;
   Progress := CreateOutputMarqueeProgressPage('Setting up VaultBridge', 'Keep this window open until the checks finish.');
 end;
 
@@ -209,9 +226,11 @@ begin
     Payload := ExpandConstant('{tmp}\payload');
     Params := '-NoProfile -NonInteractive -File "' + Payload + '\scripts\windows\setup.ps1" -Wizard -VaultPath "' +
       Vault.Values[0] + '"';
+    if Desktop.Checked then Params := Params + ' -Desktop';
     if ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, Payload,
         SW_SHOWNORMAL, ewWaitUntilTerminated, Code, @SetupOutput) then begin
-      if (Code = 0) and FileExists(Home('') + '\client.toml') then
+      if (Code = 0) and FileExists(Home('') + '\client.toml') and
+         (not Desktop.Checked or FileExists(Home('') + '\VaultBridge Desktop.lnk')) then
         Result := ''
       else if Failure <> '' then
         Result := Failure;

@@ -1,7 +1,7 @@
 # Windows Quick Setup for local MCP
 
 This Windows x64 candidate connects one existing Markdown or Obsidian vault to a local
-stdio client. It runs under your Windows account on demand. No administrator account,
+stdio client or several local clients. It runs under your Windows account. No administrator account,
 global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint is needed.
 
 ## Install with the test wizard
@@ -12,14 +12,17 @@ global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint i
 2. Verify the SHA-256 against the local build report. Double-click `VaultBridge-Setup-x64.exe`
    as your normal user. This unsigned internal build needs internet access and Windows
    PowerShell 5.1 with permission to run the bundled script. If Windows blocks it, stop.
-3. Browse to an existing folder on a local fixed drive and choose **Next**.
+3. Browse to an existing folder on a local fixed drive. Leave the checkbox clear
+   for **Lightweight** (a runtime per client), or select **Install VaultBridge Desktop
+   with a system tray icon** for one shared runtime. Choose **Next**.
    Setup downloads private Python to check the folder. Verify the displayed path, volume,
    folder ID and creation time. Read the disclosure, type `READ ONLY` and choose
    **Approve read-only access** only for the intended storage.
 4. Wait for **VaultBridge installation verified**. Both local checks passed. Choose
    **Connect ChatGPT & Codex** to [review registration](#connect-and-verify) or **Finish**
    to skip. The two optional checkboxes open `client.toml` and this guide in Notepad.
-   Keep `client.toml` and `config\storage.json` private and in place.
+   Keep `client.toml` and `config\storage.json` private and in place. The installation
+   checks exercise the underlying read-only profile. Start Desktop separately to test the relay.
 
 [Inno Setup](https://jrsoftware.org/inno-setup/documentation/topic_securitymeasures.htm)
 creates its temporary folders and loader files before you can select a vault. The wizard
@@ -31,9 +34,44 @@ Cancelling before the download leaves nothing installed. Declining access or a l
 failure can leave private files. See [Troubleshooting and removal](#troubleshooting-and-removal)
 before retrying. No silent mode, automatic upgrade or uninstaller is provided.
 
+## VaultBridge Desktop
+
+Open `%LOCALAPPDATA%\VaultBridge` in File Explorer and double-click **VaultBridge
+Desktop** (the shortcut) before starting your clients. Look in the notification
+area, including hidden icons. Right-click the logo and wait for **Runtime: Running**.
+**Open Vault** checks the original authorized folder again before asking Explorer to
+open it. **Active MCP sessions** counts live sessions after an SDK response. It
+doesn't identify applications or show stored registrations. Semantic search stays disabled.
+
+Desktop runs until you choose **Exit VaultBridge**. Exit disconnects all clients.
+Wait for the icon to disappear before relaunching and reconnecting. There is no
+automatic start, service or dashboard. If a client reports an unavailable owner,
+check that Desktop is running in your Windows logon and has a free session.
+Use **Exit VaultBridge** after a startup error and check storage before retrying.
+If cleanup is incomplete, ownership stays fenced. Do not remove the owner file,
+start a replacement or delete the installation. Windows may need to reclaim the
+process at sign-out. Forced termination cannot confirm clean shutdown.
+
+The [desktop owner](adr/0014-windows-desktop-owner.md) requires ordinary, private
+local storage supporting Windows ACLs. Keep `desktop.json` and the `desktop` folder
+in place. A user-only, delete-on-close file holds exclusive write ownership and
+the current PID, creation time and random local pipe name. The pipe rejects remote
+access and uses the logon SID. Both endpoints check the peer process token,
+session and installed executable. The relay checks the owner record too.
+Only use trusted clients and software under this account. Code with equivalent
+user privileges can run the private interpreter or change the installation.
+There is no isolation from such code or separate per-client grant.
+
+Each Desktop registration uses the same server name with an extra `--relay` argument.
+Keep that argument. A relay never starts the owner or falls back to Lightweight.
+Use at most four simultaneous connections and eight outstanding requests per connection.
+The first line, partial lines and pipe response writes have a 15-second deadline.
+Requests over 1 MiB or replies over 32 MiB close that session. An initialized
+session can stay idle. Close unused clients to free slots.
+
 ## Install from a trusted source copy
 
-1. Use 64-bit Windows PowerShell 5.1 on Windows x64. Extract the complete candidate
+1. For Lightweight, use 64-bit Windows PowerShell 5.1 on Windows x64. Extract the complete candidate
    outside the vault. Open PowerShell in its top folder and run
    `.\scripts\windows\setup.ps1`. No signed installer is published for this workflow.
 2. Select an existing folder on a local fixed drive. Avoid drive roots, shares,
@@ -69,7 +107,7 @@ configuration. You do not need to install the CLI.
 1. Close those clients and any editors of the file. Choose **Connect ChatGPT & Codex**.
 2. Check the displayed user file and server name. **Yes** authorizes adding
    `vaultbridge_local` from the installed `client.toml`, including the private Python
-   command, six arguments, working directory and 60-second startup timeout. A hosted
+   command, arguments, working directory and 60-second startup timeout. A hosted
    AI provider may receive returned Markdown notes, excerpts and paths. Choose **No**
    if unsure. Skipping, declining or a failed registration leaves setup usable.
 3. Acknowledge the result and choose **Finish**. **Already connected** means the same
@@ -77,7 +115,8 @@ configuration. You do not need to install the CLI.
    or a disabled server, leaves the entry untouched. If another server has an argument
    named `quick_setup.py`, setup requires manual review even if the interpreter or folder
    differs. Check that server's tool access and approvals before adding any entry.
-4. Restart the client yourself. Check `/mcp` for `vaultbridge_local` and ten read tools.
+4. For Desktop, launch VaultBridge first. Restart the client yourself. Check `/mcp`
+   for `vaultbridge_local` and ten read tools.
    Registration alone cannot verify client access. Account, policy and execution host
    can affect availability. The wizard never starts a conversation.
 
@@ -140,11 +179,11 @@ $vb = "$env:LOCALAPPDATA\VaultBridge"
 & "$vb\runtime\cpython-3.12.13-windows-x86_64-none\python.exe" -I -S -B -X utf8 "$vb\quick_setup.py" --check
 ```
 
-The check tests literal search, complete retrieval and denial cases in a temporary
+For Desktop, start the owner first. The check tests literal search, complete retrieval and denial cases in a temporary
 sample outside your vault. In the selected space, it looks up one randomly generated
 Markdown filename and expects a missing note after authorization and storage checks.
 It creates no file there, lists no notes and prints no note data. This verifies MCP
-and shutdown independently of desktop integration.
+and client shutdown. The selected workspace check uses the relay on Desktop and leaves the owner running.
 
 ## Troubleshooting and removal
 
@@ -160,7 +199,7 @@ and shutdown independently of desktop integration.
   A clean Windows machine without that runtime is unverified.
 - Missing or replaced storage fails closed. Restore the original folder or independently
   verify the replacement before a fresh setup. Never edit or copy a receipt to force access.
-- For removal or retry, remove only this client entry and close clients first. Setup
+- For removal or retry, remove only this client entry, close clients and exit Desktop first. Setup
   refuses an occupied destination. Verify that `%LOCALAPPDATA%\VaultBridge` is the
   directory this run created, contains `QuickSetup.txt` and holds only its files.
   Delete only that directory in File Explorer. Leave the separate vault, unrelated
@@ -183,7 +222,8 @@ On an interactive Windows desktop, run `python -m pytest tests/windows_installer
 to check the freshly built wizard offline with disposable folders. Run
 `python -m pytest tests/windows_installer_connection.py` separately for the online
 installation, cancellation, concurrent edit, registration and repeat checks with a
-disposable profile and vault. Neither wizard automation nor isolated Codex CLI checks
+disposable profile and vault. It tests both profiles, including two Desktop relays,
+the native menu and Exit. Neither wizard automation nor isolated Codex CLI checks
 qualify ChatGPT Desktop or a clean machine.
 
 The compiler runs only at build time. The EXE carries the bootstrap, tracked Python

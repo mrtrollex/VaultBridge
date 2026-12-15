@@ -16,6 +16,7 @@ def stage(directory):
     modules = subprocess.check_output(["git", "ls-files", "-z", "app/*.py"], cwd=ROOT).decode().split("\0")
     payload = directory / "payload"
     for name in ("scripts/windows/setup.ps1", "scripts/windows/quick_setup.py", "scripts/windows/connect_client.py",
+                 "scripts/windows/desktop_pipe.py", "scripts/windows/desktop.py", "scripts/windows/tray.py",
                  "requirements.txt", "LICENSE", "docs/WINDOWS.md", *filter(None, modules)):
         target = payload / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -23,6 +24,7 @@ def stage(directory):
 
     with Image.open(ROOT / "app/ui/assets/vaultbridge-logo.webp") as logo:
         logo.save(directory / "VaultBridge.ico")
+        shutil.copyfile(directory / "VaultBridge.ico", payload / "scripts/windows/VaultBridge.ico")
         logo.save(directory / "logo.png")
         banner = Image.new("RGBA", (984, 1884), "#e8f2f9")
         banner.alpha_composite(logo, ((banner.width - logo.width) // 2, (banner.height - logo.height) // 2))

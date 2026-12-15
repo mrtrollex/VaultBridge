@@ -39,8 +39,12 @@ def test_installer_stages_only_the_runtime_and_setup(tmp_path):
     build_installer.stage(tmp_path)
     payload = tmp_path / "payload"
     fixed = {"scripts/windows/setup.ps1", "scripts/windows/quick_setup.py", "scripts/windows/connect_client.py",
+             "scripts/windows/desktop_pipe.py", "scripts/windows/desktop.py", "scripts/windows/tray.py",
              "requirements.txt", "LICENSE", "docs/WINDOWS.md"}
     files = {path.relative_to(payload).as_posix() for path in payload.rglob("*") if path.is_file()}
+    icon = "scripts/windows/VaultBridge.ico"
+    assert (payload / icon).read_bytes() == (tmp_path / "VaultBridge.ico").read_bytes()
+    files.remove(icon)
     assert fixed | {"app/mcp_server.py", "app/core/storage_identity.py"} <= files
     for name in files - fixed:
         assert name.startswith("app/") and name.endswith(".py")
