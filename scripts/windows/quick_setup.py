@@ -91,8 +91,10 @@ def command(home):
     return [Path(sys.executable).as_posix(), *FLAGS, (home / "quick_setup.py").as_posix()]
 
 
-def client_text(home):
+def client_text(home, *, desktop=False):
     executable, *args = command(home)
+    if desktop:
+        args.append("--relay")
     return (
         "[mcp_servers.vaultbridge_local]\n"
         f"command = {json.dumps(executable, ensure_ascii=False)}\n"
@@ -163,7 +165,7 @@ async def probe(home, mode):
 
 
 def check(home, *, installing=False):
-    profile = ["--verify"] if installing else []
+    profile = ["--verify"] if installing else (["--relay"] if (home / "desktop.py").exists() else [])
     for mode, name in ((["--fixture"], "synthetic note search and full read"), (profile, "selected default workspace")):
         print(f"Checking {name}...", flush=True)
         elapsed = asyncio.run(asyncio.wait_for(probe(home, mode), timeout=90))
@@ -208,7 +210,28 @@ def ask_in_window(disclosure):
     return approved
 
 
-def install(home, vault, *, wizard=False):
+def install_desktop(home):
+    for name in ("desktop.py", "desktop_pipe.py", "tray.py", "VaultBridge.ico"):
+        shutil.copyfile(Path(__file__).with_name(name), home / name)
+    sys.path.insert(0, str(home))
+    site.addsitedir(str(home / "packages"))
+    import desktop_pipe
+    import pythoncom
+    from win32com.shell import shell
+
+    desktop_pipe.provision(home)
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    require(pythonw.is_file())
+    shortcut = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
+                                          shell.IID_IShellLink)
+    shortcut.SetPath(str(pythonw))
+    shortcut.SetArguments(subprocess.list2cmdline([*FLAGS, str(home / "quick_setup.py"), "--desktop"]))
+    shortcut.SetWorkingDirectory(str(home))
+    shortcut.SetIconLocation(str(home / "VaultBridge.ico"), 0)
+    shortcut.QueryInterface(pythoncom.IID_IPersistFile).Save(str(home / "VaultBridge Desktop.lnk"), True)
+
+
+def install(home, vault, *, wizard=False, desktop=False):
     source = Path(__file__).parents[2]
     sys.path.insert(0, str(source))
     from app.core.storage_identity import confirm_directory, verify_directory
@@ -256,17 +279,20 @@ def install(home, vault, *, wizard=False):
     if wizard:
         print("VB check", flush=True)
     check(home, installing=True)
+    if desktop:
+        install_desktop(home)
     verify_directory(vault, receipt)
     pending = home / "client.tmp"
-    pending.write_text(client_text(home), encoding="utf-8")
+    pending.write_text(client_text(home, desktop=desktop), encoding="utf-8")
     pending.rename(home / "client.toml")
     print(f"Ready. Open {home / 'client.toml'} for ChatGPT Desktop or Codex settings.")
     return 0
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--setup-wizard"):
-        return install(Path(sys.executable).parents[2], Path(sys.argv[2]), wizard=sys.argv[1] == "--setup-wizard")
+    if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--setup-wizard", "--setup-desktop"):
+        return install(Path(sys.executable).parents[2], Path(sys.argv[2]), wizard=sys.argv[1] != "--setup",
+                       desktop=sys.argv[1] == "--setup-desktop")
     home = Path(__file__).parent
     os.chdir(home)
     if sys.argv[1:] == ["--check"]:
@@ -274,12 +300,24 @@ def main():
         return 0
     sys.path.insert(0, str(home))
     site.addsitedir(str(home / "packages"))  # Includes pywin32's private .pth bootstrap.
+    desktop = (home / "desktop.py").exists() or (home / "desktop.json").exists()
     if sys.argv[1:] == ["--connect"]:
         from connect_client import connect
 
-        return connect(home, client_text(home), verified_vault)
+        return connect(home, client_text(home, desktop=desktop), verified_vault)
     if sys.argv[1:] == ["--fixture"]:
         return serve_fixture(home)
+    if desktop:
+        require((home / "client.toml").is_file())
+        if sys.argv[1:] == ["--relay"]:
+            from desktop_pipe import relay
+
+            return relay(home)
+        require(sys.argv[1:] == ["--desktop"] and Path(sys.executable).name.lower() == "pythonw.exe")
+        from desktop import Owner
+        from tray import run
+
+        return run(home, Owner(home))
     # A previous client registration may still point here during a retry.
     if sys.argv[1:] != ["--verify"]:
         require(len(sys.argv) == 1 and (home / "client.toml").is_file())

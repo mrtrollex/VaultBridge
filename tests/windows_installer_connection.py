@@ -1,5 +1,6 @@
 """Opt-in online Windows regression. Drive only the disposable VaultBridge wizard and its Python dialogs."""
 
+import asyncio
 import os
 import subprocess
 import tomllib
@@ -12,6 +13,7 @@ import win32con as con
 import win32gui as gui
 import win32process
 
+from tests.windows_desktop_session import exercise
 from tests.windows_installer_containment import INSTALLER, control, wait_for, wizard_in
 
 
@@ -38,7 +40,8 @@ def click(button):
     gui.PostMessage(button, con.BM_CLICK, 0, 0)
 
 
-def test_graphical_setup_and_registration(tmp_path):
+@pytest.mark.parametrize("desktop", [False, True], ids=["lightweight", "desktop"])
+def test_graphical_setup_and_registration(tmp_path, desktop):
     profile = tmp_path / "User č"
     local = profile / "AppData/Local"
     home = local / "VaultBridge"
@@ -46,7 +49,8 @@ def test_graphical_setup_and_registration(tmp_path):
     vault = tmp_path / "Test Ž vault"
     temp = tmp_path / "Temp"
     config = profile / ".codex/config.toml"
-    for folder in (local, vault, temp, config.parent):
+    roaming = profile / "AppData/Roaming"
+    for folder in (local, vault, temp, config.parent, roaming):
         folder.mkdir(parents=True)
     note = vault / "Note café.md"
     note.write_bytes(b"synthetic note")
@@ -55,11 +59,16 @@ def test_graphical_setup_and_registration(tmp_path):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "ComSpec", "PROCESSOR_ARCHITECTURE",
                                              "NUMBER_OF_PROCESSORS", "PATHEXT", "OS")}
     env.update(TMP=str(temp), TEMP=str(temp), LOCALAPPDATA=str(local), PATH=env["SystemRoot"] + r"\System32",
-               USERPROFILE=str(profile), HOMEDRIVE=profile.drive, HOMEPATH=str(profile)[2:])
+               USERPROFILE=str(profile), APPDATA=str(roaming), HOMEDRIVE=profile.drive, HOMEPATH=str(profile)[2:])
     process = subprocess.Popen([INSTALLER], cwd=tmp_path, env=env)
     wizard = wait_for(lambda: window if (window := wizard_in(temp)) and gui.IsWindowVisible(window) else None)
     click(control(wizard, "TNewButton", "Next"))
     gui.SendMessage(control(wizard, "TNewPathEdit"), con.WM_SETTEXT, 0, str(vault))
+    option = control(wizard, "TNewCheckBox", "Install VaultBridge Desktop")
+    assert gui.SendMessage(option, con.BM_GETCHECK, 0, 0) == con.BST_UNCHECKED
+    if desktop:
+        click(option)
+        wait_for(lambda: gui.SendMessage(option, con.BM_GETCHECK, 0, 0) == con.BST_CHECKED)
     click(control(wizard, "TNewButton", "Next"))
     consent = dialog_for(python, "TkTopLevel", timeout=120)
     assert gui.GetWindowText(consent) == "VaultBridge | Confirm read-only access"
@@ -79,6 +88,13 @@ def test_graphical_setup_and_registration(tmp_path):
     control(wizard, "TNewStaticText", "not been requested")
     connect = control(wizard, "TNewButton", "Connect ChatGPT")
     settings = manual.read_bytes()
+    server = tomllib.loads(settings.decode())["mcp_servers"]["vaultbridge_local"]
+    assert Path(server["command"]) == python
+    assert server["args"] == ["-I", "-S", "-B", "-X", "utf8", (home / "quick_setup.py").as_posix()] + (
+        ["--relay"] if desktop else [])
+    assert (home / "VaultBridge Desktop.lnk").is_file() == desktop
+    if desktop:
+        control(wizard, "TNewStaticText", "open VaultBridge Desktop")
     assert config.read_bytes() == initial
 
     def result(expected):
@@ -100,6 +116,15 @@ def test_graphical_setup_and_registration(tmp_path):
     wait_for(lambda: not gui.IsWindow(dialog))
     result("cancelled")
     assert config.read_bytes() == initial and list(config.parent.iterdir()) == [config]
+
+    if desktop:
+        # An existing lightweight registration has different semantics even at the same path.
+        lightweight = initial + settings.replace(b', "--relay"', b"")
+        assert lightweight != initial + settings
+        config.write_bytes(lightweight)
+        click(connect)
+        result("different settings")
+        assert config.read_bytes() == lightweight and list(config.parent.iterdir()) == [config]
 
     # A renamed, restricted copy must never lead to a second registration prompt.
     restricted = initial + settings.replace(b"mcp_servers.vaultbridge_local", b"mcp_servers.personal")
@@ -144,5 +169,7 @@ def test_graphical_setup_and_registration(tmp_path):
     assert config.read_bytes() == registered and set(config.parent.iterdir()) == {config, backup}
     click(control(wizard, "TNewButton", "Finish"))
     assert process.wait(timeout=15) == 0
+    if desktop:
+        asyncio.run(asyncio.wait_for(exercise(home, note, server, env), timeout=60))
     assert list(vault.iterdir()) == [note] and note.read_bytes() == b"synthetic note"
     assert not (home / "state").exists() and not list(temp.rglob("setup.ps1"))

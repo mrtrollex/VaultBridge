@@ -33,6 +33,19 @@ a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
+## VB-163E — Windows Desktop and shared read-only MCP
+
+Offer [Desktop](docs/WINDOWS.md#vaultbridge-desktop) explicitly in the existing x64
+installer. Keep lightweight as the default. One manually launched native tray owner
+serves independent stdio relays through local authenticated named pipes under
+[ADR 0014](docs/adr/0014-windows-desktop-owner.md). Verify two clients, isolation,
+storage refusal, cleanup, registration conflicts and lightweight installation.
+Internal owner test only. Semantic activation, dashboard, upgrades and distribution
+remain separate.
+
+Deferred lifecycle hardening. If a client stops reading stdout, its dedicated relay
+can remain blocked after Desktop exits. The owner can still shut down cleanly.
+
 ## VB-163C — Optional ChatGPT Desktop and Codex connection
 
 Extend the [verified Windows installer](docs/WINDOWS.md#connect-and-verify) with a separate
