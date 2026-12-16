@@ -1,7 +1,7 @@
 ; VaultBridge Windows Quick Setup. Only the bootstrap creates the installation.
 [Setup]
 AppName=VaultBridge
-AppVersion=VB-163E
+AppVersion=VB-163F
 AppVerName=VaultBridge Quick Setup
 SetupArchitecture=x64
 ArchitecturesAllowed=x64os
@@ -38,7 +38,7 @@ Filename: "{sys}\notepad.exe"; Parameters: """{code:Home}\WINDOWS.md"""; Descrip
 [Code]
 var
   Vault: TInputDirWizardPage;
-  Desktop: TNewCheckBox;
+  Desktop, Semantic: TNewCheckBox;
   Progress: TOutputMarqueeProgressWizardPage;
   Failure: String;
   ConnectButton: TNewButton;
@@ -60,6 +60,8 @@ end;
 function LaunchHint: String;
 begin
   Result := 'Before starting your client, open VaultBridge Desktop in %LOCALAPPDATA%\VaultBridge.';
+  if Semantic.Checked then
+    Result := Result + ' Model download and indexing start on first launch. Check the tray for semantic readiness.';
 end;
 
 procedure ConnectClick(Sender: TObject);
@@ -98,6 +100,12 @@ begin
       'Close clients before choosing Connect to review registration, or choose Finish to skip.';
 end;
 
+procedure DesktopClick(Sender: TObject);
+begin
+  Semantic.Enabled := Desktop.Checked;
+  if not Desktop.Checked then Semantic.Checked := False;
+end;
+
 procedure InitializeWizard;
 begin
   ConnectButton := TNewButton.Create(WizardForm);
@@ -118,6 +126,13 @@ begin
   Desktop.SetBounds(0, Vault.Edits[0].Top + Vault.Edits[0].Height + ScaleY(16), Vault.SurfaceWidth, ScaleY(20));
   Desktop.Caption := 'Install VaultBridge Desktop with a system tray icon';
   Desktop.Checked := False;
+  Semantic := TNewCheckBox.Create(Vault);
+  Semantic.Parent := Vault.Surface;
+  Semantic.SetBounds(ScaleX(16), Desktop.Top + Desktop.Height + ScaleY(4), Vault.SurfaceWidth - ScaleX(16), ScaleY(20));
+  Semantic.Caption := 'Enable semantic search (local model, initial download)';
+  Semantic.Checked := False;
+  Semantic.Enabled := False;
+  Desktop.OnClick := @DesktopClick;
   Progress := CreateOutputMarqueeProgressPage('Setting up VaultBridge', 'Keep this window open until the checks finish.');
 end;
 
@@ -226,7 +241,10 @@ begin
     Payload := ExpandConstant('{tmp}\payload');
     Params := '-NoProfile -NonInteractive -File "' + Payload + '\scripts\windows\setup.ps1" -Wizard -VaultPath "' +
       Vault.Values[0] + '"';
-    if Desktop.Checked then Params := Params + ' -Desktop';
+    if Desktop.Checked then begin
+      Params := Params + ' -Desktop';
+      if Semantic.Checked then Params := Params + ' -Semantic';
+    end;
     if ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, Payload,
         SW_SHOWNORMAL, ewWaitUntilTerminated, Code, @SetupOutput) then begin
       if (Code = 0) and FileExists(Home('') + '\client.toml') and

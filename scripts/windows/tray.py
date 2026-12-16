@@ -12,12 +12,14 @@ CALLBACK = con.WM_USER + 1
 OPEN, EXIT = 100, 101
 
 
-def _menu(hwnd, status, sessions):
+def _menu(hwnd, status, sessions, semantic="Disabled"):
     menu = gui.CreatePopupMenu()
     try:
         gui.AppendMenu(menu, con.MF_GRAYED, 0, f"Runtime: {status}")
         gui.AppendMenu(menu, con.MF_GRAYED, 0, f"Active MCP sessions: {sessions}")
-        gui.AppendMenu(menu, con.MF_GRAYED, 0, "Semantic search: Disabled")
+        if status != "Running" and semantic != "Disabled":
+            semantic = "Unavailable"
+        gui.AppendMenu(menu, con.MF_GRAYED, 0, f"Semantic search: {semantic}")
         gui.AppendMenu(menu, con.MF_SEPARATOR, 0, "")
         gui.AppendMenu(menu, 0 if status == "Running" else con.MF_GRAYED, OPEN, "Open Vault")
         disabled = status in ("Stopping", "Cleanup incomplete")
@@ -47,7 +49,7 @@ def run(home, owner):
         if message == recreated:
             tooltip = None
         elif message == CALLBACK and lparam in (con.WM_RBUTTONUP, con.WM_LBUTTONUP):
-            _menu(hwnd, owner.status, owner.sessions)
+            _menu(hwnd, owner.status, owner.sessions, owner.semantic_status)
         elif message == con.WM_COMMAND and wparam == OPEN:
             if not exiting and owner.status == "Running":
                 owner.open_vault()

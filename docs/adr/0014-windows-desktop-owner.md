@@ -10,6 +10,12 @@ watching, model downloads, HTTP or capture. Each local stdio relay connects to
 a separate MCP SDK session borrowing that runtime's operations. Relays cannot
 start a runtime. Existing lightweight and server entry points keep their meaning.
 
+VB-163F extends this profile by explicit owner direction for new installations.
+Only a separate semantic opt-in permits the same Desktop owner to download the
+[local model](0002-local-semantic-index.md), watch read-only Markdown and maintain
+one strictly bound index in verified private storage. Installation checks remain
+independent of background indexing. All other profiles retain the original defaults.
+
 Use local Windows named pipes with a fresh name, first-instance protection,
 logon SID access control and bounded overlapped I/O. Verify kernel-reported
 peers against user, logon, session and private executable, and the server

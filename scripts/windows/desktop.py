@@ -39,6 +39,7 @@ class Owner:
         self.stopping = threading.Event()
         self.sessions = 0
         self.status = "Starting"
+        self.semantic_status = "Unavailable"
         self.runtime = self.handle = self.loop = None
         self.failure = self.cleanup_failure = None
 
@@ -57,6 +58,30 @@ class Owner:
         ipc.private_folder(self.home)
         verify_directory(self.vault, self.receipt)
         setup.require(setup.verified_vault(self.home) == self.vault)
+        setup.require(ipc.semantic_enabled(self.home, self.vault) == self.semantic)
+
+    def _semantic_status(self):
+        from app.services.scoped_budget import CancellationToken
+
+        if not self.semantic:
+            return "Disabled"
+        # A first sync can be preparing the model before SQLite even exists.
+        # Never infer readiness from the presence of files or an idle worker.
+        try:
+            # Exit must interrupt a status check waiting behind an admitted MCP read.
+            cancel = CancellationToken(self.stopping)
+            work = self.indexer.observe_status(cancel)
+            if work.blocked:
+                return "Unavailable"
+            if work.active_work:
+                return "Indexing"
+            row, = self.runtime.operations.selected_space_status(cancel=cancel)
+            if row["index_state"] == "indexing":
+                return "Indexing"
+            return "Ready" if row["index_state"] == "ready" and row["search_available"] else "Unavailable"
+        except Exception:
+            # A failed observation must not take literal search offline.
+            return "Unavailable"
 
     def _open(self):
         if self.status == "Running" and not self.stopping.is_set():
@@ -117,20 +142,26 @@ class Owner:
         from app.services.space_runtime import compose_space_runtime
         from app.services.workspace_settings import bootstrap_settings
 
-        setup.configure(self.home)
         self.vault = setup.verified_vault(self.home)
         self.receipt = confirm_directory(self.vault, mounted=False)
+        self.semantic = ipc.semantic_enabled(self.home, self.vault)
         self._verify()
+        if self.semantic:
+            ipc.check_semantic_files(self.home)
+        setup.configure(self.home, semantic=self.semantic)
         self.settings = bootstrap_settings()
-        self.runtime = compose_space_runtime(self.settings, verify_storage=True)
+        self.runtime = compose_space_runtime(self.settings, verify_storage=True, desktop_index=self.semantic)
         binding, = self.runtime.resolver.authorize_read(None, Capability.READ_NOTE)
         if binding._owners is None:
             # Verified composition can omit an inaccessible workspace. Never open admission for it.
             raise StorageUnavailableError
-        setup.require(binding.space_id.value == "default"
-                      and binding.policy.write == "deny" and binding.policy.indexing == "disabled"
+        self.indexer = binding._owners.scheduler
+        setup.require(binding.space_id.value == "default" and binding.policy.write == "deny"
+                      and binding.policy.indexing == ("enabled" if self.semantic else "disabled")
+                      and (Capability.SEMANTIC_RETRIEVAL in binding.policy.capabilities) == self.semantic
                       and self.settings.vault_path == self.vault
-                      and self.runtime.resource is self.runtime.scheduler is self.runtime.watcher is None
+                      and all((owner is not None) == self.semantic for owner in
+                              (self.runtime.resource, self.runtime.scheduler, self.runtime.watcher, self.indexer))
                       and not (self.settings.mcp_write_enabled or self.settings.mcp_http_enabled))
         self.runtime.start()
 
@@ -163,6 +194,9 @@ class Owner:
                 self.factory = create_private_read_server
                 if self.stopping.is_set():
                     return
+                self.semantic_status = await asyncio.to_thread(self._semantic_status)
+                if self.stopping.is_set():
+                    return
                 self._verify()
                 self.status = "Running"
                 ipc.publish(self.handle, name)
@@ -172,6 +206,9 @@ class Owner:
                         self.status = "Running"
                     except Exception:
                         self.status = "Unavailable"
+                        continue
+                    if self.semantic:
+                        self.semantic_status = await asyncio.to_thread(self._semantic_status)
             except BaseException as error:
                 # Keep the initiating failure separate. Teardown and TaskGroup exit can still fail.
                 self.failure = error

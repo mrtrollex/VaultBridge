@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([string] $VaultPath, [switch] $Wizard, [switch] $Desktop)
+param([string] $VaultPath, [switch] $Wizard, [switch] $Desktop, [switch] $Semantic)
 
 $ErrorActionPreference = 'Stop'
 
@@ -65,10 +65,9 @@ function Invoke-PrivateProgram([string] $Program, [string[]] $Arguments) {
 
 try {
     $failure = 'Select the desktop profile in the VaultBridge installer.'
-    if ($Desktop -and -not $Wizard) { throw 'wizard required' }
+    if (($Desktop -and -not $Wizard) -or ($Semantic -and -not $Desktop)) { throw 'desktop wizard required' }
     $failure = 'Use 64-bit Windows PowerShell on Windows x64.'
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'architecture' }
-    if ($Desktop -and -not $Wizard) { throw 'Select Desktop in the installer.' }
 
     $failure = 'Select an existing folder on a local fixed drive, without junctions or links.'
     if (-not $PSBoundParameters.ContainsKey('VaultPath')) {
@@ -125,7 +124,10 @@ try {
     $python = Join-Path $root 'runtime\cpython-3.12.13-windows-x86_64-none\python.exe'
     $failure = 'Setup incomplete. Check the message above and the Windows runtime prerequisites. See docs/WINDOWS.md for safe retry.'
     if ($Wizard) { $failure = 'Cannot start private Python. Check the x64 Visual C++ runtime and disk space.' }
-    $mode = if ($Desktop) { '--setup-desktop' } elseif ($Wizard) { '--setup-wizard' } else { '--setup' }
+    $mode = if ($Semantic) { '--setup-semantic' }
+            elseif ($Desktop) { '--setup-desktop' }
+            elseif ($Wizard) { '--setup-wizard' }
+            else { '--setup' }
     Invoke-PrivateProgram $python @('-I', '-S', '-B', '-X', 'utf8', (Join-Path $PSScriptRoot 'quick_setup.py'), $mode, $vault)
 } catch {
     if ($Wizard) { Write-Host "VB failure: $failure" } else { [Console]::Error.WriteLine($failure) }

@@ -5,30 +5,41 @@ import json
 import logging
 import os
 import sys
+import threading
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 from app.core.storage_identity import StorageUnavailableError, confirm_directory
-from app.services.knowledge_spaces import Capability, SpaceError, SpaceId, WriteScope
+from app.services.knowledge_spaces import Capability, QualifiedPath, SpaceError, SpaceId, WriteScope
 from app.services.space_admission import ScopedOperationAdmission
 from app.services.vault import VaultService
 from scripts.windows import quick_setup
+from tests.test_space_runtime import backend as backend
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Native Windows per-user ownership")
 
 
 @pytest.fixture
-def desktop(tmp_path, monkeypatch):
+def desktop(tmp_path, monkeypatch, request):
     monkeypatch.syspath_prepend(str(Path(quick_setup.__file__).parent))
     import desktop
 
-    home, vault = tmp_path / "home", tmp_path / "vault"
+    profile = getattr(request, "param", None)
+    semantic = profile in ("semantic", "semantic-alternate")
+    home, vault = tmp_path / "home", tmp_path / ("Test Ž vault" if semantic else "vault")
     home.mkdir()
     vault.mkdir()
-    quick_setup.save_confirmation(home, confirm_directory(vault, mounted=False))
-    desktop.ipc.provision(home)
+    if profile == "semantic-alternate":
+        alternate = vault.with_name("test Ž vault")
+        if not alternate.exists():
+            pytest.skip("Case alias requires a case-insensitive directory")
+        assert alternate.samefile(vault)
+        vault = alternate
+    receipt = confirm_directory(vault, mounted=False)
+    quick_setup.save_confirmation(home, receipt)
+    desktop.ipc.provision(home, semantic_vault=receipt if semantic else None)
     level = logging.root.manager.disable
     try:
         with patch.dict(os.environ, {"MCP_WRITE_ENABLED": "true", "MCP_HTTP_ENABLED": "true",
@@ -36,6 +47,90 @@ def desktop(tmp_path, monkeypatch):
             yield desktop.Owner(home), vault
     finally:
         logging.disable(level)
+
+
+@pytest.mark.parametrize("desktop", ["semantic", "semantic-alternate"], indirect=True)
+def test_semantic_owner_background_readiness_and_exit(desktop, backend):
+    import desktop_pipe
+
+    owner, vault = desktop
+    (vault / "a.md").write_bytes(b"synthetic note")
+    backend.release = threading.Event()
+
+    async def verify():
+        runtime = owner.runtime
+        assert runtime.admission.running and owner.handle is not None
+        try:
+            assert backend.entered.wait(10)
+            assert owner._semantic_status() == "Indexing"
+            assert runtime.operations.scoped_literal_search("synthetic").items
+            path = QualifiedPath(SpaceId("default"), "a.md")
+            assert runtime.operations.read_note(path).note.content == "synthetic note"
+            assert not (owner.settings.mcp_write_enabled or owner.settings.mcp_http_enabled)
+            with pytest.raises(SpaceError, match="unknown_or_denied_space"):
+                runtime.resolver.authorize_write(WriteScope(SpaceId("default")), Capability.CREATE_NOTE)
+            (model, directory), = backend.instances
+            assert model == owner.settings.semantic_model and directory.samefile(owner.home / "desktop/models")
+            # A Hub snapshot can exceed MAX_PATH even when the owner root is short.
+            artifact = directory / ("a" * 100) / ("b" * 100) / "config.json"
+            artifact.parent.mkdir(parents=True)
+            artifact.write_bytes(b"{}")
+            desktop_pipe.check_semantic_files(owner.home)
+        finally:
+            backend.release.set()
+        runtime.scheduler.wait(10)
+        assert owner._semantic_status() == "Ready"
+        hit, = runtime.operations.scoped_semantic_search("synthetic").items
+        assert hit.identity.canonical_relative_path == "a.md"
+        # A tray observation queued behind a client must not delay the shutdown fence.
+        gate = runtime.admission
+        with gate.operation():
+            observation = asyncio.get_running_loop().run_in_executor(None, owner._semantic_status)
+            with gate._condition:
+                assert gate._condition.wait_for(lambda: gate._waiting == 1, 5)
+            owner.stop()
+            assert await asyncio.wait_for(observation, 2) == "Unavailable"
+
+    owner._serve = verify
+    owner._run()
+    assert owner.failure is None and owner.status == "Stopped"
+    assert owner.runtime._state == "stopped" and owner.runtime.resource._closed
+    assert owner.runtime.scheduler._shutdown_complete and owner.handle is None
+    assert len(backend.instances) == 1 and (vault / "a.md").read_bytes() == b"synthetic note"
+
+
+@pytest.mark.parametrize("desktop", ["semantic"], indirect=True)
+@pytest.mark.parametrize("change", ["vault_receipt", "substituted_cache", "cache_link", "database_acl"])
+def test_unsafe_semantic_storage_never_starts(desktop, change):
+    import win32security as security
+
+    owner, vault = desktop
+    folder = owner.home / "desktop"
+    cache = folder / "models"
+    if change == "vault_receipt":
+        replacement = vault.with_name("replacement")
+        replacement.mkdir()
+        receipt = confirm_directory(replacement, mounted=False)
+        (owner.home / "config/storage.json").write_text(
+            json.dumps({"version": 1, "directories": [receipt]}), encoding="utf-8")
+    elif change == "substituted_cache":
+        cache.rename(folder / "original")
+        cache.mkdir()
+    elif change == "cache_link":
+        (vault / "note.md").write_bytes(b"synthetic")
+        (cache / "file").hardlink_to(vault / "note.md")
+    else:
+        db = folder / "semantic-index.sqlite3"
+        db.touch()
+        info = security.DACL_SECURITY_INFORMATION
+        acl = security.GetFileSecurity(str(db), info).GetSecurityDescriptorDacl()
+        acl.AddAccessAllowedAce(security.ACL_REVISION, 1, security.CreateWellKnownSid(security.WinWorldSid))
+        security.SetNamedSecurityInfo(str(db), security.SE_FILE_OBJECT, info, None, None, acl, None)
+    owner.run()
+    assert owner.status == "Unavailable" and owner.runtime is None
+    assert not (folder / "owner").exists()
+    if change == "cache_link":
+        assert (vault / "note.md").read_bytes() == b"synthetic"
 
 
 def test_open_only_confirmed_folder_and_release_after_runtime(desktop, monkeypatch):

@@ -33,6 +33,16 @@ a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
 
+## VB-163F — Native Windows semantic search
+
+Offer [local semantic search](docs/WINDOWS.md#optional-local-semantic-search)
+only by explicit selection during a new Desktop installation. Share the existing CPU
+embedding model, persistent bound SQLite index, scheduler and watcher in the tray
+owner. Keep Lightweight and existing profiles unchanged. Verify installation
+independently of indexing, test real MCP retrieval, restart reuse, external edits
+and failure handling with disposable Windows fixtures. Internal owner candidate only.
+Owner client testing, signing and distribution remain separate.
+
 ## VB-163E — Windows Desktop and shared read-only MCP
 
 Offer [Desktop](docs/WINDOWS.md#vaultbridge-desktop) explicitly in the existing x64

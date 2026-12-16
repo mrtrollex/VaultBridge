@@ -40,8 +40,9 @@ def click(button):
     gui.PostMessage(button, con.BM_CLICK, 0, 0)
 
 
-@pytest.mark.parametrize("desktop", [False, True], ids=["lightweight", "desktop"])
-def test_graphical_setup_and_registration(tmp_path, desktop):
+@pytest.mark.parametrize("desktop,semantic", [(False, False), (True, False), (True, True)],
+                         ids=["lightweight", "desktop", "semantic"])
+def test_graphical_setup_and_registration(tmp_path, desktop, semantic):
     profile = tmp_path / "User č"
     local = profile / "AppData/Local"
     home = local / "VaultBridge"
@@ -65,10 +66,23 @@ def test_graphical_setup_and_registration(tmp_path, desktop):
     click(control(wizard, "TNewButton", "Next"))
     gui.SendMessage(control(wizard, "TNewPathEdit"), con.WM_SETTEXT, 0, str(vault))
     option = control(wizard, "TNewCheckBox", "Install VaultBridge Desktop")
+    search = control(wizard, "TNewCheckBox", "Enable semantic search")
     assert gui.SendMessage(option, con.BM_GETCHECK, 0, 0) == con.BST_UNCHECKED
+    assert not gui.IsWindowEnabled(search)
+    assert gui.SendMessage(search, con.BM_GETCHECK, 0, 0) == con.BST_UNCHECKED
     if desktop:
         click(option)
-        wait_for(lambda: gui.SendMessage(option, con.BM_GETCHECK, 0, 0) == con.BST_CHECKED)
+        wait_for(lambda: gui.IsWindowEnabled(search))
+        assert gui.SendMessage(option, con.BM_GETCHECK, 0, 0) == con.BST_CHECKED
+        assert gui.SendMessage(search, con.BM_GETCHECK, 0, 0) == con.BST_UNCHECKED
+        click(search)
+        wait_for(lambda: gui.SendMessage(search, con.BM_GETCHECK, 0, 0) == con.BST_CHECKED)
+        if not semantic:
+            click(option)
+            wait_for(lambda: not gui.IsWindowEnabled(search))
+            click(option)
+            wait_for(lambda: gui.IsWindowEnabled(search))
+            assert gui.SendMessage(search, con.BM_GETCHECK, 0, 0) == con.BST_UNCHECKED
     click(control(wizard, "TNewButton", "Next"))
     consent = dialog_for(python, "TkTopLevel", timeout=120)
     assert gui.GetWindowText(consent) == "VaultBridge | Confirm read-only access"
@@ -95,6 +109,8 @@ def test_graphical_setup_and_registration(tmp_path, desktop):
     assert (home / "VaultBridge Desktop.lnk").is_file() == desktop
     if desktop:
         control(wizard, "TNewStaticText", "open VaultBridge Desktop")
+    if semantic:
+        control(wizard, "TNewStaticText", "indexing start on first launch")
     assert config.read_bytes() == initial
 
     def result(expected):
@@ -169,7 +185,13 @@ def test_graphical_setup_and_registration(tmp_path, desktop):
     assert config.read_bytes() == registered and set(config.parent.iterdir()) == {config, backup}
     click(control(wizard, "TNewButton", "Finish"))
     assert process.wait(timeout=15) == 0
-    if desktop:
+    if desktop and not semantic:
         asyncio.run(asyncio.wait_for(exercise(home, note, server, env), timeout=60))
+    cache = home / "desktop/models"
+    if semantic:
+        assert cache.is_dir() and not list(cache.iterdir())
+    else:
+        assert not cache.exists()
+    assert not (home / "desktop/semantic-index.sqlite3").exists()
     assert list(vault.iterdir()) == [note] and note.read_bytes() == b"synthetic note"
     assert not (home / "state").exists() and not list(temp.rglob("setup.ps1"))

@@ -1,7 +1,9 @@
 """Quick Setup regression checks. Network provisioning is exercised separately on Windows."""
 
+import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tomllib
@@ -15,9 +17,11 @@ import pytest
 from app.core.storage_identity import StorageUnavailableError, confirm_directory
 from app.mcp_server import create_mcp_server
 from app.services.knowledge_spaces import Capability, SpaceError, SpaceId, WriteScope
+from app.services.space_runtime import compose_space_runtime
 from app.services.workspace_settings import bootstrap_settings, select_configuration
 from scripts.windows import build_installer
 from scripts.windows import quick_setup as setup
+from tests.test_space_runtime import backend as backend
 
 
 @pytest.fixture
@@ -103,6 +107,63 @@ def test_missing_unavailable_and_substituted_storage_fail_closed(folders):
     with pytest.raises(StorageUnavailableError):
         setup.configure(home)
     assert not list(vault.iterdir())
+
+
+def test_semantic_setup_requires_desktop_and_discloses_cost_before_approval(folders, monkeypatch):
+    home, vault = folders
+    (home / "uv.exe").touch()
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    with pytest.raises(ValueError):
+        setup.install(home, vault, wizard=True, semantic=True)
+
+    def decline(prompt):
+        assert str(vault) in prompt and "cannot create" in prompt and "hosted AI provider" in prompt
+        assert all(text in prompt for text in ("internet", "locally", "outside", "CPU", "disk", "readiness"))
+        return False
+
+    monkeypatch.setattr(setup, "ask_in_window", decline)
+    assert setup.install(home, vault, wizard=True, desktop=True, semantic=True) == 1
+    assert list(home.iterdir()) == [home / "uv.exe"]
+
+
+def test_semantic_profile_requires_matching_persisted_root(folders, backend):
+    home, vault = folders
+    before = snapshot(vault)
+    data = home / "desktop"
+    cache = data / "models"
+    cache.mkdir(parents=True)
+    receipts = [confirm_directory(path, mounted=False) for path in (data, vault, cache)]
+    setup.save_confirmation(home, receipts[1])
+    (home / "desktop.json").write_text(json.dumps({"version": 1, "directories": receipts}), encoding="utf-8")
+    with patch.dict(os.environ, {"HF_HOME": str(vault), "HF_ENDPOINT": "invalid", "HF_TOKEN": "synthetic",
+                                 "SEMANTIC_MODEL": "unexpected", "MCP_WRITE_ENABLED": "true"}):
+        setup.configure(home, semantic=True)
+        settings = bootstrap_settings()
+        assert os.environ["HF_HOME"] == str(cache) and os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] == "1"
+        assert "HF_TOKEN" not in os.environ and "HF_ENDPOINT" not in os.environ
+        assert settings.semantic_watch_enabled and not settings.mcp_write_enabled
+        assert settings.semantic_model != "unexpected" and settings.semantic_data_path == data
+        with compose_space_runtime(settings, verify_storage=True, desktop_index=True) as runtime:
+            runtime.scheduler.wait(10)
+            assert runtime.operations.selected_space_status()[0]["search_available"]
+            assert len(runtime.operations.scoped_semantic_search("private").items) == 1
+        (model, directory), = backend.instances
+        assert model == settings.semantic_model and directory.samefile(cache)
+        database = data / "semantic-index.sqlite3"
+        db = sqlite3.connect(database)
+        try:
+            assert db.execute("SELECT value FROM meta WHERE key='knowledge_space_id'").fetchone() == ("default",)
+            db.execute("UPDATE meta SET value=? WHERE key='knowledge_space_root_sha256'", ("0" * 64,))
+            db.commit()
+        finally:
+            db.close()
+        foreign = database.read_bytes()
+        with compose_space_runtime(settings, verify_storage=True, desktop_index=True) as runtime:
+            runtime.scheduler.wait(10)
+            assert not runtime.operations.selected_space_status()[0]["search_available"]
+            assert runtime.operations.scoped_literal_search("private").items
+        assert database.read_bytes() == foreign and len(backend.instances) == 1
+    assert snapshot(vault) == before
 
 
 @pytest.mark.parametrize("stage", ["cancel", "replaced", "dependencies", "configuration", "check"])
@@ -263,10 +324,15 @@ def test_bootstrap_refuses_invalid_or_occupied_paths(folders, tmp_path, wizard):
                    env=env | {"LINK": str(junction), "TARGET": str(vault)}, check=True)
     try:
         assert junction.is_junction()
+        options = ["-Wizard"] if wizard else []
+        unsupported = [ps, "-NoProfile", "-NonInteractive", "-File", script, *options, "-Semantic",
+                       "-VaultPath", vault]
+        result = subprocess.run(unsupported, env=env, capture_output=True, input=b"", timeout=20)
+        assert result.returncode and b"desktop profile" in (result.stdout if wizard else result.stderr)
+        assert snapshot(home) == before
         for path, error in ((tmp_path / "missing", b"existing folder"), (vault / "Café.md", b"existing folder"),
                             (junction, b"existing folder"), (home.parent, b"separate"),
                             (vault, b"existing installation")):
-            options = ["-Wizard"] if wizard else []
             command = [ps, "-NoProfile", "-NonInteractive", "-File", script, *options, "-VaultPath", path]
             result = subprocess.run(command, env=env,
                                     capture_output=True, input=b"", timeout=20)

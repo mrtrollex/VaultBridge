@@ -5,6 +5,7 @@ import ctypes
 import json
 import os
 import re
+import stat
 from contextlib import closing
 from pathlib import Path
 
@@ -61,16 +62,24 @@ def birth(process):
     return int(win32process.GetProcessTimes(process)["CreationTime"].timestamp() * 1000)
 
 
-def provision(home):
-    from app.core.storage_identity import confirm_directory, ordinary_directory
+def provision(home, *, semantic_vault=None):
+    from app.core.storage_identity import confirm_directory, ordinary_directory, verify_directory
 
     ordinary_directory(home)
     folder = home / "desktop"
     user = identity(win32api.GetCurrentProcess())[0]
     file.CreateDirectory(str(folder), attributes(user, "OICI"))
-    receipt = confirm_directory(folder, mounted=False)
+    receipts = [confirm_directory(folder, mounted=False)]
+    if semantic_vault is not None:
+        vault = Path(semantic_vault["path"])
+        verify_directory(vault, semantic_vault)
+        models = folder / "models"
+        file.CreateDirectory(str(models), attributes(user, "OICI"))
+        receipts.extend((semantic_vault, confirm_directory(models, mounted=False)))
     with (home / "desktop.json").open("x", encoding="utf-8") as output:
-        json.dump({"version": 1, "directories": [receipt]}, output)
+        json.dump({"version": 1, "directories": receipts}, output)
+    if semantic_vault is not None:
+        require(semantic_enabled(home, vault))
     return private_folder(home)
 
 
@@ -80,14 +89,62 @@ def private_folder(home):
     folder = home / "desktop"
     receipts = load_confirmations(home / "desktop.json", ())
     verify_directory(folder, receipts.get(folder))
+    _check_acl(folder)
+    return folder
+
+
+def semantic_enabled(home, vault):
+    """Only an explicit install records the confirmed vault and private model cache together."""
+    from app.core.storage_identity import load_confirmations, verify_directory
+
+    folder = home / "desktop"
+    models = folder / "models"
+    receipts = load_confirmations(home / "desktop.json", (vault, folder))
+    if receipts.keys() == {folder}:
+        return False
+    require(receipts.keys() == {folder, vault, models})
+    verify_directory(vault, receipts[vault])
+    verify_directory(models, receipts[models])
+    _check_acl(models)
+    return True
+
+
+def check_semantic_files(home):
+    """Before startup, reject redirected cache entries and non-private storage."""
+    from app.core.storage_identity import ordinary_directory, ordinary_file
+    from app.services.space_runtime import desktop_cache_path
+
+    def check_cache(directory):
+        ordinary_directory(directory)
+        if directory != cache:
+            _check_acl(directory, expected_flags=3 | security.INHERITED_ACE)
+        for path in directory.iterdir():
+            if stat.S_ISDIR(path.lstat().st_mode):
+                check_cache(path)
+            else:
+                ordinary_file(path)
+                _check_acl(path, expected_flags=security.INHERITED_ACE)
+
+    folder = home / "desktop"
+    cache = desktop_cache_path(folder / "models")
+    check_cache(cache)
+    database = folder / "semantic-index.sqlite3"
+    try:
+        ordinary_file(database)
+    except FileNotFoundError:
+        return  # The scheduler will create a fresh, bound index.
+    _check_acl(database, expected_flags=security.INHERITED_ACE)
+
+
+def _check_acl(path, *, expected_flags=3):
     user = identity(win32api.GetCurrentProcess())[0]
     descriptor = security.GetNamedSecurityInfo(
-        str(folder), security.SE_FILE_OBJECT, security.OWNER_SECURITY_INFORMATION | security.DACL_SECURITY_INFORMATION)
+        str(path), security.SE_FILE_OBJECT, security.OWNER_SECURITY_INFORMATION | security.DACL_SECURITY_INFORMATION)
     acl = descriptor.GetSecurityDescriptorDacl()
     require(descriptor.GetSecurityDescriptorOwner() == user and acl is not None and acl.GetAceCount() == 1)
     (kind, flags), mask, sid = acl.GetAce(0)
-    require(kind == security.ACCESS_ALLOWED_ACE_TYPE and flags == 3 and mask == nt.FILE_ALL_ACCESS and sid == user)
-    return folder
+    require(kind == security.ACCESS_ALLOWED_ACE_TYPE and flags == expected_flags
+            and mask == nt.FILE_ALL_ACCESS and sid == user)
 
 
 def claim(folder):
