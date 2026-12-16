@@ -44,26 +44,40 @@ def verified_vault(directory):
     return vault
 
 
-def configure(directory):
+def configure(directory, *, semantic=False):
     from app.core.config import Settings
 
     vault = verified_vault(directory)
-    storage = directory / "config" / "storage.json"
-    data = directory / "state"
+    storage = directory / "desktop.json" if semantic else directory / "config" / "storage.json"
+    data = directory / ("desktop" if semantic else "state")
     space = {
         "space_id": "default", "root": str(vault), "semantic_data_path": str(data),
-        "read": "allow", "write": "deny", "indexing": "disabled",
+        "read": "allow", "write": "deny", "indexing": "enabled" if semantic else "disabled",
         "dialects": ["obsidian_wikilink", "markdown_link"],
         "capabilities": ["list_notes", "read_note", "literal_search", "relationships",
                          "knowledge_query", "duplicate_candidates", "hygiene"],
     }
+    if semantic:
+        space["capabilities"].append("semantic_retrieval")
+        # FastEmbed imports the Hub lazily. Keep its caches private and do not
+        # inherit another endpoint, credentials or a console progress bar under pythonw.
+        for name in tuple(os.environ):
+            if name.startswith(("HF_", "HUGGINGFACE_", "HUGGING_FACE_", "FASTEMBED_")) and name != "HF_HUB_OFFLINE":
+                del os.environ[name]
+        cache = str(data / "models")
+        require(os.path.expandvars(cache) == cache)
+        os.environ.update(
+            HF_HOME=cache, HF_HUB_DISABLE_IMPLICIT_TOKEN="1", HF_HUB_DISABLE_TELEMETRY="1",
+            HF_HUB_DISABLE_UPDATE_CHECK="1", HF_HUB_DISABLE_PROGRESS_BARS="1",
+            HF_HUB_DISABLE_SYMLINKS="1", HF_HUB_DISABLE_XET="1",
+        )
     # In particular, never let a managed store supersede the explicit space.
     for name in Settings.ENVIRONMENT_VARIABLES:
         os.environ.pop(name, None)
     os.environ.update(
         VAULT_PATH=str(vault), SEMANTIC_DATA_PATH=str(data), STORAGE_IDENTITY_FILE=str(storage),
         KNOWLEDGE_SPACES_JSON=json.dumps({"version": 1, "spaces": [space]}),
-        SEMANTIC_WATCH_ENABLED="false", MCP_HTTP_ENABLED="false", MCP_WRITE_ENABLED="false",
+        SEMANTIC_WATCH_ENABLED="true" if semantic else "false", MCP_HTTP_ENABLED="false", MCP_WRITE_ENABLED="false",
     )
 
 
@@ -210,7 +224,7 @@ def ask_in_window(disclosure):
     return approved
 
 
-def install_desktop(home):
+def install_desktop(home, *, semantic_vault=None):
     for name in ("desktop.py", "desktop_pipe.py", "tray.py", "VaultBridge.ico"):
         shutil.copyfile(Path(__file__).with_name(name), home / name)
     sys.path.insert(0, str(home))
@@ -219,7 +233,7 @@ def install_desktop(home):
     import pythoncom
     from win32com.shell import shell
 
-    desktop_pipe.provision(home)
+    desktop_pipe.provision(home, semantic_vault=semantic_vault)
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     require(pythonw.is_file())
     shortcut = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
@@ -231,22 +245,29 @@ def install_desktop(home):
     shortcut.QueryInterface(pythoncom.IID_IPersistFile).Save(str(home / "VaultBridge Desktop.lnk"), True)
 
 
-def install(home, vault, *, wizard=False, desktop=False):
+def install(home, vault, *, wizard=False, desktop=False, semantic=False):
     source = Path(__file__).parents[2]
     sys.path.insert(0, str(source))
     from app.core.storage_identity import confirm_directory, verify_directory
 
+    require(not semantic or (wizard and desktop))
     require(not (home / "quick_setup.py").exists() and (home / "uv.exe").is_file())
     print("VB storage" if wizard else
           "Verifying local storage. Links and overlapping locations are unsupported.", flush=True)
     receipt = confirm_directory(vault, mounted=False)
     require(vault.is_absolute() and not home.resolve().is_relative_to(vault.resolve())
             and not vault.resolve().is_relative_to(home.resolve()))
+    indexing = (
+        "Semantic search is enabled. On first launch Desktop downloads an embedding model over the internet. "
+        "It generates embeddings locally and stores the model and derived index outside your Markdown vault. "
+        "Initial indexing uses CPU and disk space. Installation checks do not verify semantic readiness."
+        if semantic else "No embedding model download or semantic indexing."
+    )
     disclosure = (
         f"VaultBridge will read Markdown notes in\n{vault}\n\n"
         f"Volume, folder ID and creation time\n{' / '.join(map(str, receipt['identity'][1:]))}\n\n"
-        "This profile cannot create, append, update or delete notes. "
-        "No embedding model download, semantic indexing or HTTP listener.\n\n"
+        "This profile cannot create, append, update or delete notes. No HTTP listener.\n\n"
+        f"{indexing}\n\n"
         "A connected hosted AI provider may receive paths, excerpts or complete Markdown notes."
     )
     if wizard:
@@ -280,7 +301,7 @@ def install(home, vault, *, wizard=False, desktop=False):
         print("VB check", flush=True)
     check(home, installing=True)
     if desktop:
-        install_desktop(home)
+        install_desktop(home, semantic_vault=receipt if semantic else None)
     verify_directory(vault, receipt)
     pending = home / "client.tmp"
     pending.write_text(client_text(home, desktop=desktop), encoding="utf-8")
@@ -290,9 +311,10 @@ def install(home, vault, *, wizard=False, desktop=False):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--setup-wizard", "--setup-desktop"):
+    if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--setup-wizard", "--setup-desktop", "--setup-semantic"):
         return install(Path(sys.executable).parents[2], Path(sys.argv[2]), wizard=sys.argv[1] != "--setup",
-                       desktop=sys.argv[1] == "--setup-desktop")
+                       desktop=sys.argv[1] in ("--setup-desktop", "--setup-semantic"),
+                       semantic=sys.argv[1] == "--setup-semantic")
     home = Path(__file__).parent
     os.chdir(home)
     if sys.argv[1:] == ["--check"]:

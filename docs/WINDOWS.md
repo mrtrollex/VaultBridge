@@ -14,7 +14,8 @@ global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint i
    PowerShell 5.1 with permission to run the bundled script. If Windows blocks it, stop.
 3. Browse to an existing folder on a local fixed drive. Leave the checkbox clear
    for **Lightweight** (a runtime per client), or select **Install VaultBridge Desktop
-   with a system tray icon** for one shared runtime. Choose **Next**.
+   with a system tray icon** for one shared runtime. Only Desktop offers **Enable
+   semantic search**. Leave it clear to skip model downloads and indexing. Choose **Next**.
    Setup downloads private Python to check the folder. Verify the displayed path, volume,
    folder ID and creation time. Read the disclosure, type `READ ONLY` and choose
    **Approve read-only access** only for the intended storage.
@@ -23,6 +24,7 @@ global Python, Git, Node.js, Docker, WSL, VaultBridge API key or HTTP endpoint i
    to skip. The two optional checkboxes open `client.toml` and this guide in Notepad.
    Keep `client.toml` and `config\storage.json` private and in place. The installation
    checks exercise the underlying read-only profile. Start Desktop separately to test the relay.
+   Model download and indexing start on first launch only if selected.
 
 [Inno Setup](https://jrsoftware.org/inno-setup/documentation/topic_securitymeasures.htm)
 creates its temporary folders and loader files before you can select a vault. The wizard
@@ -41,7 +43,7 @@ Desktop** (the shortcut) before starting your clients. Look in the notification
 area, including hidden icons. Right-click the logo and wait for **Runtime: Running**.
 **Open Vault** checks the original authorized folder again before asking Explorer to
 open it. **Active MCP sessions** counts live sessions after an SDK response. It
-doesn't identify applications or show stored registrations. Semantic search stays disabled.
+doesn't identify applications or show stored registrations.
 
 Desktop runs until you choose **Exit VaultBridge**. Exit disconnects all clients.
 Wait for the icon to disappear before relaunching and reconnecting. There is no
@@ -69,6 +71,53 @@ The first line, partial lines and pipe response writes have a 15-second deadline
 Requests over 1 MiB or replies over 32 MiB close that session. An initialized
 session can stay idle. Close unused clients to free slots.
 
+## Optional local semantic search
+
+Select this option during a fresh Desktop installation. Lightweight and earlier
+installations stay non-semantic. Desktop shares one CPU model, SQLite index, watcher
+and indexing worker across clients. It downloads the FastEmbed model
+`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` from Hugging Face
+on first use. Allow HTTPS to Hugging Face and its download hosts. No GPU or account
+is needed. Allow disk space for the model (about 252 MB in the test download) and
+index. Initial indexing uses CPU and can take time on a large vault.
+
+Embeddings are generated locally. Markdown access stays read-only. A connected AI
+client can still send returned content to its configured model provider. Treat
+`%LOCALAPPDATA%\VaultBridge\desktop` as private. It contains `models` and
+`semantic-index.sqlite3`, including excerpts. Keep the vault, this directory,
+the cache and their identity records together in their original locations.
+Desktop verifies the confirmed directories and requires a matching workspace,
+vault root and index signature before reusing data.
+
+Right-click the icon to see the latest **Semantic search** status. Desktop polls
+about once a second. A short change can finish between samples.
+
+| State | What to do |
+| --- | --- |
+| Disabled | Use literal search and direct reads. |
+| Indexing | The worker has pending or active work, including initial model preparation. Once the runtime is running you can use `search_notes` and `read_note`. |
+| Ready | The index is searchable with no outstanding refresh reported. External edits can take time to appear. |
+| Unavailable | Check runtime status, network access, free disk space and original storage. After correcting a temporary problem, use **Exit VaultBridge**, wait for shutdown and launch again. |
+
+During refresh or after a failure, an operation may return compatible earlier results.
+Check the scoped coverage and read the matching Markdown to verify the source. Without a
+usable index, semantic queries can report unavailable. If an index is incompatible or
+storage identity is uncertain, stop and preserve the files for investigation. Never
+swap in another database or edit the receipts. Exit can wait for an in-flight download.
+
+### Try a meaning-based search
+
+1. In a disposable vault, create `Arrivals.md` containing “Aircraft touch down on
+   airport runways before taxiing towards terminals.” Add unrelated notes about cooking
+   and gardening. Start Desktop and wait for **Ready**.
+2. Ask your client to call `related_notes` with `text` set to “Where do pilots land
+   airplanes?” and `spaces` set to `["default"]`. Repeat with `knowledge_query` using
+   `semantic_text` and the same scope. Check the returned paths and coverage.
+   `search_notes` still searches for literal text.
+3. Use `read_note` with `space` set to `default` and `path` set to `Arrivals.md`.
+   Compare the full result with your source. Edit the note externally and verify
+   that retrieval updates. Exit, relaunch and reconnect to check persistence.
+
 ## Install from a trusted source copy
 
 1. For Lightweight, use 64-bit Windows PowerShell 5.1 on Windows x64. Extract the complete candidate
@@ -89,7 +138,7 @@ update or delete them. A hosted AI provider may receive paths, excerpts or compl
 notes when you use a connected client. Only connect clients you trust. Other client
 tools may have their own filesystem permissions.
 
-The explicit `default` space has no indexing, model download, watcher, HTTP server or
+Without the Desktop semantic option the explicit `default` space has no indexing, model download, watcher, HTTP server or
 MCP writes. The [ten read tools](MCP.md#local-stdio) remain visible. Use `search_notes`
 for literal text and `read_note` for the whole note within the normal size limit.
 `related_notes` and semantic queries are unavailable. Duplicate and hygiene checks
@@ -184,6 +233,7 @@ sample outside your vault. In the selected space, it looks up one randomly gener
 Markdown filename and expects a missing note after authorization and storage checks.
 It creates no file there, lists no notes and prints no note data. This verifies MCP
 and client shutdown. The selected workspace check uses the relay on Desktop and leaves the owner running.
+Check semantic readiness separately in the tray.
 
 ## Troubleshooting and removal
 
@@ -222,8 +272,10 @@ On an interactive Windows desktop, run `python -m pytest tests/windows_installer
 to check the freshly built wizard offline with disposable folders. Run
 `python -m pytest tests/windows_installer_connection.py` separately for the online
 installation, cancellation, concurrent edit, registration and repeat checks with a
-disposable profile and vault. It tests both profiles, including two Desktop relays,
-the native menu and Exit. Neither wizard automation nor isolated Codex CLI checks
+disposable profile and vault. It tests all three installation choices, including
+two Desktop relays, the native menu and Exit with indexing off. The semantic case
+checks opt-in and deferral until launch. Use the [retrieval example](#try-a-meaning-based-search)
+to exercise the real model after setup. Neither wizard automation nor isolated Codex CLI checks
 qualify ChatGPT Desktop or a clean machine.
 
 The compiler runs only at build time. The EXE carries the bootstrap, tracked Python

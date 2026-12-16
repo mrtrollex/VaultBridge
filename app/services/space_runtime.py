@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import threading
+from pathlib import Path
 from types import MappingProxyType
 
 from app.core.config import Settings
@@ -114,7 +116,7 @@ class _WorkspaceStorage:
         return self._startup_unavailable
 
 
-def _runtime_owners(definition, settings, resource, default_storage, storage_checks):
+def _runtime_owners(definition, settings, resource, default_storage, storage_checks, *, bind_default=False):
     enabled = definition.policy.indexing == "enabled"
     default = definition.space_id.value == "default"
     guard = _WorkspaceStorage(storage_checks, indexing=enabled) if storage_checks is not None else None
@@ -134,15 +136,22 @@ def _runtime_owners(definition, settings, resource, default_storage, storage_che
         StorageDirectoryIdentity(definition.semantic_data_binding, check_mount=data_check)
         if enabled and data_check is not None else None
     )
+    # New Desktop indexes have no legacy unbound databases to adopt. Use the
+    # same persisted root and space checks as other strictly bound indexes.
+    namespace = None
+    if enabled:
+        namespace = (ExpectedIndexBinding._for_default(definition.root_binding, check_mount=root_check)
+                     if default else ExpectedIndexBinding(definition.space_id.value, definition.root_binding,
+                                                         _check_mount=root_check))
+    legacy = default and not bind_default
     semantic = (SemanticSearchService(
-        vault_root=definition.root_binding,
+        # Use the exact resolved spelling pinned by the binding, including Windows case.
+        vault_root=namespace._root,
         repository=SemanticRepository(
             definition.semantic_data_binding / "semantic-index.sqlite3",
-            _expected_binding=(ExpectedIndexBinding(definition.space_id.value, definition.root_binding,
-                                                    _check_mount=root_check) if not default else None),
+            _expected_binding=None if legacy else namespace,
             _storage_directory=storage,
-            _default_binding=(ExpectedIndexBinding._for_default(definition.root_binding, check_mount=root_check)
-                              if default else None),
+            _default_binding=namespace if legacy else None,
             _preserve_existing=storage_checks is not None,
         ),
         shared_resource=resource,
@@ -293,8 +302,24 @@ class SpaceRuntime(_PrivateImmutable):
         self.shutdown()
 
 
+def desktop_cache_path(path: Path) -> Path:
+    """Use extended-length names only inside the verified local Desktop cache.
+
+    Hub blob and snapshot names can exceed MAX_PATH even on a short drive path.
+    Never accept device paths as configuration or change the storage binding.
+    """
+    if os.name != "nt":
+        return path
+    if len(path.drive) != 2 or not path.is_absolute() or ".." in path.parts:
+        raise StorageUnavailableError
+    extended = Path("\\\\?\\" + str(path))
+    if not extended.samefile(path):
+        raise StorageUnavailableError
+    return extended
+
+
 def compose_space_runtime(settings: Settings, *, verify_storage=False,
-                          profile="serving", registry=None) -> SpaceRuntime:
+                          profile="serving", registry=None, desktop_index=False) -> SpaceRuntime:
     """Validate before allocation; finalize ownership once, then issue grants.
 
     E2 construction is a lazy shell (no FastEmbedder, cache or inference). E4/E5
@@ -339,9 +364,10 @@ def compose_space_runtime(settings: Settings, *, verify_storage=False,
                             child.prepare()
 
                         _prepare_model_cache(child.path, prepare)
+                        directory = desktop_cache_path(child.path) if desktop_index else child.path
                     except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
                         continue
-                    return child.path, prepare
+                    return directory, prepare
                 raise StorageUnavailableError
 
             resource = SharedEmbeddingResource(settings.model_copy(update={
@@ -351,7 +377,7 @@ def compose_space_runtime(settings: Settings, *, verify_storage=False,
             owner_checks = checks[definition.space_id] if checks is not None else None
             try:
                 owners[definition.space_id] = _runtime_owners(definition, settings, resource, default_storage,
-                                                             owner_checks)
+                                                             owner_checks, bind_default=desktop_index)
             except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
                 if checks is None:
                     raise
