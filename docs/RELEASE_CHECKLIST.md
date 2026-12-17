@@ -16,6 +16,15 @@ Never reuse a published tag; historical procedures below do not authorize repeat
 Catalog image versions update automatically; form/migration changes and live lifecycle proof are
 separate work. A failed or required-but-unavailable gate remains incomplete.
 
+## v1.7.0 development
+
+The Python package, FastAPI application and MCP server report `1.7.0` under
+[VB-164B](adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering).
+The MCP protocol versions are unchanged.
+Before release, qualify migration and rollback on the exact candidate. Do not assume
+an unchanged v1.6.0 installation works or carry forward the v2.0.0 exception.
+Publication and the [v2.0.0 withdrawal plan](V200_WITHDRAWAL.md) remain pending.
+
 ## v2.0.0 published image verification
 
 **RELEASE VERIFIED · 2026-12-12 UTC.** [GitHub's latest stable release](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0)

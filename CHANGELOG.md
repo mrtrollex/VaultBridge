@@ -6,6 +6,10 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+- Target v1.7.0 as the only active release line. Discontinue 2.x development while
+  retaining the current runtime, storage requirements and [Windows features](docs/WINDOWS.md).
+  Compatibility with unchanged v1.6.0 installations remains unverified.
+
 ## [2.0.0] - 2026-12-12
 
 Published and [independently verified](docs/RELEASE_CHECKLIST.md#v200-published-image-verification).

@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-12-13 for the post-v2.0.0 adoption review.
+Updated 2026-12-16 for the return to 1.x development.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -14,6 +14,11 @@ SQLite and local CPU embeddings. More capability should not require a proprietar
 cloud embedding service or infrastructure that costs more to operate than the vault itself.
 
 ## 2. Current stable baseline
+
+Development targets **v1.7.0** on a single 1.x line. [VB-164B](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering)
+discontinues 2.x development and retains the current implementation, including the
+[Windows work](docs/WINDOWS.md). Publication and [withdrawal of the v2.0.0 recommendation](docs/V200_WITHDRAWAL.md)
+remain pending.
 
 [v2.0.0](docs/V200_RELEASE_NOTES.md) shipped on 2026-12-12. VB-161A–G are complete under
 [ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).

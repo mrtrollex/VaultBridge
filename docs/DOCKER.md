@@ -6,8 +6,8 @@ for appliance limits.
 
 ## Earlier releases
 
-The remaining sections describe v1.x only. Their browser authentication, storage layout
-and startup commands are incompatible with v2.0.0.
+The remaining sections describe older releases through v1.6.0. Do not use their browser
+authentication, storage layout or startup commands for v2.0.0 or the v1.7.0 development tree.
 
 ## Quick start
 
