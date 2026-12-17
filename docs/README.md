@@ -1,6 +1,7 @@
 # Documentation
 
-Start with the [product README](../README.md). For [stable v2.0.0](V200_RELEASE_NOTES.md),
+Start with the [product README](../README.md). [Development targets v1.7.0](../PROJECT_STATE.md).
+For the [published v2.0.0 image](V200_RELEASE_NOTES.md),
 use [administrator deployment and migration](VB161F_DEPLOYMENT.md).
 
 ## User and operator guides

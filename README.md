@@ -9,8 +9,13 @@ Capture a decision in your Obsidian vault, ask why you made it months later and 
 the answer against the original note. You control access by workspace and operation.
 Your files stay usable in Obsidian or any text editor.
 
-[Stable v2.0.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) ·
+[v1.7.0 in development](PROJECT_STATE.md) ·
+[Published v2.0.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) ·
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container · [Quick start](#quick-start)
+
+Development continues on one 1.x line with the existing features and storage requirements.
+The 2.x line is discontinued. v1.7.0 is unreleased, and compatibility with an unchanged
+v1.6.0 installation is unverified.
 
 ## Check an answer against your notes
 
@@ -24,7 +29,9 @@ In [one read-only walkthrough](docs/PRODUCT_ADOPTION.md#ai-integration-results),
 Model Context Protocol (MCP). It returned the decision, reason and exact path.
 Other clients and models were not verified in this walkthrough.
 
-## What you can do in v2.0
+<a id="what-you-can-do-in-v20"></a>
+
+## What you can do
 
 - **Capture ideas with Web Clipper.** Copy a page’s title and URL, optionally including selected text, then review the clip in Quick Capture before saving.
   You can also create a Markdown note through an authorized client.
@@ -107,5 +114,5 @@ See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md)
 </p>
 
 The [v1.0 story](https://richardsenko.com/vaultbridge-1-0/) is historical.
-Use the [current setup guides](#quick-start) for v2.0.
+The [quick start](#quick-start) uses the published v2.0.0 image.
 VaultBridge is licensed under the [MIT License](LICENSE).

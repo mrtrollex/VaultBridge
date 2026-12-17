@@ -1,6 +1,13 @@
 # Current project state
 
-Snapshot 2026-12-12. [v2.0.0](docs/V200_RELEASE_NOTES.md) is the published stable release.
+Snapshot 2026-12-16. **v1.7.0 is the sole development target and is unreleased.**
+[VB-164B](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering)
+ends 2.x development. The current implementation retains the administrator application,
+managed storage and [Windows profiles with optional Desktop semantic search](docs/WINDOWS.md).
+Compatibility with unchanged v1.6.0 installations has not been verified.
+
+[v2.0.0](docs/V200_RELEASE_NOTES.md) remains the published stable release.
+The [distribution change](docs/V200_WITHDRAWAL.md) is planned only.
 [VB-161A through G](BACKLOG.md#vaultbridge-v20-product-consolidation) concluded under the
 [ADR 0013 owner exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
 See [installation and migration](docs/VB161F_DEPLOYMENT.md) for the operator sequence.
@@ -36,7 +43,7 @@ See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for h
 
 ## Verification boundaries
 
-The [published image verification](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+The [v2.0.0 image verification](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
 records exact-source CI and publication, anonymous GHCR verification and a bounded linux/amd64
 smoke covering readiness, authenticated REST reads and read-only MCP HTTP. Stable migration
 and semantic ranking were not rerun. Migration, rollback and real-model checks retain their

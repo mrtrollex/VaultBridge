@@ -8,7 +8,8 @@ VaultBridge exposes a deliberately small API over an Obsidian Markdown vault. It
 
 This is the current ownership/compatibility reference. Detailed lifecycle sections retain slice IDs
 as provenance; their internal/private constructors do not mean public named mode is unavailable.
-[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) governs v2.0.0. One runtime
+[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) continues to govern the
+architecture shipped in v2.0.0 and retained for v1.7.0 development. One runtime
 serves default and explicit workspaces. The [administrator application](docs/DASHBOARD.md)
 replaces both Dashboard shells, browser key unlock and recurring capture grants.
 

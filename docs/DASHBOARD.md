@@ -1,6 +1,8 @@
 # Web Dashboard
 
-## Administrator application (v2.0.0)
+<a id="administrator-application-v200"></a>
+
+## Administrator application
 
 With a configured canonical `ACCOUNT_HTTPS_ORIGIN`, open `/ui/` over that HTTPS origin, including
 the deployment's proxy prefix. Use the local administrator setup or login. The private library

@@ -16,8 +16,9 @@ remain separate. No version-only PR is needed.
 
 ## Earlier releases
 
-The remaining instructions and package snapshots describe v1.x. Do not use their mount,
-browser authentication or startup procedures for v2.0.0.
+The remaining instructions and package snapshots describe releases through v1.6.0.
+Do not use their mount, browser authentication or startup procedures for v2.0.0 or
+the v1.7.0 development tree. An unchanged v1.6.0 installation is unverified with v1.7.0.
 
 > **Upstream source snapshot (2026-11-19):** package `1.0.12` selects app `1.4.0`
 > at commit `8fd9c079ad13e823d4bd274655deabdbb6d7d97c`. Dedicated MCP form fields remain absent.

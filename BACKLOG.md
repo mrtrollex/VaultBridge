@@ -14,11 +14,12 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-13. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+Updated 2026-12-16. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
 records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
+| VB-164B — Return to 1.x | [v1.7.0](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering) is the only development target. Preserve all features and storage contracts. [Distribution changes](docs/V200_WITHDRAWAL.md) are deferred. |
 | Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C, D and H merged. VB-162F is ready for owner review. |
 | Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
 | Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
