@@ -402,11 +402,13 @@ def test_tool_schemas_keep_adr_defaults_and_bounds(tmp_path):
     by_name = {tool.name: tool.input_schema["anyOf"][0] for tool in tools
                if tool.name not in {"knowledge_query", "read_notes"}}
 
-    assert by_name["list_notes"]["properties"]["limit"] | {} == {
+    # MCP 2.4 omits the inferred title, but any advertised value must still match.
+    limit = by_name["list_notes"]["properties"]["limit"].copy()
+    assert limit.pop("title", "Limit") == "Limit"
+    assert limit == {
         "default": 50,
         "maximum": 200,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer",
     }
     assert by_name["search_notes"]["properties"]["query"]["maxLength"] == 300
