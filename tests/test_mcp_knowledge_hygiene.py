@@ -127,9 +127,15 @@ def test_schema_registration_and_read_only_metadata(tmp_path, writes):
     legacy_input.pop("not")
     assert legacy_input == KnowledgeHygieneScanRequest.model_json_schema()
     assert tool.input_schema["anyOf"][0]["additionalProperties"] is False
-    assert tool.output_schema["anyOf"][0] == {
-        key: value for key, value in KnowledgeHygieneScanResponse.model_json_schema().items() if key != "$defs"
-    }
+    legacy_output = tool.output_schema["anyOf"][0]
+    expected_output = KnowledgeHygieneScanResponse.model_json_schema()
+    expected_output.pop("$defs")
+    # MCP 2.4 omits inferred field titles. Keep explicit titles and the model title mandatory.
+    for name in ("findings", "findings_truncated"):
+        if "title" not in legacy_output["properties"][name]:
+            assert KnowledgeHygieneScanResponse.model_fields[name].title is None
+            expected_output["properties"][name].pop("title")
+    assert legacy_output == expected_output
     assert tool.annotations.read_only_hint is True
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.idempotent_hint is True
