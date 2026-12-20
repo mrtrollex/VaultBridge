@@ -1,10 +1,15 @@
 # Current project state
 
-Snapshot 2026-12-16. **v1.7.0 is the sole development target and is unreleased.**
+Snapshot 2026-12-20. **v1.7.0 is the sole development target and is unreleased.**
 [VB-164B](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering)
 ends 2.x development. The current implementation retains the administrator application,
 managed storage and [Windows profiles with optional Desktop semantic search](docs/WINDOWS.md).
-Compatibility with unchanged v1.6.0 installations has not been verified.
+The owner [accepted the fresh v1.7.0 Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
+on physical TrueNAS 25.10.8, including ZFS verification, restart, Dashboard search
+and authenticated REST and MCP reads. Publication remains blocked on the
+[installed Community App upgrade and rollback](docs/RELEASE_CHECKLIST.md#truenas-publication-gate).
+The v1.6.0 image-only update lost access in the catalog configuration. Supervised
+migration and rollback passed with disposable Linux storage.
 
 [v2.0.0](docs/V200_RELEASE_NOTES.md) remains the published stable release.
 The [distribution change](docs/V200_WITHDRAWAL.md) is planned only.
@@ -51,14 +56,15 @@ respective RC1 scopes.
 
 RC1 failed TrueNAS storage preflight. The [unpublished RC2 probe](docs/evidence/vb-161g3/README.md)
 verified ZFS receipts across container restart and recreation on TrueNAS 25.10.8. Stable includes
-that correction. The probe did not start the service. Installed Custom App and Community App
-qualification, reboot and pool import remain unverified. Earlier [v1.5.0 observations and
+that correction. The probe did not start the service. For v2.0.0, installed Custom App and
+Community App qualification, reboot and pool import remain unverified. Earlier [v1.5.0 observations and
 coverage limits](docs/RELEASE_CHECKLIST.md#v150-release-evidence) apply only to that release.
 
 ## TrueNAS delivery
 
-Local Community App source retains the v1.6.0 digest. Local rendering leaves installed
-behavior unverified. Catalog image updates are automatic. Form and migration changes require separate authorization.
+Local and upstream Community App sources retain the v1.6.0 digest. The upstream template
+lacks the local migration settings. Hold automated image bumps until migration is safe.
+Form and migration changes require separate authorization.
 VB-082 remains partial: Edit App persistence, host reboot, actual generated-catalog upgrade,
 rollback/recovery and ixVolume retain/remove evidence remain open. A Custom App restart/image swap
 does not close those gates. See [TrueNAS setup](README_TRUENAS.md) and the

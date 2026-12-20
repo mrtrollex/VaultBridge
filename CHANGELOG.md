@@ -6,9 +6,15 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
-- Target v1.7.0 as the only active release line. Discontinue 2.x development while
-  retaining the current runtime, storage requirements and [Windows features](docs/WINDOWS.md).
-  Compatibility with unchanged v1.6.0 installations remains unverified.
+### v1.7.0
+
+- Resume one active 1.x line. Retain the administrator library, managed workspaces,
+  REST and MCP interfaces, local semantic search and storage checks delivered in v2.0.0.
+- Add Windows Lightweight and shared Desktop MCP profiles with optional local semantic
+  search on Desktop. The unsigned installer remains internal.
+- **v1.6.0 requires supervised migration.** An image swap with the existing catalog
+  settings left the service live but unable to read notes. See the [release notes](docs/V170_RELEASE_NOTES.md)
+  and [qualification limits](docs/RELEASE_CHECKLIST.md#v170-development).
 
 ## [2.0.0] - 2026-12-12
 

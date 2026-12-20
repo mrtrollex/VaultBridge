@@ -10,15 +10,21 @@ does not establish catalog availability or installed compatibility. The RC2 ZFS 
 container restart and recreation only. Installed Custom App and Community App upgrades, rollback,
 reboot and pool import remain unverified.
 
-Catalog image updates are automatic. Check the actual package, image and storage requirements
-before any change. Form migration and [VB-082 lifecycle evidence](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
-remain separate. No version-only PR is needed.
+For **v1.7.0**, the owner [accepted a fresh YAML Custom App on physical TrueNAS 25.10.8](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification).
+The installed Community App upgrade and rollback remain unverified.
+
+**Do not accept an image-only update from v1.6.0 to v1.7.0.** In a
+[Docker rehearsal of the catalog configuration](docs/RELEASE_CHECKLIST.md#v170-development),
+liveness passed while readiness and authenticated reads returned 503. Keep the existing
+pin until a supervised migration is available for your installation. Renovate can propose
+an image bump independently of form migration and [installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md).
+Do not open a version-only upstream PR.
 
 ## Earlier releases
 
 The remaining instructions and package snapshots describe releases through v1.6.0.
 Do not use their mount, browser authentication or startup procedures for v2.0.0 or
-the v1.7.0 development tree. An unchanged v1.6.0 installation is unverified with v1.7.0.
+the v1.7.0 development tree.
 
 > **Upstream source snapshot (2026-11-19):** package `1.0.12` selects app `1.4.0`
 > at commit `8fd9c079ad13e823d4bd274655deabdbb6d7d97c`. Dedicated MCP form fields remain absent.

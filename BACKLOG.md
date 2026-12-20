@@ -14,11 +14,14 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-16. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
+Updated 2026-12-20. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
 records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
+| VB-164G — Physical TrueNAS | Owner accepted the [fresh YAML Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification) on 25.10.8. |
+| VB-164C — Release preparation | [v1.7.0 is blocked](docs/RELEASE_CHECKLIST.md#truenas-publication-gate) pending installed Community App upgrade and rollback qualification. Complete the release before Windows Dashboard work. |
+| VB-165 — Future onboarding work | [Owner feedback](#vb-165-onboarding-feedback) from the physical installation. |
 | VB-164B — Return to 1.x | [v1.7.0](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering) is the only development target. Preserve all features and storage contracts. [Distribution changes](docs/V200_WITHDRAWAL.md) are deferred. |
 | Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C, D and H merged. VB-162F is ready for owner review. |
 | Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
@@ -29,10 +32,24 @@ records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summariz
 | Optional candidates | VB-034 verified backlink insertion and VB-055 multi-arch remain optional. Diagnostics, qualification tooling and measured refactors are roadmap candidates requiring contracts. |
 | Completed / historical | [VB-157 Quick Capture](#vb-157--quick-capture-mvp--p1) merged in PR #167. VB-001–VB-031 foundation/retrieval (where marked), VB-040–VB-060 (except VB-055), Dashboard/MCP/relationship/PKM/Query/Capture/Hygiene work, and accepted VB-150/VB-151/VB-152 retain their dated scope and evidence below. |
 
-TrueNAS catalog image versions update automatically. Do not force an image update or open
+Renovate can propose TrueNAS catalog image updates automatically. Do not force an image update or open
 a version-only upstream PR. No follow-up implementation is authorized here.
 The P0 legend above describes the original v1.0 task taxonomy; current candidate priorities live in
 [ROADMAP.md](ROADMAP.md#4-current-priorities) and do not reclassify those contracts.
+
+## VB-165 onboarding feedback
+
+The owner reported these issues during VB-164G. They are future usability work
+and do not change the v1.7.0 release criteria.
+
+- Before initialization, the Dashboard shows an unclear unavailable-state error.
+- Manual storage initialization requires a terminal.
+- Importing raw JSON is unsuitable for ordinary users.
+- The distinction between saved and active revisions is confusing.
+- The activation step for a newly generated machine credential is easy to miss.
+- `Server API_KEY is not configured` is misleading when a credential awaits activation.
+- Quick Capture remains visible when disabled.
+- The desktop Dashboard leaves too much space unused.
 
 ## VB-163F — Native Windows semantic search
 

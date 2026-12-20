@@ -14,8 +14,9 @@ Your files stay usable in Obsidian or any text editor.
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container · [Quick start](#quick-start)
 
 Development continues on one 1.x line with the existing features and storage requirements.
-The 2.x line is discontinued. v1.7.0 is unreleased, and compatibility with an unchanged
-v1.6.0 installation is unverified.
+The 2.x line is discontinued. v1.7.0 is unreleased. **Keep v1.6.0 pinned until you
+can migrate.** An [image-only upgrade test](docs/RELEASE_CHECKLIST.md#v170-development)
+lost note access while the liveness endpoint still returned 200.
 
 ## Check an answer against your notes
 
