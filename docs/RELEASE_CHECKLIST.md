@@ -13,17 +13,137 @@ Run legacy, named and MCP qualification as applicable against the exact immutabl
 synthetic data. Record semantic/model inputs, restart/persistence, cleanup and recovery separately.
 Publication, full-image pull, runtime qualification and operator lifecycle are different evidence.
 Never reuse a published tag; historical procedures below do not authorize repeating publication.
-Catalog image versions update automatically; form/migration changes and live lifecycle proof are
-separate work. A failed or required-but-unavailable gate remains incomplete.
+Renovate can propose catalog image changes automatically. Form migration, catalog acceptance and
+installed lifecycle proof are separate work. A failed or unavailable required gate remains open.
 
 ## v1.7.0 development
 
-The Python package, FastAPI application and MCP server report `1.7.0` under
-[VB-164B](adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering).
-The MCP protocol versions are unchanged.
-Before release, qualify migration and rollback on the exact candidate. Do not assume
-an unchanged v1.6.0 installation works or carry forward the v2.0.0 exception.
-Publication and the [v2.0.0 withdrawal plan](V200_WITHDRAWAL.md) remain pending.
+**2026-12-20 · RELEASE BLOCKED.** The owner accepted the [physical Custom App
+installation](#vb-164g-physical-truenas-qualification). The [installed Community
+App upgrade and rollback](#truenas-publication-gate) remain unverified.
+
+**VB-164C · 2026-12-17.** The previous catalog configuration
+passes liveness but loses access after an image swap. Hold publication and
+[withdrawal](V200_WITHDRAWAL.md). See the [prepared release notes](V170_RELEASE_NOTES.md).
+
+### Source and local qualification
+
+[VB-164B merged](https://github.com/mrtrollex/VaultBridge/pull/196) at
+`7171d1ed58a999a558ab1d0a82f64a469e05cab7`. Its [main CI](https://github.com/mrtrollex/VaultBridge/actions/runs/49993446909)
+passed python, dashboard-e2e and docker. Package metadata, FastAPI and MCP product
+versions agree on `1.7.0`. Protocol versions are unchanged. CI on the eventual
+reviewed release SHA and explicit owner approval remain required.
+
+GitHub Latest was v2.0.0 (release 479722251). Anonymous reads of all 26 GHCR
+tags confirmed the [recorded pointers](#tag-readback) for `1.6.0`, `1.6`, `1`,
+`2.0.0-rc.1`, `2.0.0`, `2.0`, `2` and `latest`. No v1.7.0 release, Git tag,
+`1.7.0` image or `1.7` alias existed. The [runbook](V200_WITHDRAWAL.md) passed
+a simulated publication and stopped on failed CI, stale Latest, alias drift
+and concurrent edits to the old release. No remote writes were made.
+
+- Ubuntu WSL2, native Docker 29.1.3, linux/amd64. Built the root Dockerfile from
+  the commit's Git archive of Docker inputs. Local image ID
+  `sha256:72823a3f3364cbf330c50ed9b208d2e794f1e7ce5f902a48ce3ee9859f535028`,
+  user `568:568`. Both `verify_release_image.py` and `verify_named_image.py` passed
+  in local mode, including REST, CLI, authorization, restart, named isolation,
+  MCP stdio and HTTP. `smoke_mcp_http.py` passed read-only and write-enabled checks.
+  Published image identity and verification remain pending.
+- Focused Windows 11 x64 / Python 3.12.13 tests passed 279 cases, including all
+  156 Windows cases for setup, connections, Desktop, named pipes and watching.
+  One symlink privilege skip passed under WSL. Focused WSL / Python 3.12.15
+  release, API metadata/routes, named image, MCP and package tests passed 200
+  with two PowerShell skips covered on Windows. The retained VB-163F wizard and
+  real-model checks predate the version change. No new installer, clean-machine
+  or live-client qualification. Keep the unsigned EXE internal.
+
+### v1.6.0 upgrade and rollback
+
+Used the released [v1.6.0 index](#tag-readback) by digest, verified anonymously
+against GHCR, local layers and revision `932b762898a76721b5f2b50dd510544827165405`.
+Both runs used disposable ext4 binds, UID/GID 568, no published ports, the default
+workspace and the release verifier's two synthetic notes. The old service indexed
+both and passed authenticated REST, denial, literal search and semantic ranking.
+Stopped writers, copied and integrity-checked each standalone SQLite database
+(no residual sidecars). Both used the real multilingual MiniLM-L12-v2 ONNX model
+`634d0f66c29dc934c8fa72b8a4fe91dd4d420a22f1d82a241058d4316e659a99`.
+
+| Rehearsal | Observed outcome |
+| --- | --- |
+| Image alone, catalog defaults | Kept `/vault`, `/data`, HF cache, API key, empty previous key, watcher off and debounce 1. Uvicorn stayed live (200). Readiness, authenticated list and read returned 503, anonymous list 401, `/ui/` 404. Semantic search unavailable. No sync. Stopped Markdown and database hashes unchanged. |
+| Same installation, [supervised migration](VB161F_DEPLOYMENT.md#before-changing-an-installation) | Added persistent state, independent continuity, read-only verified receipt, HTTPS origin and proxy trust. Used upgrade proof for v1.6.0, administrator claim, login, preview, import, activation and restart. Bad proof 403 and replay 409. Watcher, MCP HTTP, MCP writes and Quick Capture stayed off. External Markdown addition survived. |
+| Second v1.6.0 installation, supervised with both keys, read-only MCP HTTP and Quick Capture enabled | Both keys worked. Anonymous MCP returned 401. MCP initialized at 1.7.0, read the note and excluded create. Administrator capture persisted. Cookie alone could not access machine routes. |
+
+Both supervised runs used HTTPS TestClient semantics for account operations and
+offline Uvicorn containers for service checks. Complete filesystem receipts matched
+across recreation and restart. Initial sync reused both 384-dimensional chunk rows
+byte for byte. The astronomy query ranked the expected note first. The first probe
+asserted three notes too early. Fresh runs observed two at readiness, then three
+after sync. Verify actual coverage separately. Restart reused all three.
+With writers stopped, preserved the candidate index, restored the original database
+and v1.6.0 settings and image, and retained current Markdown. Both rollbacks indexed
+one addition, reused two, preserved all three file hashes and passed SQLite integrity,
+access, denial and ranking checks. Containers exited cleanly and fixtures were removed.
+
+Separately, a managed installation imported under the [published v2.0.0 digest](#v200-published-image-verification)
+reopened on this candidate with its state, continuity, receipt and settings unchanged.
+Both keys, MCP reads, index reuse, administrator session and capture passed. These
+VB-164C checks cover synthetic Docker storage only. No live proxy, ZFS or appliance was tested.
+
+### VB-164G physical TrueNAS qualification
+
+**Owner-reported pass, recorded 2026-12-20.** The owner installed the prepared
+`vaultbridge:vb164c-7171d1e` candidate as a fresh native Custom App via YAML on
+physical TrueNAS 25.10.8. The results below come from the owner's manual acceptance.
+No independent appliance tests were run for this report.
+
+The owner used two dedicated ZFS test datasets with independent continuity storage
+and three synthetic read-only Markdown notes. Existing Nginx Proxy Manager served
+trusted local HTTPS on a dedicated hostname. It reached the backend directly on
+port 8000 over a shared Docker network. The deployed YAML published no backend port.
+
+| Check | Owner's observation |
+| --- | --- |
+| Installation and storage | Installation and startup succeeded. The owner verified physical ZFS storage identity and all five mounts, then explicitly approved storage. `/vault` and `/operator` were read-only. `/data`, `/state` and `/continuity` were writable. |
+| Administrator and restart | Administrator initialization and account creation succeeded. After Stop/Start through TrueNAS middleware, readiness returned `{"ready":true}`. |
+| Dashboard | Listed `Garden.md`, `Observatory.md` and `Transit.md`. Markdown rendered correctly. Relationships and backlinks resolved. |
+| Literal search | `COBALT-731` returned `Observatory.md`. |
+| Semantic search | `astronomy telescope galaxies` returned `Observatory.md` with semantic score `0.6992` and combined score `0.4937`. |
+| Machine access | The owner generated and activated a machine credential. Authenticated REST listed all three notes. |
+| MCP | Initialization reported VaultBridge `1.7.0`. The server advertised exactly the ten expected read-only tools. `read_note` returned the complete contents of `Transit.md`. |
+| Anonymous access | The REST request and MCP initialization each returned HTTP 401. |
+
+This acceptance covers the fresh read-only installation and middleware restart.
+The [VB-165 onboarding observations](../BACKLOG.md#vb-165-onboarding-feedback)
+are follow-up work.
+
+### TrueNAS publication gate
+
+**Outstanding qualification.** Verify a supervised upgrade from an installed
+v1.6.0 Community App to v1.7.0 and rollback to v1.6.0 using the generated catalog
+package on an authorized disposable TrueNAS installation. Confirm that settings,
+storage and access survive the transition and that rollback retains current
+Markdown. VB-164E rehearsed the transition in Docker. VB-164F prepared the
+packages offline. VB-164G used a fresh Custom App and exercised no catalog upgrade.
+
+On 2026-12-17 the upstream [1.0.16 pin](https://github.com/truenas/apps/blob/7d23f9b00c541a0240dacb25b15d6bab98c701b9/trains/community/vaultbridge/1.0.16/ix_values.yaml)
+was `1.6.0` plus digest. Its [template](https://github.com/truenas/apps/blob/7d23f9b00c541a0240dacb25b15d6bab98c701b9/trains/community/vaultbridge/1.0.16/templates/docker-compose.yaml)
+checks only liveness and supplies neither a storage receipt for the two mounts
+nor persistent state, continuity, HTTPS origin or proxy trust by default.
+[Renovate](https://github.com/truenas/apps/blob/7d23f9b00c541a0240dacb25b15d6bab98c701b9/.github/renovate-config.js#L27-L114)
+can group the exact `1.7.0` tag and digest as a minor update, as with the
+[previous minor bump](https://github.com/truenas/apps/pull/6844). The
+[closed 2.x proposal](https://github.com/truenas/apps/pull/6912#issuecomment-7707800884)
+excludes 2.x only. Holding `latest` or `1` alone cannot protect the catalog.
+A proposal, merge, catalog publication and appliance update are separate events.
+
+Before exposing the stable tag, obtain and verify a package-specific upstream
+Renovate hold (`enabled: false` for Docker package `ghcr.io/mrtrollex/vaultbridge`)
+and exclude any pending bump. A migration-capable package that replaces the
+unsafe update path would also resolve this automation risk.
+Keep the current pin while blocked. Qualify the required installed upgrade and
+rollback under [ADR 0013](adr/0013-vaultbridge-v2-product-architecture.md#web-application-and-release)
+before promotion. The v2.0.0 exception does not transfer. A hold alone cannot
+close that gate. No upstream change, catalog acceptance or Community App deployment is claimed.
 
 ## v2.0.0 published image verification
 
