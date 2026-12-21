@@ -1,22 +1,13 @@
 # Current project state
 
-Snapshot 2026-12-20. **v1.7.0 is the sole development target and is unreleased.**
-[VB-164B](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering)
-ends 2.x development. The current implementation retains the administrator application,
-managed storage and [Windows profiles with optional Desktop semantic search](docs/WINDOWS.md).
-The owner [accepted the fresh v1.7.0 Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
-on physical TrueNAS 25.10.8, including ZFS verification, restart, Dashboard search
-and authenticated REST and MCP reads. Publication remains blocked on the
-[installed Community App upgrade and rollback](docs/RELEASE_CHECKLIST.md#truenas-publication-gate).
-The v1.6.0 image-only update lost access in the catalog configuration. Supervised
-migration and rollback passed with disposable Linux storage.
+**[VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) is the stable release as of 2026-12-20.**
+The [release ledger](docs/RELEASE_CHECKLIST.md#v170-publication) records the source,
+CI, published image and verification limits. See [installation and migration](docs/VB161F_DEPLOYMENT.md)
+and [Windows profiles](docs/WINDOWS.md).
 
-[v2.0.0](docs/V200_RELEASE_NOTES.md) remains the published stable release.
-The [distribution change](docs/V200_WITHDRAWAL.md) is planned only.
-[VB-161A through G](BACKLOG.md#vaultbridge-v20-product-consolidation) concluded under the
-[ADR 0013 owner exception](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
-See [installation and migration](docs/VB161F_DEPLOYMENT.md) for the operator sequence.
-See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for historical context.
+Keep TrueNAS Community deployments on their existing v1.6.0 image. A change to
+the image alone caused readiness and authenticated reads to fail with HTTP 503.
+The owner accepted the remaining upgrade risk for this release only.
 
 ## Working production characteristics
 
@@ -48,22 +39,25 @@ See the [earlier snapshot](docs/history/PROJECT_STATE-pre-v150-cleanup.md) for h
 
 ## Verification boundaries
 
-The [v2.0.0 image verification](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
-records exact-source CI and publication, anonymous GHCR verification and a bounded linux/amd64
-smoke covering readiness, authenticated REST reads and read-only MCP HTTP. Stable migration
-and semantic ranking were not rerun. Migration, rollback and real-model checks retain their
-respective RC1 scopes.
+CI passed on the release commit. The publishing workflow verified the source,
+built the linux/amd64 image and published its stable tags. The
+[published image](docs/RELEASE_CHECKLIST.md#published-image-verification) passed
+release, named-workspace and MCP HTTP checks by digest on 2026-12-21.
+The default vault exercised semantic search and index reuse. The named checks
+ran with semantics disabled.
 
-RC1 failed TrueNAS storage preflight. The [unpublished RC2 probe](docs/evidence/vb-161g3/README.md)
-verified ZFS receipts across container restart and recreation on TrueNAS 25.10.8. Stable includes
-that correction. The probe did not start the service. For v2.0.0, installed Custom App and
-Community App qualification, reboot and pool import remain unverified. Earlier [v1.5.0 observations and
-coverage limits](docs/RELEASE_CHECKLIST.md#v150-release-evidence) apply only to that release.
+A [fresh read-only Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
+using a candidate build passed on physical TrueNAS 25.10.8. The owner verified
+ZFS storage, restart, Dashboard search and authenticated REST and MCP reads.
+Supervised migration and rollback passed with a candidate on disposable Docker storage.
+The [installed Community workflow](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
+remains unverified.
 
 ## TrueNAS delivery
 
-Local and upstream Community App sources retain the v1.6.0 digest. The upstream template
-lacks the local migration settings. Hold automated image bumps until migration is safe.
+The repository's [local Community source](ix-dev/community/vaultbridge/ix_values.yaml)
+still pins v1.6.0. On 2026-12-21 TrueNAS published [Community package 1.0.17](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
+with v1.7.0 and the previous two-mount template. Avoid image-only updates.
 Form and migration changes require separate authorization.
 VB-082 remains partial: Edit App persistence, host reboot, actual generated-catalog upgrade,
 rollback/recovery and ixVolume retain/remove evidence remain open. A Custom App restart/image swap

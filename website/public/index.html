@@ -68,13 +68,13 @@
           <h2 id="showcase-title">Can you check the answer?</h2>
           <p>“Where did we decide to hold the amber lantern workshop, why, and which note says so?”</p>
           <p><strong>The courtyard, because it has step-free access.</strong> Check the answer against the <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/PRODUCT_ADOPTION.md#decision-note">sample note at Decisions/Lantern.md</a>.</p>
-          <p>In <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/PRODUCT_ADOPTION.md#ai-integration-results">one read-only test</a> with VaultBridge v2.0.0, Codex CLI 0.177.3 on Windows searched for “amber lantern” and read the note through the Model Context Protocol (MCP). It returned the decision, reason and exact path. This test covered one client and one synthetic note.</p>
+          <p>In <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/PRODUCT_ADOPTION.md#ai-integration-results">an earlier read-only test</a>, Codex CLI 0.177.3 on Windows searched for “amber lantern” and read the note through the Model Context Protocol (MCP). It returned the decision, reason and exact path. This test covered one client and one synthetic note.</p>
         </div>
         <figure>
           <a class="screenshot" href="assets/dashboard-overview.webp">
             <img src="assets/dashboard-overview.webp" width="1440" height="900" alt="Open the full-size historical VaultBridge Overview screenshot showing vault and semantic index health." loading="lazy" decoding="async">
           </a>
-          <figcaption>Earlier canary Dashboard · vault and index status. The v2.0 walkthrough used a separate sample vault.</figcaption>
+          <figcaption>Earlier canary Dashboard · vault and index status. The walkthrough used a separate sample vault.</figcaption>
         </figure>
       </div>
     </section>
@@ -82,7 +82,7 @@
     <section class="band" id="features" aria-labelledby="features-title">
       <div class="shell section">
         <div class="section-intro">
-          <p class="eyebrow">VaultBridge v2.0</p>
+          <p class="eyebrow">VaultBridge v1.7.0</p>
           <h2 id="features-title">From a quick note to a decision you can trace.</h2>
         </div>
         <div class="feature-grid">
@@ -134,7 +134,7 @@
       <div class="section-intro">
         <p class="eyebrow">Installation</p>
         <h2 id="install-title">Run VaultBridge on your server.</h2>
-        <p>For the v2.0.0 walkthrough you need Linux/amd64, Docker Compose, control of DNS, a dedicated HTTPS reverse proxy with a trusted certificate and persistent local storage with SQLite locking. Keep the backend private. The local embedding model needs an initial download unless cached.</p>
+        <p>To install v1.7.0, you need Linux/amd64, Docker Compose, control of DNS, a dedicated HTTPS reverse proxy with a trusted certificate and persistent local storage with SQLite locking. Keep the backend private. The local embedding model needs an initial download unless cached.</p>
         <p>A hosted AI provider may receive your question, note paths, excerpts and full notes. Start with a disposable vault and the workshop example.</p>
       </div>
       <div class="install-grid">
@@ -149,7 +149,7 @@
           <a class="button secondary" href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/MCP.md#verify-a-decision-with-codex-cli">Try the MCP walkthrough <span aria-hidden="true">↗</span></a>
         </article>
       </div>
-      <p class="source-install">Using TrueNAS? Check the <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/VB161F_DEPLOYMENT.md#truenas">separate storage and deployment requirements</a>. Catalog compatibility, installed upgrades and rollback remain unverified for v2.0.0.</p>
+      <p class="source-install">Using TrueNAS? Check the <a href="https://github.com/mrtrollex/VaultBridge/blob/main/docs/VB161F_DEPLOYMENT.md#truenas">separate storage and deployment requirements</a>. Keep Community installs on v1.6.0 until a supervised upgrade is available. Replacing the image alone can prevent access to notes.</p>
     </section>
 
     <section class="privacy" aria-labelledby="privacy-title">
@@ -166,7 +166,7 @@
             <li><a href="https://github.com/mrtrollex/VaultBridge/tree/main/docs">Documentation <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://richardsenko.com/vaultbridge-1-0/">Historical v1.0 story <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/mrtrollex/VaultBridge/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
-            <li><a href="https://github.com/mrtrollex/VaultBridge/blob/v2.0.0/LICENSE">MIT license <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/mrtrollex/VaultBridge/blob/v1.7.0/LICENSE">MIT license <span aria-hidden="true">↗</span></a></li>
           </ul>
         </div>
       </div>

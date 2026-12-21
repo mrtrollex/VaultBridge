@@ -1,7 +1,6 @@
 # VaultBridge v1.4.0 release productization plan
 
-> Historical v1.4.0 material. Dated statements below retain their original context;
-> current stable is v1.5.0. Use the [current release ledger](RELEASE_CHECKLIST.md#v150-release-evidence).
+> Historical v1.4.0 material. For the current stable release see the [release ledger](RELEASE_CHECKLIST.md).
 > Plans/procedures here do not authorize recreating published release identities.
 
 **Current status — reconciled 2026-11-11:** v1.4.0 was published on 2026-10-10 from
@@ -131,7 +130,7 @@ Source anchors: [frontmatter](../app/services/frontmatter.py),
 [Query](../app/services/knowledge_query.py), [Capture](../app/services/capture.py),
 [Promotion](../app/services/promotion.py), [Hygiene](../app/services/knowledge_hygiene.py),
 [CLI](../app/cli.py), [REST registration](../app/main.py), [MCP registration](../app/mcp_server.py),
-[dashboard shell](../app/ui/index.html) and [session implementation](../app/core/ui_session.py).
+[dashboard shell](https://github.com/mrtrollex/VaultBridge/blob/v1.4.0/app/ui/index.html) and [session implementation](https://github.com/mrtrollex/VaultBridge/blob/v1.4.0/app/core/ui_session.py).
 
 ## 3. Personas and practical adoption
 
@@ -216,7 +215,7 @@ failed scan. A timestamp may label when the browser received the result, never i
 
 ### Authentication, privacy and accessibility
 
-Reuse `authenticatedFetch` in [app.js](../app/ui/assets/app.js): same-origin credentials and
+Reuse `authenticatedFetch` in [app.js](https://github.com/mrtrollex/VaultBridge/blob/v1.4.0/app/ui/assets/app.js): same-origin credentials and
 `X-VaultBridge-UI-Request: 1`. [Protected dependencies](../app/api/dependencies.py) already accept
 the valid cookie/marker combination; `tests/test_api_knowledge_hygiene.py` explicitly covers it.
 Do not reintroduce API-key browser storage or change the auth dependency. The cookie is HttpOnly,

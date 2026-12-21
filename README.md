@@ -9,14 +9,12 @@ Capture a decision in your Obsidian vault, ask why you made it months later and 
 the answer against the original note. You control access by workspace and operation.
 Your files stay usable in Obsidian or any text editor.
 
-[v1.7.0 in development](PROJECT_STATE.md) ·
-[Published v2.0.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) ·
+[VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) · [Release notes](docs/V170_RELEASE_NOTES.md) ·
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container · [Quick start](#quick-start)
 
-Development continues on one 1.x line with the existing features and storage requirements.
-The 2.x line is discontinued. v1.7.0 is unreleased. **Keep v1.6.0 pinned until you
-can migrate.** An [image-only upgrade test](docs/RELEASE_CHECKLIST.md#v170-development)
-lost note access while the liveness endpoint still returned 200.
+**Upgrading from v1.6.0?** Keep your current image pinned until you can complete
+a [supervised migration](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
+In a Docker test with the TrueNAS Community settings, the service stayed up but could no longer read notes.
 
 ## Check an answer against your notes
 
@@ -59,8 +57,8 @@ download unless cached.
 Your AI client produces the answer. A hosted provider may receive your question,
 note paths, excerpts and entire notes returned to the client.
 
-1. [Install v2.0.0 and verify the note](docs/VB161F_DEPLOYMENT.md). Start with a
-   disposable read-only vault and the published `ghcr.io/mrtrollex/vaultbridge:2.0.0`
+1. [Install v1.7.0 and verify the note](docs/VB161F_DEPLOYMENT.md). Start with a
+   disposable read-only vault and the published `ghcr.io/mrtrollex/vaultbridge:1.7.0`
    image. Search for “amber lantern workshop” and open the result.
    You can stop here without an AI client.
 2. [Try the question with Codex CLI](docs/MCP.md#verify-a-decision-with-codex-cli).
@@ -96,9 +94,9 @@ See [managed workspaces and features](docs/VB161D_MANAGED_SETTINGS.md) for Setti
 
 Keep a single semantic writer per data layout. Stop serving/stdio before CLI writes or index maintenance
 on the same writable state. Preserve uncertain-write requests/artifacts and reconcile before retry.
-Named/v2 artifacts cannot be handed directly to v1.4.0 for an in-place downgrade.
+Named-workspace artifacts in format version 2 cannot be handed directly to v1.4.0 for an in-place downgrade.
 See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md) and
-[release notes and recovery limits](docs/V200_RELEASE_NOTES.md).
+[release notes and recovery limits](docs/V170_RELEASE_NOTES.md).
 
 ## Project navigation
 
@@ -115,5 +113,5 @@ See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md)
 </p>
 
 The [v1.0 story](https://richardsenko.com/vaultbridge-1-0/) is historical.
-The [quick start](#quick-start) uses the published v2.0.0 image.
+The [quick start](#quick-start) uses the published v1.7.0 image.
 VaultBridge is licensed under the [MIT License](LICENSE).

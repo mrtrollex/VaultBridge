@@ -1,6 +1,7 @@
 # VaultBridge v2.0.0 release notes
 
-[Published stable](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0) on 2026-12-12.
+Historical record of the 2026-12-12 build, withdrawn on 2026-12-20. Use the [current release notes](V170_RELEASE_NOTES.md)
+and [deployment guide](VB161F_DEPLOYMENT.md) for new installations.
 Application, MCP and Python package versions are `2.0.0`. The [release ledger](RELEASE_CHECKLIST.md#v200-published-image-verification)
 records exact-source CI, publication and independent verification of the linux/amd64 image.
 The stable smoke covered readiness, REST reads and read-only MCP HTTP. Migration, rollback

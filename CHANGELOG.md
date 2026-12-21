@@ -6,39 +6,18 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
-### v1.7.0
+## [1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) - 2026-12-20
 
-- Resume one active 1.x line. Retain the administrator library, managed workspaces,
-  REST and MCP interfaces, local semantic search and storage checks delivered in v2.0.0.
-- Add Windows Lightweight and shared Desktop MCP profiles with optional local semantic
-  search on Desktop. The unsigned installer remains internal.
-- **v1.6.0 requires supervised migration.** An image swap with the existing catalog
-  settings left the service live but unable to read notes. See the [release notes](docs/V170_RELEASE_NOTES.md)
-  and [qualification limits](docs/RELEASE_CHECKLIST.md#v170-development).
-
-## [2.0.0] - 2026-12-12
-
-Published and [independently verified](docs/RELEASE_CHECKLIST.md#v200-published-image-verification).
-
-- Consolidated the workspace runtime and web library, added local administrator access
-  and managed settings, and expanded MCP reading and editing since v1.6.0.
-- Retained the reviewed ZFS correction from unpublished RC2. Only version metadata
-  changed in production since that candidate. Read the [migration instructions and
-  unverified TrueNAS scenarios](docs/V200_RELEASE_NOTES.md) before upgrading.
-
-## [2.0.0-rc.2] (local preparation)
-
-- Added descriptor-based Linux ZFS directory confirmation for systems without filesystem UUID support.
-  Existing approvals remain exact. See [limitations and appliance preflight](docs/V200_RC2.md).
-- The [TrueNAS owner probe](docs/evidence/vb-161g3/README.md) passed after the probe
-  learned to verify the reviewed image across Docker stores. Both ZFS receipts survived
-  container restart and recreation. Reboot and installed app qualification remain open.
-
-## [2.0.0-rc.1]
-
-- Consolidated workspace runtime, administrator library, managed settings and storage verification.
-- Added Web Clipper handoff, batch MCP reads, section updates and authorized MCP capture since 1.6.
-- Review [migration prerequisites and rollback](docs/V200_RC1.md) before starting this source.
+- Manage workspaces, administrator sign-in and machine permissions from the Dashboard.
+- Review Web Clipper submissions, read batches of notes through MCP, and grant
+  access to capture and guarded section edits.
+- Verify storage on startup, including Linux ZFS directory identities.
+- Use Windows Lightweight or shared Desktop profiles for read-only local MCP.
+  Desktop supports optional local semantic search. The unsigned installer remains internal.
+- **Upgrading from v1.6.0 requires operator action.** An image-only update with
+  the existing TrueNAS catalog settings left note reads unavailable. Review the
+  [migration instructions](docs/V170_RELEASE_NOTES.md#upgrade-and-rollback)
+  and [qualification limits](docs/RELEASE_CHECKLIST.md#truenas-publication-gate).
 
 ## [1.6.0]
 

@@ -1,6 +1,6 @@
 # VaultBridge v1.6.0 release preparation
 
-> Historical preparation record. For current setup see [v2.0.0](V200_RELEASE_NOTES.md).
+> Historical preparation record. For current setup see [v1.7.0](V170_RELEASE_NOTES.md).
 
 The candidate adds a Dashboard for opt-in named Knowledge Spaces. It delivers readable-space
 selection and index status, scoped Browse, a raw Markdown reader, federated Search with coverage,

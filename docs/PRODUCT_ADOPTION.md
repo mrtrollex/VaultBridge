@@ -7,7 +7,7 @@
 
 ## VB-162A — User Journey Audit
 
-13 December 2026 · v2.0.0 · The audit through **Upgrade costs** describes the
+13 December 2026 · The audit through **Upgrade costs** describes the
 original guide before VB-162C. Its estimates and observations remain historical.
 
 **The biggest likely stop is before the first search.** The three-item [README quick start](../README.md#quick-start)
@@ -103,7 +103,7 @@ and prior grant ceilings. Select the actual upgrade baseline only when initializ
 store for a genuine upgrade. Preserve existing state and its matching latest continuity record.
 Rollback must retain subsequent Markdown changes. Mixing these branches into first run can
 obscure a destructive mistake. C should route upgrades directly to the
-[existing recovery contract](V200_RELEASE_NOTES.md#upgrade-and-recovery) with no duplicate
+[recovery instructions](V170_RELEASE_NOTES.md#upgrade-and-rollback) with no duplicate
 procedure or reduced checks (Small). Exclude upgrades from fresh-install counts.
 
 ## Installation results
@@ -167,7 +167,7 @@ the second. The timing difference cannot be attributed to the guide.
 
 - **Host and image.** Native WSL2 Ubuntu 26.04, kernel 6.18, Docker Engine 29.1.3,
   Compose 2.40.3, local ext4, Firefox 157 and network access were available.
-  After each pull, inspection of `ghcr.io/mrtrollex/vaultbridge:2.0.0` showed linux/amd64,
+  After each pull, inspection of the original walkthrough image showed linux/amd64,
   revision `4065c83285bc08e50cced9d155b716a21279f090` and the [published index](RELEASE_CHECKLIST.md#v200-published-image-verification)
   `sha256:831c549773e2acb7be660cfad993fbff10a75a9796c4642eb342bc4bb62f6152`.
 - **Storage.** New directories, empty index and separate state and continuity binds
@@ -194,8 +194,8 @@ the second. The timing difference cannot be attributed to the guide.
 
 **Resolved.** The [image check](VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https)
 previously inspected the fixed tag even when Compose used a digest pin. It now inspects
-the image that Compose resolves for `obsidian-api`. With the tagged v2.0.0 Compose
-files and Compose 2.40.3 on WSL, both `:2.0.0` and the published `@sha256:` pin
+the image that Compose resolves for `obsidian-api`. With the original Compose
+files and Compose 2.40.3 on WSL, both the version tag and the published `@sha256:` pin
 resolved to their respective configured references. The documented command returned
 `linux/amd64` and the [published OCI index digest](RELEASE_CHECKLIST.md#v200-published-image-verification)
 for both. This check used the local image without repeating either installation.
@@ -220,7 +220,7 @@ retention observations.
 
 **VB-162D · 13 December 2026 · 1/1 technical answer attempts passed.**
 [Codex CLI 0.177.3 on Windows](MCP.md#verify-a-decision-with-codex-cli) retrieved the
-[unchanged note](#decision-note) from VaultBridge 2.0.0 over Streamable HTTP.
+[unchanged note](#decision-note) from the [walkthrough build](#installation-results) over Streamable HTTP.
 No independent users participated. Other clients, repeatability across models,
 demand, conversion and retention remain unverified.
 
@@ -372,7 +372,7 @@ D also needed a compatible authenticated client and separate machine credentials
 The [image selection correction](#vb-162c-review-disposition) is resolved. No run
 needed weaker controls.
 
-**Reproducibility is narrow.** All three runs opened the note using the same published v2.0.0
+**Reproducibility is narrow.** All three runs opened the note using the same December 13 walkthrough
 image, WSL2 Linux/amd64 with ext4, one default workspace and one synthetic note.
 Only D used Windows Codex CLI 0.177.3. Literal search and a full read supported
 the decision, reason and exact path. One answer cannot establish repeatability
@@ -463,7 +463,7 @@ No publication or deployment occurred in F.
 ### Paths to first use
 
 From [Quick start](../README.md#quick-start) or **Check requirements** on the
-product page, follow the [v2.0.0 deployment guide](VB161F_DEPLOYMENT.md) to open
+product page, follow the [deployment guide](VB161F_DEPLOYMENT.md) to open
 the sample note, then the [MCP walkthrough](MCP.md#verify-a-decision-with-codex-cli)
 to check the answer. Both drafts explain the hosting requirements and potential
 disclosure of the question, paths, excerpts and full notes before those steps.
@@ -488,7 +488,7 @@ disposable test vault. Keep their original context distinct from the Lantern run
   destination before saving. This requires a writable inbox.
 
 The current page retains its labeled v1.6.0 and canary images. Neither depicts
-the v2.0.0 walkthrough.
+the original walkthrough.
 
 ## Discovery and distribution
 
