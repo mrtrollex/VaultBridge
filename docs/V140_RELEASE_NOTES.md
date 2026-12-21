@@ -1,7 +1,6 @@
 # VaultBridge v1.4.0
 
-> Historical v1.4.0 material. Dated statements below retain their original context;
-> current stable is v1.5.0. Use the [current release ledger](RELEASE_CHECKLIST.md#v150-release-evidence).
+> Historical v1.4.0 material. For the current stable release see the [release ledger](RELEASE_CHECKLIST.md).
 > Plans/procedures here do not authorize recreating published release identities.
 
 Published on 2026-10-10 from `16488735e7a19a6283707a1b6995249432916ca8`;

@@ -14,18 +14,16 @@ Legend:
 
 ## Current-work entry point
 
-Updated 2026-12-20. The [release ledger](docs/RELEASE_CHECKLIST.md#v200-published-image-verification)
-records stable image verification. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
+Updated 2026-12-20. The [release ledger](docs/RELEASE_CHECKLIST.md#v170-publication)
+records the stable v1.7.0 image. [PROJECT_STATE.md](PROJECT_STATE.md) summarizes current limits.
 
 | Work class | Current boundary / where to start |
 | --- | --- |
 | VB-164G — Physical TrueNAS | Owner accepted the [fresh YAML Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification) on 25.10.8. |
-| VB-164C — Release preparation | [v1.7.0 is blocked](docs/RELEASE_CHECKLIST.md#truenas-publication-gate) pending installed Community App upgrade and rollback qualification. Complete the release before Windows Dashboard work. |
+| VB-164I–J — Stable release | [v1.7.0](docs/V170_RELEASE_NOTES.md) is published. [Installed Community upgrade and rollback](docs/RELEASE_CHECKLIST.md#truenas-publication-gate) remain unverified. |
 | VB-165 — Future onboarding work | [Owner feedback](#vb-165-onboarding-feedback) from the physical installation. |
-| VB-164B — Return to 1.x | [v1.7.0](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering) is the only development target. Preserve all features and storage contracts. [Distribution changes](docs/V200_WITHDRAWAL.md) are deferred. |
 | Current focus | [Product adoption](#product-adoption) takes priority over feature expansion. C, D and H merged. VB-162F is ready for owner review. |
-| Completed in v2.0.0 | [VB-161A–F](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
-| Release completed | [VB-161G](#vb-161g--migration-qualification-and-v20-release-preparation) concluded under the owner exception. [v2.0.0](docs/V200_RELEASE_NOTES.md) was published and independently verified. |
+| Completed | [VB-161](#vaultbridge-v20-product-consolidation) delivered the unified runtime, account, managed configuration, web application and deployment consolidation. |
 | Also shipped | VB-156E release work, VB-158 Web Clipper, VB-159 MCP capture, VB-160 batch reads and VB-033 section editing. |
 | Blocked on external/operator evidence | VB-082 remains partial. Edit App persistence, host reboot, generated-catalog upgrade, rollback/recovery and ixVolume retain/remove need authorized disposable TrueNAS evidence. |
 | Separate downstream delivery | VB-106 package-source MCP fields and legacy migration preparation exist; upstream form delivery and lifecycle validation remain separate. Refresh upstream before any delivery task. |

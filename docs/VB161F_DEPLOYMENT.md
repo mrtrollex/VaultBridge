@@ -1,4 +1,4 @@
-# VaultBridge v2.0.0 deployment and migration
+# VaultBridge v1.7.0 deployment and migration
 
 **Find a decision in your Obsidian vault and check the original Markdown.** This fresh
 install is for people comfortable running Docker Compose and an HTTPS proxy. Start with
@@ -24,16 +24,19 @@ preserve the existing configuration and data.
 ### 1. Select the published image
 
 For a fresh install, put `docker-compose.yml` and `.env.example` from the
-[v2.0.0 tag](https://github.com/mrtrollex/VaultBridge/tree/v2.0.0) in a private directory
+[v1.7.0 tag](https://github.com/mrtrollex/VaultBridge/tree/v1.7.0) in a private directory
 outside all five mounts. Work there throughout. Replace `build: .` under `obsidian-api`
 with this line, keeping its indentation.
 
 ```yaml
-    image: ghcr.io/mrtrollex/vaultbridge:2.0.0
+    image: ghcr.io/mrtrollex/vaultbridge:1.7.0
 ```
 
-For an immutable pin replace `:2.0.0` with `@sha256:` and the
-[verified OCI index digest](RELEASE_CHECKLIST.md#v200-published-image-verification).
+To pin the [published OCI index](RELEASE_CHECKLIST.md#v170-publication), use this line instead.
+
+```yaml
+    image: ghcr.io/mrtrollex/vaultbridge@sha256:fbc6093d5af96f1628b2b5215d43057ecf709da8b9508498c89c8eca9d76794a
+```
 
 ### 2. Prepare five separate host directories
 
@@ -136,7 +139,7 @@ docker compose run --rm -T obsidian-api python -m app.core.storage_identity --mo
 ```
 
 Inspect the **entire** JSON. Require both exact paths, type `mounted` and each
-`identity[0]` equal to `linux-filesystem` or [`linux-zfs`](V200_RC2.md). Stop on
+`identity[0]` equal to `linux-filesystem` or [`linux-zfs`](VB161B_STORAGE.md#record-confirmed-directories). Stop on
 any discrepancy or [mount-bound identity](#mount-bound-identities). Only after explicit
 approval install the reviewed file as `storage.json` in the verified operator directory.
 For example, when the operator and service share the file owner and the container
@@ -222,9 +225,9 @@ configuration, secrets, ports, ACLs, mount sources, read-only flags, proxy confi
 workspace IDs and paths. Keep these records private. Back up Markdown, indexes before
 startup sync, configuration, application state and its independent latest continuity record.
 Verify that the backups are readable and that you can restore the old configuration and
-image. Do not start v2.0.0 against the only copy of your data.
+image. Do not start v1.7.0 against the only copy of your data.
 
-Follow [upgrade and recovery](V200_RELEASE_NOTES.md#upgrade-and-recovery). Use the
+Follow [upgrade and rollback](V170_RELEASE_NOTES.md#upgrade-and-rollback). Use the
 tagged deployment files and image in step 1. For a source build keep `build: .` in the
 tagged checkout and use `docker compose build` instead of pulling.
 
@@ -314,7 +317,10 @@ protected read of known Markdown in each workspace. Liveness alone proves no sto
 
 ## TrueNAS
 
-Installed TrueNAS upgrades and rollback remain unverified.
+The owner tested a [fresh read-only YAML Custom App](RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
+using a candidate on TrueNAS 25.10.8. Keep existing Community installations on the pinned
+v1.6.0 image. An image-only update failed, and installed Community upgrades and
+rollback remain unverified.
 
 For a Custom App adapt `compose.truenas.yml` and `.env.truenas.example`. Supply the
 environment through the host deployment tool, replace local build instructions with the
@@ -350,7 +356,7 @@ latest trusted seal and run
 If either component is unavailable, preserve the remaining files and keep the service stopped.
 
 To roll back, stop all writers and snapshot the current Markdown including new captures,
-edits and promotion artifacts. Preserve v2.0.0 state, continuity and indexes separately.
+edits and promotion artifacts. Preserve v1.7.0 state, continuity and indexes separately.
 Restore the verified prior image digest, settings, mounts, keys and compatible index backup.
 Keep current Markdown in place or reconcile every post-upgrade change into a verified copy
 before reconnecting it. Never revert the whole vault dataset to the pre-upgrade snapshot.

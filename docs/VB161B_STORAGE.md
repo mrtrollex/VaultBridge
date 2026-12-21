@@ -34,7 +34,7 @@ before use and leaves an unverified workspace unavailable. The same confirmation
    rewrite the confirmation or create identity markers in mounted storage.
 
 Linux uses directory identity and birth time together with a kernel filesystem UUID where available. When the kernel
-cannot supply a filesystem UUID, supported [Linux ZFS](V200_RC2.md) directories use the filesystem ID,
+cannot supply a filesystem UUID, supported Linux ZFS directories use the filesystem ID,
 inode and birth time. Other fallback receipts bind to the current boot and unique mount identity. A restart of
 the application can reuse an identity that still verifies. Storage presented with a changed identity needs the same
 independent verification before a new confirmation. Linux needs a kernel that supplies unique `statx` mount IDs.

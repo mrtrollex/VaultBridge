@@ -9,7 +9,7 @@ VaultBridge exposes a deliberately small API over an Obsidian Markdown vault. It
 This is the current ownership/compatibility reference. Detailed lifecycle sections retain slice IDs
 as provenance; their internal/private constructors do not mean public named mode is unavailable.
 [ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md) continues to govern the
-architecture shipped in v2.0.0 and retained for v1.7.0 development. One runtime
+architecture of v1.7.0. One runtime
 serves default and explicit workspaces. The [administrator application](docs/DASHBOARD.md)
 replaces both Dashboard shells, browser key unlock and recurring capture grants.
 
@@ -95,11 +95,9 @@ build that same file and distribute a versioned image as
 runtime configuration, mounts, API behavior, or semantic-index compatibility. VB-054 publishes only
 the GitHub-hosted runner's normal Linux architecture. Multi-architecture manifests remain VB-055.
 
-Docker sets Hugging Face's dedicated `HF_HOME` inside the existing writable semantic-data location:
-`/vault/.obsidian-chatgpt-data/huggingface` for generic Compose and `/data/huggingface` for TrueNAS.
-The image default is `/data/huggingface`, prepared for UID/GID 568. Compose retains its existing
-non-root runtime identities and overrides the path where the generic deployment uses arbitrary
-`PUID:PGID`. The cache is derived model data and never shares a note-content path.
+Both Compose files set `HF_HOME` to `/data/huggingface` on the writable semantic-data mount.
+The image defaults to UID/GID 568. Generic Compose uses `PUID:PGID`.
+For an existing nested index, [preserve its paths during migration](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
 
 ### Current implementation modules
 

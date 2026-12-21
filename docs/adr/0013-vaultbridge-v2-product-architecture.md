@@ -1,6 +1,6 @@
 # ADR 0013 — VaultBridge v2.0 product architecture
 
-- **Status:** Accepted. Amended 2026-12-12 for v2.0.0 stable preparation and 2026-12-16 for [release numbering](#vb-164b-release-numbering).
+- **Status:** Accepted. Amended 2026-12-12 for v2.0.0 stable preparation, 2026-12-16 for [release numbering](#vb-164b-release-numbering) and 2026-12-20 for [v1.7.0 publication](#owner-exception-for-v170).
 - **Date:** 2026-12-09
 - **Authority:** Owner decisions in VB-161A and VB-164B (release numbering).
 - **Source baseline:** `origin/main` at `82776688ac6bb015ae1eac6813573711cb59019f`. The shipped `v1.6.0` and this development baseline are separate compatibility fixtures. The standalone [product website](https://github.com/mrtrollex/VaultBridge/tree/82776688ac6bb015ae1eac6813573711cb59019f/website) is outside the bundled application.
@@ -62,6 +62,18 @@ changes require separate decisions.
 On 2026-12-16 the owner superseded the decision to skip v1.7.0. Discontinue 2.x
 development and target v1.7.0 on one active 1.x line. Retain the implementation,
 including the storage and migration requirements above and the [Windows profiles](0014-windows-desktop-owner.md).
-The v2.0.0 qualification exception applies only to that release. Compatibility with an
-unchanged v1.6.0 installation remains unverified. [Withdrawal](../V200_WITHDRAWAL.md)
-requires a separate release decision.
+The earlier qualification exception applied only to that release. At the time,
+compatibility with unchanged v1.6.0 installations was unverified. The owner
+subsequently approved [withdrawal](../V200_WITHDRAWAL.md) on 2026-12-20.
+
+## Owner exception for v1.7.0
+
+On 2026-12-20 the owner accepted the risk of publishing the stable image and
+moving the `1` and `latest` aliases without an installed Community upgrade and
+rollback test or a confirmed package-specific Renovate hold. This exception
+applies only to [v1.7.0 publication](../RELEASE_CHECKLIST.md#v170-publication).
+A Renovate proposal remains possible. The decision confers no Community
+upgrade support. Keep the existing catalog deployment on its pinned image.
+
+The fresh Custom App test used a candidate on TrueNAS 25.10.8. The installed
+Community upgrade and rollback remain separate, outstanding qualifications.

@@ -8,7 +8,7 @@ See [workspace scope and lifecycle](KNOWLEDGE_SPACES.md#mcp-transports).
 ## Verify a decision with Codex CLI
 
 This [technical walkthrough](PRODUCT_ADOPTION.md#ai-integration-results) used Windows
-Codex CLI 0.177.3 and VaultBridge 2.0.0 on native WSL Docker. Use only the
+Codex CLI 0.177.3 and an earlier VaultBridge build on native WSL Docker. Use only the
 [synthetic note](PRODUCT_ADOPTION.md#decision-note). Embeddings stay local, but the
 hosted model receives the question and tool results, including paths, snippets and
 potentially full notes. Keep diagnostic output private. An ephemeral session does

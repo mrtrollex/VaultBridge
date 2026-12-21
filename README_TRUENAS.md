@@ -4,27 +4,27 @@
 
 # VaultBridge on TrueNAS SCALE
 
-For **v2.0.0**, read the [migration and recovery requirements](docs/V200_RELEASE_NOTES.md)
-and [TrueNAS deployment guidance](docs/VB161F_DEPLOYMENT.md#truenas). The verified GHCR image
-does not establish catalog availability or installed compatibility. The RC2 ZFS probe covered
-container restart and recreation only. Installed Custom App and Community App upgrades, rollback,
-reboot and pool import remain unverified.
-
-For **v1.7.0**, the owner [accepted a fresh YAML Custom App on physical TrueNAS 25.10.8](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification).
-The installed Community App upgrade and rollback remain unverified.
+For **v1.7.0**, follow the [Custom App deployment guide](docs/VB161F_DEPLOYMENT.md#truenas).
+A [fresh read-only installation via YAML](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
+of a candidate build passed on physical TrueNAS 25.10.8. The owner verified
+storage, restart, sign-in, search, REST and MCP. Installed Community App upgrade
+and rollback, appliance reboot and pool import remain unverified.
 
 **Do not accept an image-only update from v1.6.0 to v1.7.0.** In a
-[Docker rehearsal of the catalog configuration](docs/RELEASE_CHECKLIST.md#v170-development),
+[Docker rehearsal of the catalog configuration](docs/RELEASE_CHECKLIST.md#v160-upgrade-and-rollback),
 liveness passed while readiness and authenticated reads returned 503. Keep the existing
-pin until a supervised migration is available for your installation. Renovate can propose
-an image bump independently of form migration and [installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md).
-Do not open a version-only upstream PR.
+v1.6.0 image pinned until a supervised migration is available for your installation.
+
+The [Community package 1.0.17](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
+published on 2026-12-21 selects v1.7.0 but still mounts only `/vault` and `/data`.
+It lacks `/state`, `/continuity` and `/operator`. Use the Custom App guide above
+for a fresh v1.7.0 installation. [Installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
+remain outstanding.
 
 ## Earlier releases
 
 The remaining instructions and package snapshots describe releases through v1.6.0.
-Do not use their mount, browser authentication or startup procedures for v2.0.0 or
-the v1.7.0 development tree.
+Do not use their mount, browser authentication or startup procedures for v1.7.0.
 
 > **Upstream source snapshot (2026-11-19):** package `1.0.12` selects app `1.4.0`
 > at commit `8fd9c079ad13e823d4bd274655deabdbb6d7d97c`. Dedicated MCP form fields remain absent.
@@ -155,7 +155,7 @@ The vault directory can already contain an Obsidian vault. Do not copy VaultBrid
 Install the source at the compatibility path. If Git is intentionally available on the NAS:
 
 ```bash
-git clone https://github.com/mrtrollex/VaultBridge.git \
+git clone --branch v1.6.0 https://github.com/mrtrollex/VaultBridge.git \
   /mnt/Apps/AppsData/ObsidianChatGPT
 cd /mnt/Apps/AppsData/ObsidianChatGPT
 ```

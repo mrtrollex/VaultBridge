@@ -1,8 +1,7 @@
 # VaultBridge release checklist
 
-This is the durable release checklist and historical completed release evidence for VaultBridge. VB-056 established the original
-`v1.0.0` audit, and each later release adds its own immutable record without replacing earlier tags,
-GitHub Releases, or artifact evidence.
+This checklist records the evidence for each release since the VB-056 audit of
+`v1.0.0`. Historical entries describe what was available at the time.
 
 ## Durable release checks
 
@@ -16,30 +15,65 @@ Never reuse a published tag; historical procedures below do not authorize repeat
 Renovate can propose catalog image changes automatically. Form migration, catalog acceptance and
 installed lifecycle proof are separate work. A failed or unavailable required gate remains open.
 
-## v1.7.0 development
+<a id="v170-development"></a>
 
-**2026-12-20 · RELEASE BLOCKED.** The owner accepted the [physical Custom App
-installation](#vb-164g-physical-truenas-qualification). The [installed Community
-App upgrade and rollback](#truenas-publication-gate) remain unverified.
+## v1.7.0 publication
 
-**VB-164C · 2026-12-17.** The previous catalog configuration
-passes liveness but loses access after an image swap. Hold publication and
-[withdrawal](V200_WITHDRAWAL.md). See the [prepared release notes](V170_RELEASE_NOTES.md).
+**Published 2026-12-20 at 11:51:47 UTC.** [VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0)
+is GitHub's latest stable release. The annotated tag `3fc9ce87ca2a14cc7da58406f60064283db2943b` points to
+[`356ef08d84b7abe8e7b841360e7f508794da7d4f`](https://github.com/mrtrollex/VaultBridge/commit/356ef08d84b7abe8e7b841360e7f508794da7d4f).
+[Main CI](https://github.com/mrtrollex/VaultBridge/actions/runs/50619741053) passed Python,
+Dashboard E2E and Docker. [Publication](https://github.com/mrtrollex/VaultBridge/actions/runs/50621460800)
+verified the source, built and published the image and updated the stable aliases.
+There are no installer assets.
+
+| GHCR object | Digest |
+| --- | --- |
+| Index for `1.7.0`, `1.7`, `1` and `latest` | `sha256:fbc6093d5af96f1628b2b5215d43057ecf709da8b9508498c89c8eca9d76794a` |
+| linux/amd64 manifest | `sha256:998cd4d697fe95d8c83189676ad8e66d4b6a42696c46e2339bbd47def8d4666a` |
+| Configuration | `sha256:27af943b5f73fd74cbce426fd09ba1ea6137e0cd3daf1744ee60a5ffdae4b3b0` |
+
+The owner verified public tag resolution after publication.
+The [release exception](adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v170)
+applies only to this publication. Keep the existing Community package pinned
+until its [upgrade and rollback](#truenas-publication-gate) are qualified.
+
+### Published image verification
+
+**VB-164J · 2026-12-21.** Anonymous GHCR reads verified all three digests and
+the four tags above. `1.6.0` and `1.6` retained their [previous digest](#tag-readback).
+Docker matched all ten ordered layer DiffIDs, user `568:568` and OCI labels
+(`https://github.com/mrtrollex/VaultBridge`, release commit, `v1.7.0` and MIT).
+
+All three scripts passed against `ghcr.io/mrtrollex/vaultbridge` pinned to the
+index digest above on Ubuntu 26.04 WSL2, native Docker 29.1.3, linux/amd64.
+They used synthetic notes and disposable ext4 storage.
+
+- `verify_release_image.py` passed the anonymous pull, revision and runtime
+  version `1.7.0` checks, readiness, REST access and denial, literal search,
+  MiniLM-L12-v2 semantic ranking, stopped-service CLI, restart, index reuse,
+  unchanged Markdown and log checks.
+- `verify_named_image.py` passed workspace isolation, REST, MCP HTTP and stdio,
+  CLI profiles and persistence with semantics disabled. It did not exercise the
+  named model, index or watcher.
+- `smoke_mcp_http.py` passed disabled, read-only and write-enabled checks,
+  including authentication, Host and Origin rejection, guarded edits and file readback.
+
+Final inspection found no test containers, volumes, network or temporary roots.
+The image remains cached. The [migration and rollback rehearsals](#v160-upgrade-and-rollback)
+and [physical Custom App test](#vb-164g-physical-truenas-qualification) below
+used candidates. Neither was repeated on the published image.
 
 ### Source and local qualification
 
 [VB-164B merged](https://github.com/mrtrollex/VaultBridge/pull/196) at
 `7171d1ed58a999a558ab1d0a82f64a469e05cab7`. Its [main CI](https://github.com/mrtrollex/VaultBridge/actions/runs/49993446909)
 passed python, dashboard-e2e and docker. Package metadata, FastAPI and MCP product
-versions agree on `1.7.0`. Protocol versions are unchanged. CI on the eventual
-reviewed release SHA and explicit owner approval remain required.
+versions agree on `1.7.0`. Protocol versions are unchanged.
 
-GitHub Latest was v2.0.0 (release 479722251). Anonymous reads of all 26 GHCR
-tags confirmed the [recorded pointers](#tag-readback) for `1.6.0`, `1.6`, `1`,
-`2.0.0-rc.1`, `2.0.0`, `2.0`, `2` and `latest`. No v1.7.0 release, Git tag,
-`1.7.0` image or `1.7` alias existed. The [runbook](V200_WITHDRAWAL.md) passed
-a simulated publication and stopped on failed CI, stale Latest, alias drift
-and concurrent edits to the old release. No remote writes were made.
+**2026-12-17 · Candidate rehearsal.** Anonymous reads of all 26 GHCR tags confirmed
+the [then-current pointers](#tag-readback). The [simulated publication](V200_WITHDRAWAL.md)
+stopped on failed CI, stale Latest, alias drift and concurrent edits. It made no remote changes.
 
 - Ubuntu WSL2, native Docker 29.1.3, linux/amd64. Built the root Dockerfile from
   the commit's Git archive of Docker inputs. Local image ID
@@ -47,7 +81,7 @@ and concurrent edits to the old release. No remote writes were made.
   user `568:568`. Both `verify_release_image.py` and `verify_named_image.py` passed
   in local mode, including REST, CLI, authorization, restart, named isolation,
   MCP stdio and HTTP. `smoke_mcp_http.py` passed read-only and write-enabled checks.
-  Published image identity and verification remain pending.
+  These checks ran in local mode before the stable build.
 - Focused Windows 11 x64 / Python 3.12.13 tests passed 279 cases, including all
   156 Windows cases for setup, connections, Desktop, named pipes and watching.
   One symlink privilege skip passed under WSL. Focused WSL / Python 3.12.15
@@ -84,7 +118,7 @@ and v1.6.0 settings and image, and retained current Markdown. Both rollbacks ind
 one addition, reused two, preserved all three file hashes and passed SQLite integrity,
 access, denial and ranking checks. Containers exited cleanly and fixtures were removed.
 
-Separately, a managed installation imported under the [published v2.0.0 digest](#v200-published-image-verification)
+Separately, a managed installation imported under the [earlier image digest](#v200-published-image-verification)
 reopened on this candidate with its state, continuity, receipt and settings unchanged.
 Both keys, MCP reads, index reuse, administrator session and capture passed. These
 VB-164C checks cover synthetic Docker storage only. No live proxy, ZFS or appliance was tested.
@@ -131,25 +165,29 @@ checks only liveness and supplies neither a storage receipt for the two mounts
 nor persistent state, continuity, HTTPS origin or proxy trust by default.
 [Renovate](https://github.com/truenas/apps/blob/7d23f9b00c541a0240dacb25b15d6bab98c701b9/.github/renovate-config.js#L27-L114)
 can group the exact `1.7.0` tag and digest as a minor update, as with the
-[previous minor bump](https://github.com/truenas/apps/pull/6844). The
-[closed 2.x proposal](https://github.com/truenas/apps/pull/6912#issuecomment-7707800884)
-excludes 2.x only. Holding `latest` or `1` alone cannot protect the catalog.
-A proposal, merge, catalog publication and appliance update are separate events.
+[previous minor bump](https://github.com/truenas/apps/pull/6844). A proposed
+image bump, merge, catalog publication and appliance upgrade are separate events.
 
-Before exposing the stable tag, obtain and verify a package-specific upstream
-Renovate hold (`enabled: false` for Docker package `ghcr.io/mrtrollex/vaultbridge`)
-and exclude any pending bump. A migration-capable package that replaces the
-unsafe update path would also resolve this automation risk.
-Keep the current pin while blocked. Qualify the required installed upgrade and
-rollback under [ADR 0013](adr/0013-vaultbridge-v2-product-architecture.md#web-application-and-release)
-before promotion. The v2.0.0 exception does not transfer. A hold alone cannot
-close that gate. No upstream change, catalog acceptance or Community App deployment is claimed.
+The owner authorized publication without a confirmed Renovate hold and accepted
+the possibility of an automated proposal.
+
+**2026-12-21 · Community catalog update.** TrueNAS merged [Renovate PR #7004](https://github.com/truenas/apps/pull/7004)
+and published [package 1.0.17](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/app_versions.json).
+Its [image pin](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/ix_values.yaml)
+matches the v1.7.0 index above. The [deployment template](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/templates/docker-compose.yaml)
+still mounts only `/vault` and `/data` and checks only `/health/live`. This public
+package differs from the experimental 1.0.17 used in the migration rehearsal.
+Verify an installed supervised migration and rollback before recommending a
+Community upgrade.
 
 ## v2.0.0 published image verification
 
-**RELEASE VERIFIED · 2026-12-12 UTC.** [GitHub's latest stable release](https://github.com/mrtrollex/VaultBridge/releases/tag/v2.0.0)
-was published at 18:26:17 UTC. Its description retains the earlier preparation wording.
-The annotated tag peels to `4065c83285bc08e50cced9d155b716a21279f090`, with the same
+**Historical verification · 2026-12-12 UTC.** The following record describes the
+images and tags as observed at publication. The owner retired the release, its tags
+and the associated stable and candidate images on 2026-12-20. Use the [current deployment guide](VB161F_DEPLOYMENT.md).
+The original release was published at 18:26:17 UTC. The [archived changelog](https://github.com/mrtrollex/VaultBridge/blob/356ef08d84b7abe8e7b841360e7f508794da7d4f/CHANGELOG.md)
+retains the original stable and candidate entries.
+The annotated tag pointed to `4065c83285bc08e50cced9d155b716a21279f090`, with the same
 tree as reviewed checkout `258bb0055f79813b5d40e222a5ade8918f13258f`.
 [CI](https://github.com/mrtrollex/VaultBridge/actions/runs/49009712239) passed python,
 dashboard-e2e and docker. [Publication](https://github.com/mrtrollex/VaultBridge/actions/runs/49009921002)

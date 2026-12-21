@@ -1,13 +1,13 @@
 # Docker setup and operations
 
-For **v2.0.0**, follow [Docker installation, upgrade and rollback](VB161F_DEPLOYMENT.md)
+For **v1.7.0**, follow [Docker installation, upgrade and rollback](VB161F_DEPLOYMENT.md)
 for both the published image and tagged source build. See [TrueNAS compatibility](../README_TRUENAS.md)
 for appliance limits.
 
 ## Earlier releases
 
 The remaining sections describe older releases through v1.6.0. Do not use their browser
-authentication, storage layout or startup commands for v2.0.0 or the v1.7.0 development tree.
+authentication, storage layout or startup commands for v1.7.0.
 
 ## Quick start
 

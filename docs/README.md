@@ -1,8 +1,7 @@
 # Documentation
 
-Start with the [product README](../README.md). [Development targets v1.7.0](../PROJECT_STATE.md).
-For the [published v2.0.0 image](V200_RELEASE_NOTES.md),
-use [administrator deployment and migration](VB161F_DEPLOYMENT.md).
+Start with the [product README](../README.md). For [VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0),
+see [installation and migration](VB161F_DEPLOYMENT.md) and [current verification limits](../PROJECT_STATE.md#verification-boundaries).
 
 ## User and operator guides
 
@@ -39,7 +38,7 @@ retain original claims under a clear dated-context notice; they are not alternat
 Read [Contributing](../CONTRIBUTING.md), [development setup](../DEVELOPMENT.md) and the
 [Codex Playbook](CODEX_PLAYBOOK.md). The [maintainability audit](MAINTAINABILITY_AUDIT.md) records
 this cleanup's findings, bounded refactor candidates, evidence limitations and proposed next tasks.
-Release-specific [v2.0.0 notes](V200_RELEASE_NOTES.md) explain delivered behavior and recovery limits.
+Release-specific [v1.7.0 notes](V170_RELEASE_NOTES.md) explain delivered behavior and recovery limits.
 
 The root release-checklist and original-roadmap filenames remain navigation stubs for existing
 links. No documentation framework, generated site or frontend dependency is required.

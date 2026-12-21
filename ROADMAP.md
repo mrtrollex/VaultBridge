@@ -1,6 +1,6 @@
 # VaultBridge product roadmap
 
-Updated 2026-12-16 for the return to 1.x development.
+Updated 2026-12-20 for the stable v1.7.0 release.
 This is product direction, not authorization to implement a feature or publish a release.
 [BACKLOG.md](BACKLOG.md) owns task contracts and acceptance criteria.
 
@@ -15,18 +15,16 @@ cloud embedding service or infrastructure that costs more to operate than the va
 
 ## 2. Current stable baseline
 
-Development targets **v1.7.0** on a single 1.x line. [VB-164B](docs/adr/0013-vaultbridge-v2-product-architecture.md#vb-164b-release-numbering)
-discontinues 2.x development and retains the current implementation, including the
-[Windows work](docs/WINDOWS.md). Publication and [withdrawal of the v2.0.0 recommendation](docs/V200_WITHDRAWAL.md)
-remain pending.
-
-[v2.0.0](docs/V200_RELEASE_NOTES.md) shipped on 2026-12-12. VB-161A–G are complete under
-[ADR 0013](docs/adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v200).
-See [installation and migration](docs/VB161F_DEPLOYMENT.md) and [verification limits](PROJECT_STATE.md#verification-boundaries).
+[VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) shipped on 2026-12-20.
+See [installation and migration](docs/VB161F_DEPLOYMENT.md),
+[Windows profiles](docs/WINDOWS.md) and [verification limits](PROJECT_STATE.md#verification-boundaries).
+The [onboarding feedback](BACKLOG.md#vb-165-onboarding-feedback) records usability issues
+from a physical TrueNAS Custom App installation.
 
 <a id="3-delivered-capabilities-at-v160"></a>
+<a id="3-delivered-capabilities-at-v200"></a>
 
-## 3. Delivered capabilities at v2.0.0
+## 3. Delivered capabilities at v1.7.0
 
 | Capability | Shipped boundary |
 | --- | --- |
@@ -55,7 +53,7 @@ require separate authorization before execution.
 
 | Order | Task | Evidence sought |
 | --- | --- | --- |
-| 1 · Merged | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh v2.0.0 Compose install. |
+| 1 · Merged | VB-162C — Verified Installation and First Value | Find and open one synthetic note by literal search after a fresh Compose install in the original walkthrough. |
 | 2 · Merged | VB-162D — Verified AI Integration | Verify one real AI client's read-only MCP answer against that same note and path. |
 | 3 · Merged | VB-162H — Feedback and Adoption Review | Separate technical runs from voluntary independent feedback, including return for another real task. |
 | 4 · For owner review | VB-162F — Product Presentation | Draft website and GitHub guidance for owner review and check both paths to setup. |

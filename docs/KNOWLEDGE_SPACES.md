@@ -1,6 +1,6 @@
 # Named Knowledge Spaces
 
-Start with the [v2.0.0 deployment guide](VB161F_DEPLOYMENT.md). One runtime serves
+Start with the [deployment guide](VB161F_DEPLOYMENT.md). One runtime serves
 both the default vault and explicit workspaces. After activation, [managed settings](VB161D_MANAGED_SETTINGS.md)
 govern workspace configuration and machine grants.
 
@@ -41,7 +41,7 @@ authoritative, derived SQLite indexes remain independent, and embeddings stay lo
 
 ## Docker configuration
 
-The v2.0.0 Compose service passes through `KNOWLEDGE_SPACES_JSON`. Provide explicit
+The Compose service passes through `KNOWLEDGE_SPACES_JSON`. Provide explicit
 bind mounts for additional roots and indexes. Include each in [storage verification](VB161B_STORAGE.md)
 and retain the state, continuity and operator mounts from the [Compose guide](VB161F_DEPLOYMENT.md#compose-and-storage).
 
