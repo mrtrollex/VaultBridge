@@ -180,6 +180,22 @@ package differs from the experimental 1.0.17 used in the migration rehearsal.
 Verify an installed supervised migration and rollback before recommending a
 Community upgrade.
 
+**2026-12-22 · VB-164K owner report.** On TrueNAS 25.10.8, Community 1.0.17
+ran the published v1.7.0 image with one named `default` space and no storage
+approval. Inside the container, `/health/live` returned 200, `/health/ready`
+503 and `/ui/` 404. The report did not establish an authenticated post-upgrade
+read or rollback.
+
+Disposable Docker tests reproduced those responses. With the public two-mount
+template, a local prototype restored REST and previously enabled MCP HTTP on
+compatible synthetic indexes after one explicit approval of both mounts. It
+also limited tool discovery and calls to prior effective permissions. A storage
+receipt alone left `read_notes` callable in the read-only MCP control. Released
+v1.7.0 ignores the proposed environment setting. The Dashboard still requires
+[separate state, continuity and HTTPS setup](VB161F_DEPLOYMENT.md#before-changing-an-installation).
+Installed Community upgrade and rollback remain unverified. The v1.7.0
+publication exception does not extend to v1.7.1.
+
 ## v2.0.0 published image verification
 
 **Historical verification · 2026-12-12 UTC.** The following record describes the
