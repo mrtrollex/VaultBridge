@@ -47,6 +47,33 @@ setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
    authenticated reads with the existing clients. If verification fails,
    stop and recheck the original sources and index before any new approval.
 
+### Dashboard after machine recovery
+
+Community package 1.0.17 cannot provide the full Dashboard. Its
+[form](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/questions.yaml#L411-L453)
+offers **Additional Storage**, but the
+[published template](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/templates/docker-compose.yaml#L17-L25)
+attaches only the vault and index. An HTTPS proxy cannot supply the missing
+storage. The Community template in this repository differs from the published one.
+
+To rehearse the [managed upgrade](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation),
+stop writers and use a separate YAML Custom App with verified copies. Keep the
+original installation stopped and recoverable. [TrueNAS 25.10 conversion](https://cdn.truenas.com/docs/scale/25.10/scaleuireference/apps/#convert-to-custom-app)
+is permanent. The separate app requires operator-managed updates.
+
+Remove `V160_STORAGE_IDENTITY_JSON` entirely at cutover. Even an empty value
+selects machine recovery on the unreleased build. Set `APP_STATE_PATH=/state`
+and `APP_STATE_GUARD_PATH=/continuity` on separate private writable mounts.
+Keep continuity outside state rollback snapshots. Set
+`STORAGE_IDENTITY_FILE=/operator/storage.json` on a read-only mount after
+verifying and approving the copied vault and index. Configure
+`ACCOUNT_HTTPS_ORIGIN` and the trusted proxy peer at the same time.
+
+Preserve both keys, mount modes and prior permissions. Only for a v1.6.0
+profile that never had an account store, run
+`python -m app.account_admin initialize upgrade --previous v1.6.0`.
+Never initialize over missing or damaged administrator state.
+
 ## Earlier releases
 
 The remaining instructions and package snapshots describe releases through v1.6.0.
