@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -29,7 +30,13 @@ from app.services.vault import (
     VaultServiceError,
     VaultValidationError,
 )
-from app.services.workspace_settings import bootstrap_settings, complete_activation, select_configuration
+from app.services.workspace_settings import (
+    V160_APPROVAL,
+    bootstrap_settings,
+    complete_activation,
+    select_configuration,
+    v160_http_settings,
+)
 from app.ui.account import AccountUI
 
 APP_TITLE = "VaultBridge"
@@ -161,6 +168,13 @@ def create_app(
     settings: Settings | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
 ) -> FastAPI:
+    if settings is None and V160_APPROVAL in os.environ:
+        try:
+            approved = v160_http_settings(os.environ)
+            return _runtime_application(approved, rate_limiter, configuration_host=approved)
+        except Exception:
+            # Do not expose configuration validation inputs or retry another authority.
+            return _application(Settings(), None)
     host = bootstrap_settings(settings)
     try:
         return select_configuration(host, factory=lambda effective: _runtime_application(

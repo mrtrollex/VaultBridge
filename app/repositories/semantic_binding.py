@@ -160,7 +160,7 @@ def _verify_mount(check):
 
 
 def validate_binding(one, expected: ExpectedIndexBinding, *, charge_bytes=lambda size: None,
-                     allow_empty=False, allow_legacy=False):
+                     allow_empty=False, allow_legacy=False, require_legacy_schema=False):
     """Validate in the caller's transaction, with preflight before each payload.
 
     `one` owns cursor work, cancellation and optional VM accounting. Return True
@@ -168,9 +168,9 @@ def validate_binding(one, expected: ExpectedIndexBinding, *, charge_bytes=lambda
     Missing tables/columns and duplicate meta keys fail closed.
     """
     values = None
-    if allow_legacy:
-        if expected.space_id != "default":
-            raise IndexBindingUnavailableError
+    if allow_legacy and expected.space_id != "default":
+        raise IndexBindingUnavailableError
+    if allow_legacy and not require_legacy_schema:
         table = one("SELECT type FROM sqlite_master WHERE name='meta'")
         if table is None:
             return False  # Legacy initialization has no namespace metadata yet.
@@ -239,6 +239,9 @@ def validate_binding(one, expected: ExpectedIndexBinding, *, charge_bytes=lambda
         one(sql)
     if values is None:
         values = _binding_values(one, expected, charge_bytes)
+    if allow_legacy and values == [None, None, None]:
+        # A compatible legacy default has no namespace metadata to initialize.
+        return False
     if tuple(values) == expected.values:
         return False
     if allow_empty and values == [None, None, None] and one(

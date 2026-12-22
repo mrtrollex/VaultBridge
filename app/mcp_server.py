@@ -39,7 +39,7 @@ from app.mcp_read_notes import READ_NOTES_PARAMETERS, ReadNotesOutput, execute_r
 from app.read_execution import run_async_read, run_read
 from app.services.adapter_composition import validate_private_operations
 from app.services.knowledge_hygiene import KnowledgeHygieneError
-from app.services.knowledge_spaces import SpaceError, machine_tool
+from app.services.knowledge_spaces import DEFAULT_SPACE_ID, Dialect, SpaceError, machine_tool
 from app.services.note_writes import (
     clean_note_tags,
     clean_note_title,
@@ -227,6 +227,15 @@ T = TypeVar("T")
 
 
 class VaultBridgeMCPServer(MCPServer):
+    _hide_wikilink_tools = False
+
+    async def list_tools(self):
+        tools = await super().list_tools()
+        if self._hide_wikilink_tools:
+            # Keep dispatch intact for scoped authorization and input errors.
+            return [tool for tool in tools if tool.name not in {"note_links", "note_backlinks"}]
+        return tools
+
     async def run_stdio_async(self):
         # Keep the SDK's standard-stream claim/diversion/restore ownership; only
         # its line iterator gains validation before duplicate keys are dropped.
@@ -1160,6 +1169,9 @@ def _read_server(adapter, *, lifespan=None):
         tool.fn_metadata.output_schema = schema_union(tool.fn_metadata.output_schema, scoped_output)
 
     if adapter.transport == "streamable-http" and app_settings._machine_tools is not None:
+        if app_settings._v160_storage_receipts is not None:
+            dialects = app_settings._machine_permissions["mcp_dialects"].get(DEFAULT_SPACE_ID.value, ())
+            server._hide_wikilink_tools = Dialect.OBSIDIAN_WIKILINK not in dialects
         for tool in server._tool_manager.list_tools():
             if tool.name not in app_settings._machine_tools:
                 server._tool_manager.remove_tool(tool.name)
