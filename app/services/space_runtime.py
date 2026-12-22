@@ -20,6 +20,7 @@ from app.services.duplicate_candidates import DuplicateCandidateService
 from app.services.knowledge_hygiene import KnowledgeHygieneService
 from app.services.knowledge_query import KnowledgeQueryService
 from app.services.knowledge_spaces import (
+    DEFAULT_SPACE_ID,
     SpaceError,
     SpaceOwners,
     SpacePolicyResolver,
@@ -119,7 +120,8 @@ class _WorkspaceStorage:
 def _runtime_owners(definition, settings, resource, default_storage, storage_checks, *, bind_default=False):
     enabled = definition.policy.indexing == "enabled"
     default = definition.space_id.value == "default"
-    guard = _WorkspaceStorage(storage_checks, indexing=enabled) if storage_checks is not None else None
+    upgrade = settings._v160_storage_receipts is not None
+    guard = _WorkspaceStorage(storage_checks, indexing=enabled or upgrade) if storage_checks is not None else None
     root_check = guard.check_root if guard is not None else None
     data_check = storage_checks[1] if storage_checks is not None else None
 
@@ -153,6 +155,7 @@ def _runtime_owners(definition, settings, resource, default_storage, storage_che
             _storage_directory=storage,
             _default_binding=namespace if legacy else None,
             _preserve_existing=storage_checks is not None,
+            _require_legacy_schema=upgrade,
         ),
         shared_resource=resource,
         model_name=settings.semantic_model,
@@ -381,6 +384,15 @@ def compose_space_runtime(settings: Settings, *, verify_storage=False,
             except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
                 if checks is None:
                     raise
+        if settings._v160_storage_receipts is not None:
+            # Refuse the whole HTTP surface before starting a watcher or submitting sync.
+            owner = owners.get(DEFAULT_SPACE_ID)
+            if owner is None:
+                raise StorageUnavailableError
+            if owner._definition.policy.indexing == "enabled":
+                repository = owner.semantic.repository
+                repository.validate_expected_binding(allow_initialization=False)
+                repository.approve_index_writes(owner.semantic.index_signature)
         # The only finalization: registry has not escaped and NO binding has
         # been issued. From here onward neither map nor bundles are replaced.
         object.__setattr__(registry, "_owners", MappingProxyType(owners))

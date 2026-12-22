@@ -21,6 +21,32 @@ It lacks `/state`, `/continuity` and `/operator`. Use the Custom App guide above
 for a fresh v1.7.0 installation. [Installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
 remain outstanding.
 
+## Restoring Community machine access (unreleased)
+
+**Released v1.7.0 ignores `V160_STORAGE_IDENTITY_JSON`.** This procedure needs an
+image containing the change. Installed Community recovery and rollback remain
+unverified. It restores REST and previously enabled MCP HTTP for one implicit
+or explicit `default` space. The Dashboard still needs [separate account
+setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
+
+1. Stop writers. Retain the v1.6.0 image reference, original settings, keys and
+   a restorable backup of Markdown and the stopped index including any SQLite
+   sidecars. Keep the original policies and transport settings. The receipt
+   cannot establish what rights an earlier configuration granted.
+2. Compare the app's storage configuration and actual container mounts with
+   your pre-upgrade dataset or volume records. Independently confirm both
+   sources, destinations (`/vault`, `/data`) and read/write modes. Stop on any
+   discrepancy. Do not combine this procedure with account settings, a storage
+   identity file or a deployment secret.
+3. In the verified container running the new build, obtain one line with
+   `python -m app.core.storage_identity --mounted /vault --mounted /data --compact`.
+   Both identities must be persistent (`linux-filesystem` or `linux-zfs`).
+4. In **Edit App → Additional Environment Variables**, set
+   `V160_STORAGE_IDENTITY_JSON` to that entire line once. Save and retain it
+   across restarts and updates. Keep the value private. Check readiness and
+   authenticated reads with the existing clients. If verification fails,
+   stop and recheck the original sources and index before any new approval.
+
 ## Earlier releases
 
 The remaining instructions and package snapshots describe releases through v1.6.0.

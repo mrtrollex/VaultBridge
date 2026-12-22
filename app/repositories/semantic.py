@@ -210,7 +210,7 @@ class SemanticRepository(DescriptorDisposal):
                  _storage_directory: StorageDirectoryIdentity | None = None,
                  _default_binding: ExpectedIndexBinding | None = None, _reader_connections=None,
                  _inspection_binding: ExpectedIndexBinding | None = None,
-                 _preserve_existing: bool = False) -> None:
+                 _preserve_existing: bool = False, _require_legacy_schema: bool = False) -> None:
         if _default_binding is not None and (
             _default_binding.space_id != "default" or _expected_binding is not None or _storage_directory is None
         ):
@@ -227,6 +227,7 @@ class SemanticRepository(DescriptorDisposal):
         if _preserve_existing and not self._storage_protected:
             raise ValueError("Index preservation requires a protected storage binding")
         self._preserve_existing = _preserve_existing
+        self._require_legacy_schema = _require_legacy_schema
         self._write_signature = None
         self.db_path = db_path if _expected_binding is None else db_path.absolute()
         self.__expected_binding = _expected_binding
@@ -270,6 +271,7 @@ class SemanticRepository(DescriptorDisposal):
         return validate_binding(
             one, self._namespace_binding, allow_empty=allow_empty,
             allow_legacy=(self.__default_binding is not None or self.__inspection_binding is not None),
+            require_legacy_schema=self._require_legacy_schema,
         )
 
     def _binding_storage_identity(self, *, immutable=True):
@@ -368,6 +370,10 @@ class SemanticRepository(DescriptorDisposal):
             if before is not None:
                 with self._bound_read_connection(immutable=True) as connection:
                     self._require_index_signature(connection, signature)
+                    # Check data pages once, before approving the stopped legacy index for recovery.
+                    if self._require_legacy_schema:
+                        if connection.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)]:
+                            raise IndexBindingUnavailableError
                 if self._binding_storage_identity() != before:
                     raise IndexBindingUnavailableError
             self._write_signature = signature

@@ -78,6 +78,7 @@ class Settings(BaseModel):
     _automatic_indexing: bool = PrivateAttr(default=True)
     _implicit_layout: bool = PrivateAttr(default=False)
     _managed_storage_receipts: dict | None = PrivateAttr(default=None)
+    _v160_storage_receipts: dict[Path, dict] | None = PrivateAttr(default=None)
     storage_identity_file: Path | None = Field(default=None, alias="STORAGE_IDENTITY_FILE", repr=False, exclude=True)
     app_state_path: Path | None = Field(default=None, alias="APP_STATE_PATH")
     app_state_guard_path: Path | None = Field(default=None, alias="APP_STATE_GUARD_PATH")

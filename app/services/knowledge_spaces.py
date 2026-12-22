@@ -662,7 +662,9 @@ def _activation_bindings(definitions, settings):
         raise _invalid_configuration()
     implicit = settings.knowledge_spaces_json is None or settings._implicit_layout
     _validate_layout(configured, samefile=False, implicit=implicit)
-    receipts = load_confirmations(settings.storage_identity_file, paths)
+    receipts = settings._v160_storage_receipts
+    if receipts is None:
+        receipts = load_confirmations(settings.storage_identity_file, paths)
     if settings._managed_storage_receipts is not None:
         receipts = {path: receipt for path, receipt in receipts.items()
                     if settings._managed_storage_receipts.get(str(path)) == receipt}
@@ -678,7 +680,9 @@ def _activation_bindings(definitions, settings):
                 data()
                 _directory_access(item.semantic_data_binding, writable=True)
                 verified_paths.add(item.semantic_data_binding)
-            elif settings._managed and item.semantic_data_binding in receipts:
+            elif settings._v160_storage_receipts is not None or (
+                settings._managed and item.semantic_data_binding in receipts
+            ):
                 data()
                 verified_paths.add(item.semantic_data_binding)
             # Disabled storage is still guarded if present in the operator input.
@@ -690,7 +694,8 @@ def _activation_bindings(definitions, settings):
     if platform == "linux":
         for item in configured:
             if item.root_binding not in locations or (
-                item.policy.indexing == "enabled" and item.semantic_data_binding not in locations
+                (item.policy.indexing == "enabled" or settings._v160_storage_receipts is not None)
+                and item.semantic_data_binding not in locations
             ):
                 checked.pop(item.space_id, None)
     available = tuple(item for item in configured if item.space_id in checked)

@@ -14,6 +14,9 @@ from functools import cache
 from pathlib import Path
 from uuid import UUID
 
+DEFAULT_SECRET = Path("/run/secrets/vaultbridge_storage_identity")
+MAX_RECEIPT_BYTES = 16_384
+
 
 class StorageUnavailableError(RuntimeError):
     def __init__(self):
@@ -178,7 +181,7 @@ def confirm_directory(path: Path, *, mounted: bool):
 def load_confirmations(path: Path | None, protected_roots: tuple[Path, ...]):
     """Read one bounded, out-of-vault operator input. Missing proof denies activation."""
     try:
-        default = Path("/run/secrets/vaultbridge_storage_identity") if os.name != "nt" else None
+        default = DEFAULT_SECRET if os.name != "nt" else None
         path = path or default
         if path is None:
             return {}
@@ -196,10 +199,23 @@ def load_confirmations(path: Path | None, protected_roots: tuple[Path, ...]):
                 return {}
         ordinary_file(path)
         with path.open("rb") as stream:
-            data = stream.read(16_385)
-        if len(data) > 16_384:
+            return _parse_confirmations(stream.read(MAX_RECEIPT_BYTES + 1))
+    except (OSError, ValueError, StorageUnavailableError):
+        return {}
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def _parse_confirmations(data: bytes, *, strict=False):
+    try:
+        if len(data) > MAX_RECEIPT_BYTES:
             return {}
-        documents = json.loads(data)
+        documents = json.loads(data, object_pairs_hook=_unique_fields if strict else None)
         if (type(documents) is not dict or set(documents) != {"version", "directories"}
                 or type(documents["version"]) is not int or documents["version"] != 1
                 or type(documents["directories"]) is not list or len(documents["directories"]) > 16):
@@ -215,8 +231,31 @@ def load_confirmations(path: Path | None, protected_roots: tuple[Path, ...]):
                 return {}
             receipts[directory] = item
         return receipts
-    except (OSError, ValueError, StorageUnavailableError):
+    except (ValueError, RecursionError):
         return {}
+
+
+def upgrade_confirmations(raw: str, roots: tuple[Path, Path]):
+    """Accept only unambiguous, persistent mount evidence. The registry checks it live."""
+    try:
+        DEFAULT_SECRET.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise StorageUnavailableError
+    if len(raw) > MAX_RECEIPT_BYTES or raw.startswith("\ufeff"):
+        raise StorageUnavailableError
+    receipts = _parse_confirmations(raw.encode("utf-8"), strict=True)
+    if set(receipts) != set(roots):
+        raise StorageUnavailableError
+    for path, receipt in receipts.items():
+        identity = receipt["identity"]
+        if (receipt["type"] != "mounted" or receipt["path"] != str(path)
+                or not identity or identity[0] not in ("linux-filesystem", "linux-zfs")
+                or len(identity) != (6 if identity[0] == "linux-filesystem" else 5)
+                or type(identity[1]) is not str or any(type(n) is not int for n in identity[2:])):
+            raise StorageUnavailableError
+    return receipts
 
 
 def verify_directory(path: Path, receipt):
@@ -287,6 +326,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Record storage identity after verifying the source independently.")
     parser.add_argument("--local", type=Path, action="append", default=[])
     parser.add_argument("--mounted", type=Path, action="append", default=[])
+    parser.add_argument("--compact", action="store_true", help="Print one compact JSON line")
     args = parser.parse_args(argv)
     if not 1 <= len(args.local) + len(args.mounted) <= 16:
         parser.error("supply one to sixteen verified storage directories")
@@ -297,7 +337,8 @@ def main(argv=None):
             raise StorageUnavailableError
     except (OSError, StorageUnavailableError, ValueError):
         parser.exit(2, "Could not verify the storage identity.\n")
-    print(json.dumps({"version": 1, "directories": directories}, indent=2))
+    document = {"version": 1, "directories": directories}
+    print(json.dumps(document, separators=(",", ":")) if args.compact else json.dumps(document, indent=2))
     return 0
 
 

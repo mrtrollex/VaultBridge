@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 from datetime import datetime, timezone
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -17,6 +18,7 @@ from app.core.storage_identity import (
     directory_writable,
     load_confirmations,
     ordinary_directory,
+    upgrade_confirmations,
     verify_directory,
 )
 from app.services.account_state import AccountError, AccountStore, _matches, authenticated_required, unavailable
@@ -50,6 +52,8 @@ TOOL_OPERATIONS = {
     "capture_note": "capture", "update_note_section": "update_note_section",
 }
 RELEASE_ADDITIONS = {"capture_note", "update_note_section", "read_notes"}
+V160_APPROVAL = "V160_STORAGE_IDENTITY_JSON"
+V160_MOUNTS = (Path("/vault"), Path("/data"))
 HOST_FIELDS = {
     "API_KEY", "API_KEY_PREVIOUS", "STORAGE_IDENTITY_FILE", "APP_STATE_PATH", "APP_STATE_GUARD_PATH",
     "ACCOUNT_HTTPS_ORIGIN", "MAX_NOTE_BYTES", "RATE_LIMIT_ENABLED", "RATE_LIMIT_REQUESTS",
@@ -631,6 +635,32 @@ def _intersect_authority(previous, active):
         }
         for transport, spaces in previous.permissions.items()
     }, sorted(set(previous.tools) & set(active.tools))
+
+
+def v160_http_settings(environ):
+    """Explicit, environment-only HTTP upgrade. Never open or repair an account store here."""
+    if any(key in environ for key in (
+        "APP_STATE_PATH", "APP_STATE_GUARD_PATH", "ACCOUNT_HTTPS_ORIGIN", "STORAGE_IDENTITY_FILE",
+    )):
+        raise unavailable()
+    settings = Settings.from_env(environ)
+    if (not settings.api_key.get_secret_value().strip()
+            or (settings.vault_path, settings.semantic_data_path) != V160_MOUNTS):
+        raise unavailable()
+    named = settings._knowledge_space_definitions
+    if named is not None and (len(named) != 1 or named[0].space_id != DEFAULT_SPACE_ID):
+        raise unavailable()
+    settings._v160_storage_receipts = upgrade_confirmations(environ[V160_APPROVAL], V160_MOUNTS)
+    registry = SpaceRegistry.from_settings(settings, verify_storage=True)
+    if DEFAULT_SPACE_ID not in registry._storage_checks:
+        raise unavailable()
+    permissions, tools = _permissions(
+        [_serialize(registry._by_id[DEFAULT_SPACE_ID])], release=True, named=named is not None,
+        http=settings.mcp_http_enabled, writes=settings.mcp_write_enabled,
+    )
+    settings._machine_permissions = permissions
+    settings._machine_tools = frozenset(tools)
+    return settings
 
 
 def bootstrap_settings(settings=None, *, maintenance=False, recovery=False):
