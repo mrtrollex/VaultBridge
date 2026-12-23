@@ -196,6 +196,31 @@ v1.7.0 ignores the proposed environment setting. The Dashboard still requires
 Installed Community upgrade and rollback remain unverified. The v1.7.0
 publication exception does not extend to v1.7.1.
 
+**2026-12-23 · VB-164Q owner report.** On physical TrueNAS 25.10.8 the owner
+installed a fresh split-layout Custom App via YAML. The local image was built from
+`f855b66851d62f29a7a45639a78556d191d6be72` for `linux/amd64`, loaded from a
+checksum-verified local archive and run as `568:568`. One implicit `default`
+workspace used synthetic notes and just two bind mounts, a read-only vault and
+read-write data with the index at `/data/index`.
+The owner compared ZFS identities across two disposable containers and checked
+the running identities and installed receipt against the approved copy before
+and after the final application Stop/Start.
+
+- HTTPS administrator claim and sign-in succeeded. Dashboard showed three notes,
+  literal and semantic search found the expected note, and Integrations showed active revision 5.
+- Before and after Stop/Start, readiness and authenticated REST list/read passed.
+  Anonymous REST and MCP returned 401. MCP `2025-11-25` and `2026-07-28` each
+  listed the expected ten tools. Only `read_note` and `related_notes` were exercised,
+  and both passed on each version. Final REST and MCP checks used the installed
+  test configuration. No separate post-restart browser sign-in or write-denial trial was reported.
+- Settings showed “Semantic index · unavailable” and “Search unavailable · Refresh required”
+  alongside ready indexing with 3 notes and 3 chunks. The owner read SQLite header
+  bytes `02 02` at offsets 18 and 19 after restart, at a different time from the screenshot.
+
+This result predates the Dashboard fix and leaves the publication gate unchanged.
+It does not qualify an installed Community migration or rollback, ixVolume lifecycle,
+NAS reboot, snapshot recovery, a release image or a build containing the fix.
+
 ## v2.0.0 published image verification
 
 **Historical verification · 2026-12-12 UTC.** The following record describes the

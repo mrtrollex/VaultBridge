@@ -281,7 +281,7 @@ function run(parent, work) {
     signal.throwIfAborted();
     return result;
   };
-  work(send).catch((error) => {
+  return work(send).catch((error) => {
     if (!signal.aborted)
       message(
         parent,
@@ -644,18 +644,27 @@ function settings(parent) {
   const status = el("div"),
     diagnostics = el("div");
   const refreshButton = button("Refresh status", refresh, "link");
-  function refresh() {
+  async function refresh() {
     refreshButton.disabled = true;
     const signal = active.signal;
     message(diagnostics, "Checking service…");
-    fetch(new URL("health", base), { credentials: "omit", cache: "no-store", redirect: "error", signal })
-      .then((response) => response.json())
+    const healthRequest = fetch(new URL("health", base), {
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw Error();
+        return response.json();
+      })
       .then((health) => {
         if (signal.aborted || !session.check()) return;
         if (typeof health.ok !== "boolean") throw Error();
         diagnostics.replaceChildren();
         row(diagnostics, "Service", health.ok ? "Healthy" : "Check service status");
-        if (typeof health.vault_exists === "boolean") {
+        // Only implicit default has rich health. Named health reports service status alone.
+        if (spaces.length === 1 && current.space_id === "default" && typeof health.vault_exists === "boolean") {
           row(diagnostics, "Vault", health.vault_exists ? health.vault_notes + " notes" : "Unavailable");
           row(
             diagnostics,
@@ -671,25 +680,52 @@ function settings(parent) {
               " · Last sync " +
               (health.last_successful_sync || "unavailable"),
           );
+          return health;
         }
       })
       .catch(() => {
         if (!signal.aborted) message(diagnostics, "Health unavailable.");
-      })
-      .finally(() => {
-        refreshButton.disabled = false;
       });
-    run(status, async (send) => {
-      const result = await send("index", { spaces: [selected] });
-      status.replaceChildren();
-      for (const s of result.spaces)
-        row(
-          status,
-          "Semantic index · " + s.index_state,
-          (s.search_available ? "Search available" : "Search unavailable") +
-            (s.refresh_required ? " · Refresh required" : ""),
-        );
-    });
+    const [health, result] = await Promise.all([
+      healthRequest,
+      run(status, (send) => send("index", { spaces: [current.space_id] })),
+    ]);
+    refreshButton.disabled = false;
+    if (signal.aborted || !session.check() || result === undefined) return;
+    status.replaceChildren();
+    const unknown = () => row(status, "Semantic index", "Search availability unknown");
+    const s = Array.isArray(result?.spaces) && result.spaces.length === 1 && result.spaces[0];
+    if (
+      s?.space_id !== current.space_id ||
+      !["ready", "indexing", "disabled", "not_permitted", "unavailable"].includes(s.index_state) ||
+      typeof s.search_available !== "boolean" ||
+      typeof s.refresh_required !== "boolean"
+    )
+      return unknown();
+    let { index_state: state, search_available: available, refresh_required: refreshRequired } = s;
+    // The guarded observer also returns this row when it cannot inspect WAL safely.
+    if (state === "unavailable" && !available && refreshRequired) {
+      if (
+        !health?.ok ||
+        current.indexing !== "enabled" ||
+        !current.read_capabilities.includes("semantic_retrieval") ||
+        !["ready", "indexing", "uninitialized", "error"].includes(health.semantic_index_state) ||
+        health.semantic_index_ready !== (health.semantic_index_state === "ready") ||
+        typeof health.semantic_search_available !== "boolean" ||
+        typeof health.semantic_indexer_running !== "boolean" ||
+        typeof health.full_sync_required !== "boolean" ||
+        (health.semantic_search_available && !health.vault_exists)
+      )
+        return unknown();
+      state = health.semantic_index_state;
+      available = health.semantic_search_available;
+      refreshRequired = health.full_sync_required || health.semantic_indexer_running || state !== "ready" || !available;
+    }
+    row(
+      status,
+      "Semantic index · " + state,
+      (available ? "Search available" : "Search unavailable") + (refreshRequired ? " · Refresh required" : ""),
+    );
   }
   parent.append(status, diagnostics, refreshButton);
   refresh();
