@@ -220,8 +220,94 @@ def test_library(new_context, tmp_path, backend):  # noqa: F811
         assert not errors
 
 
+def test_settings_index_status(new_context, tmp_path, backend):  # noqa: F811
+    for folder in ("vault", "data/index", "data/state", "data/guard"):
+        (tmp_path / folder).mkdir(parents=True)
+    for name in ("Transit", "Orchard", "Meadow"):
+        (tmp_path / "vault" / (name + ".md")).write_text("# " + name, encoding="utf-8")
+    app = None
+
+    def app_for_port(port):
+        nonlocal app
+        settings = confirmed_settings(Settings(
+            vault_path=tmp_path / "vault", semantic_data_path=tmp_path / "data/index", semantic_model="e6-test",
+            app_state_path=tmp_path / "data/state", app_state_guard_path=tmp_path / "data/guard",
+            account_https_origin=f"https://127.0.0.1:{port}",
+        ), tmp_path / "data/storage.json")
+        store = AccountStore(settings)
+        claim(store, store.issue_proof("fresh"))
+        app = create_app(settings=settings)
+        return app
+
+    with serve(None, *certificate(tmp_path), app_for_port=app_for_port) as port, ExitStack() as cleanup:
+        app.state.space_runtime.scheduler.wait(20)
+        context = new_context(ignore_https_errors=True)
+        cleanup.callback(context.close)
+        page = context.new_page()
+        page.goto(f"https://127.0.0.1:{port}/ui/")
+        page.locator("#login [name=username]").fill(USER)
+        page.locator("#login [name=password]").fill(PASSWORD)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.locator(".doc")).to_have_count(3)
+
+        calls = len(backend.calls)
+        requests = []
+        page.on("request", lambda r: requests.append(r.url.split("/")[-1]))
+        with page.expect_response("**/health") as health, page.expect_response("**/api/index") as index:
+            page.locator("nav").get_by_role("button", name="Settings").click()
+        healthy = health.value.json()
+        assert healthy["semantic_search_available"] is True
+        assert index.value.json()["spaces"] == [
+            dict(space_id="default", index_state="unavailable", search_available=False, refresh_required=True)
+        ]
+        expect(page.get_by_text("Semantic index · ready", exact=True)).to_be_visible()
+        expect(page.get_by_text("Search available", exact=True)).to_be_visible()
+        expect(page.locator("main")).to_contain_text("ready · 3 indexed notes · 3 chunks")
+        assert sorted(requests) == ["health", "index"]
+
+        refresh = page.get_by_role("button", name="Refresh status")
+        # Even a ready lifecycle and nonzero counts cannot establish availability by themselves.
+        incomplete = healthy.copy()
+        del incomplete["semantic_search_available"]
+        page.route("**/health", lambda route: route.fulfill(json=incomplete), times=1)
+        refresh.click()
+        expect(page.get_by_text("Search availability unknown")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text("Refresh required")
+
+        page.route(
+            "**/api/index", lambda route: route.fulfill(status=403, json={"detail": "scope_not_allowed"}), times=1
+        )
+        refresh.click()
+        expect(page.get_by_text("Access denied for this workspace.")).to_be_visible()
+        expect(refresh).to_be_enabled()
+        expect(page.get_by_text("Search available", exact=True)).to_have_count(0)
+
+        # A failed refresh must not reuse a prior success, even with a healthy-looking body.
+        page.route("**/health", lambda route: route.fulfill(status=503, json=healthy), times=1)
+        refresh.click()
+        expect(page.get_by_text("Health unavailable.")).to_be_visible()
+        expect(page.get_by_text("Search availability unknown")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text("Refresh required")
+
+        # A previous index can remain searchable while recovery is required.
+        debt = dict(healthy, semantic_index_ready=False, semantic_index_state="error", full_sync_required=True)
+        page.route("**/health", lambda route: route.fulfill(json=debt), times=1)
+        refresh.click()
+        expect(page.get_by_text("Semantic index · error")).to_be_visible()
+        expect(page.get_by_text("Search available · Refresh required")).to_be_visible()
+
+        # Stale embedding evidence makes search genuinely unavailable on the same WAL database.
+        app.state.space_runtime.resource.invalidate_embedding_compatibility_cache()
+        with page.expect_response("**/health") as health:
+            refresh.click()
+        assert health.value.json()["semantic_search_available"] is False
+        expect(page.get_by_text("Search unavailable · Refresh required")).to_be_visible()
+        assert len(backend.calls) == calls
+
+
 def test_explicit_destinations(new_context, tmp_path, backend):  # noqa: F811
     settings = policy(named_settings.__wrapped__(tmp_path), write="deny")
+    settings = policy(settings, "default", indexing="enabled")
     for folder in ("state", "guard"):
         (tmp_path / folder).mkdir()
     cert, key = certificate(tmp_path)
@@ -255,6 +341,23 @@ def test_explicit_destinations(new_context, tmp_path, backend):  # noqa: F811
         assert not (tmp_path / "research/Inbox").exists()
         page.keyboard.press("Escape")
         expect(page.locator("#scope")).to_have_value("")
+        page.locator("#scope").select_option("default")
+        # Named default also uses WAL. Service liveness alone says nothing about search.
+        with page.expect_response("**/health") as health:
+            page.locator("nav").get_by_role("button", name="Settings").click()
+        assert health.value.json() == {"ok": True}
+        expect(page.get_by_text("Search availability unknown")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text("Refresh required")
+        with page.expect_request("**/api/index") as index:
+            page.locator("#scope").select_option("research")
+        assert index.value.post_data_json == {"spaces": ["research"]}
+        expect(page.get_by_text("Semantic index · disabled")).to_be_visible()
+        expect(page.get_by_text("Search unavailable", exact=True)).to_be_visible()
+        # A stale row for a different selection must never replace this workspace's status.
+        foreign = dict(space_id="default", index_state="ready", search_available=True, refresh_required=False)
+        page.route("**/api/index", lambda route: route.fulfill(json={"spaces": [foreign]}), times=1)
+        page.get_by_role("button", name="Refresh status").click()
+        expect(page.get_by_text("Search availability unknown")).to_be_visible()
         page.locator("#scope").select_option("default")
         page.locator("nav").get_by_role("button", name="Search").click()
         page.get_by_role("checkbox", name="default").uncheck()
