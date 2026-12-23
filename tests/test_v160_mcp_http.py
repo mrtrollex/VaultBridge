@@ -62,8 +62,12 @@ def tool_calls(client, expected):
 
 @pytest.mark.parametrize("dialects", [[MARKDOWN], [WIKI], [WIKI, MARKDOWN], []])
 def test_link_tools_require_wikilinks_without_changing_scope_or_query_grants(upgrade, dialects):
+    check_link_tools(upgrade(dialects=dialects), dialects)
+
+
+def check_link_tools(app, dialects, *, base_url="http://testserver"):
     expected = READ + (LINKS if WIKI in dialects else [])
-    with TestClient(upgrade(dialects=dialects)) as client:
+    with TestClient(app, base_url=base_url) as client:
         client.app.state.space_runtime.scheduler.wait(timeout=15)
         for invoke in tool_calls(client, expected):
             invoke("knowledge_hygiene_scan", {"groups": ["frontmatter"]})

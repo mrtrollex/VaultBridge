@@ -7,6 +7,7 @@ import warnings
 
 from app.core.config import Settings
 from app.services.account_state import AccountError, AccountStore, password_bytes, valid_username
+from app.services.knowledge_spaces import SpaceError
 from app.services.workspace_settings import bootstrap_settings
 
 
@@ -56,7 +57,7 @@ def main(argv=None):
         if error.code == "configuration_continuity_unavailable":
             print("Keep VaultBridge stopped. Restore a database that matches the trusted continuity record, "
                   "then retry recovery.", file=sys.stderr)
-    except (ValueError, OSError, EOFError, KeyboardInterrupt, getpass.GetPassWarning):
+    except (SpaceError, ValueError, OSError, EOFError, KeyboardInterrupt, getpass.GetPassWarning):
         print("Account operation could not be completed.", file=sys.stderr)
     return 2
 

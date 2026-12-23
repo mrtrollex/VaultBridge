@@ -155,7 +155,7 @@ def _runtime_owners(definition, settings, resource, default_storage, storage_che
             _storage_directory=storage,
             _default_binding=namespace if legacy else None,
             _preserve_existing=storage_checks is not None,
-            _require_legacy_schema=upgrade,
+            _require_legacy_schema=upgrade or (legacy and settings._split_layout),
         ),
         shared_resource=resource,
         model_name=settings.semantic_model,
@@ -384,15 +384,18 @@ def compose_space_runtime(settings: Settings, *, verify_storage=False,
             except (OSError, StorageUnavailableError, IndexBindingUnavailableError):
                 if checks is None:
                     raise
-        if settings._v160_storage_receipts is not None:
+        upgrade = settings._v160_storage_receipts is not None
+        if upgrade or settings._split_layout:
             # Refuse the whole HTTP surface before starting a watcher or submitting sync.
             owner = owners.get(DEFAULT_SPACE_ID)
-            if owner is None:
+            if owner is None and upgrade:
                 raise StorageUnavailableError
-            if owner._definition.policy.indexing == "enabled":
+            if owner is not None and owner._definition.policy.indexing == "enabled":
                 repository = owner.semantic.repository
-                repository.validate_expected_binding(allow_initialization=False)
-                repository.approve_index_writes(owner.semantic.index_signature)
+                # Only split permits a fresh destination. Leave its model loading lazy.
+                if upgrade or repository._binding_storage_identity() is not None:
+                    repository.validate_expected_binding(allow_initialization=False)
+                    repository.approve_index_writes(owner.semantic.index_signature)
         # The only finalization: registry has not escaped and NO binding has
         # been issued. From here onward neither map nor bundles are replaced.
         object.__setattr__(registry, "_owners", MappingProxyType(owners))

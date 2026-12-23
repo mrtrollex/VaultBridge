@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app.core.browser_requests import _origin, is_ui_json_request
+from app.core.browser_requests import account_origin, is_ui_json_request
 from app.read_execution import run_read
 from app.services.account_state import (
     TOKEN_PATTERN,
@@ -84,21 +84,6 @@ for _asset in ("library.js", "library.css", "theme.js", "markdown.js", "quick-ca
                "coverage.js", "hygiene.js", "vaultbridge-logo.webp"):
     _ASSETS[_PREFIX + "/" + _asset] = (_ASSET_ROOT / _asset, _MEDIA[_asset.split(".")[-1]])
 _HASH_CONCURRENCY = 2
-
-
-def account_origin(settings):
-    origin = settings.account_https_origin
-    if origin is not None:
-        try:
-            scheme, host, port = _origin(origin)
-            canonical = host if ":" not in host else f"[{host}]"
-            if port != 443:
-                canonical += f":{port}"
-            if scheme == "https" and origin == "https://" + canonical and re.fullmatch(r"[a-z0-9.\[\]:-]+", canonical):
-                return origin, canonical
-        except ValueError:
-            pass
-    return None, None
 
 
 def _session_csrf(token):

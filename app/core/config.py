@@ -16,7 +16,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.services.knowledge_spaces import KnowledgeSpaceDefinition, SpaceError, parse_knowledge_spaces
+from app.core.browser_requests import account_origin
+from app.services.knowledge_spaces import KnowledgeSpaceDefinition, SpaceError, _native_path, parse_knowledge_spaces
 
 DEFAULT_SEMANTIC_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
@@ -37,6 +38,7 @@ class Settings(BaseModel):
         "ACCOUNT_HTTPS_ORIGIN",
         "MAX_NOTE_BYTES",
         "SEMANTIC_DATA_PATH",
+        "VAULTBRIDGE_DATA_LAYOUT",
         "SEMANTIC_MODEL",
         "SEMANTIC_CHUNK_CHARS",
         "SEMANTIC_CHUNK_OVERLAP",
@@ -77,6 +79,7 @@ class Settings(BaseModel):
     _machine_tools: frozenset[str] | None = PrivateAttr(default=None)
     _automatic_indexing: bool = PrivateAttr(default=True)
     _implicit_layout: bool = PrivateAttr(default=False)
+    _split_layout: bool = PrivateAttr(default=False)
     _managed_storage_receipts: dict | None = PrivateAttr(default=None)
     _v160_storage_receipts: dict[Path, dict] | None = PrivateAttr(default=None)
     storage_identity_file: Path | None = Field(default=None, alias="STORAGE_IDENTITY_FILE", repr=False, exclude=True)
@@ -121,7 +124,32 @@ class Settings(BaseModel):
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
         source = os.environ if environ is None else environ
         values = {name: source[name] for name in cls.ENVIRONMENT_VARIABLES if name in source}
-        return cls.model_validate(values)
+        if "VAULTBRIDGE_DATA_LAYOUT" not in values:
+            return cls.model_validate(values)
+
+        # Community supplies the data mount. Only its index child is rebuildable.
+        vault = _native_path(values.get("VAULT_PATH", ""))
+        data = _native_path(values.get("SEMANTIC_DATA_PATH", ""))
+        if (
+            values.pop("VAULTBRIDGE_DATA_LAYOUT") != "split"
+            or "V160_STORAGE_IDENTITY_JSON" in source
+            or data == data.parent or vault == vault.parent
+            or vault.is_relative_to(data) or data.is_relative_to(vault)
+            or values.get("APP_STATE_PATH") != str(data / "state")
+            or values.get("APP_STATE_GUARD_PATH") != str(data / "continuity")
+            or values.get("STORAGE_IDENTITY_FILE") != str(data / "operator" / "storage.json")
+        ):
+            raise SpaceError("invalid_configuration")
+        values["SEMANTIC_DATA_PATH"] = str(data / "index")
+        settings = cls.model_validate(values)
+        settings._split_layout = True
+        spaces = settings._knowledge_space_definitions
+        if account_origin(settings)[0] is None or (spaces is not None and (
+            len(spaces) != 1 or spaces[0].root_binding != vault
+            or spaces[0].semantic_data_binding != settings.semantic_data_path
+        )):
+            raise SpaceError("invalid_configuration")
+        return settings
 
     @model_validator(mode="before")
     @classmethod

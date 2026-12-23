@@ -49,7 +49,7 @@ setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
 
 ### Dashboard after machine recovery
 
-Community package 1.0.17 cannot provide the full Dashboard. Its
+Community package 1.0.17 with released v1.7.0 cannot provide the full Dashboard. Its
 [form](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/questions.yaml#L411-L453)
 offers **Additional Storage**, but the
 [published template](https://github.com/truenas/apps/blob/119011ce98bbe91e625c186e1590aa95cb43c888/trains/community/vaultbridge/1.0.17/templates/docker-compose.yaml#L17-L25)
@@ -73,6 +73,67 @@ Preserve both keys, mount modes and prior permissions. Only for a v1.6.0
 profile that never had an account store, run
 `python -m app.account_admin initialize upgrade --previous v1.6.0`.
 Never initialize over missing or damaged administrator state.
+
+## Dashboard with two mounts (unreleased, isolated rehearsal only)
+
+**Released v1.7.0 ignores `VAULTBRIDGE_DATA_LAYOUT`.** Use a build containing
+this change and one `default` workspace. The five-mount Custom App above
+continues to work with the selector unset.
+
+1. Stop all writers. Keep the original installation recoverable with its image,
+   settings, both keys, Markdown, index, SQLite sidecars and model cache.
+   Independently verify the backup, actual mount sources, modes and ownership
+   against your records before preparing disposable copies. Verify persistent
+   identities, SQLite locking and access as the service user (normally 568:568).
+2. Prepare private writable `/data/index`, `/data/state` and `/data/continuity`
+   and an operator-controlled `/data/operator`. Start with empty destinations.
+   For an upgrade, prepare a consistent offline SQLite backup of
+   `/data/semantic-index.sqlite3` as `/data/index/semantic-index.sqlite3`.
+   Include all required sidecars in recovery. Never discard them, copy a live
+   main file alone or overwrite a destination. Stop on damage, incomplete
+   recovery or incompatible model, chunking or binding. Copy the complete
+   compatible `/data/models` tree to a new `/data/index/models`. Verify internal
+   links stay inside the copy. Never link back to the original. Keeping
+   `HF_HOME=/data/huggingface` alone does not move the FastEmbed cache.
+3. Keep the catalog's `VAULT_PATH=/vault` and `SEMANTIC_DATA_PATH=/data`
+   unchanged. A duplicate override is rejected. Remove `V160_STORAGE_IDENTITY_JSON`
+   entirely, even if empty. Keep an implicit default implicit. For an explicit
+   `KNOWLEDGE_SPACES_JSON` default, change only `semantic_data_path` to
+   `/data/index`. Preserve keys, policies and transport restrictions. Configure
+   [HTTPS and proxy trust](docs/VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https)
+   with the exact `ACCOUNT_HTTPS_ORIGIN` and actual proxy peer in
+   `FORWARDED_ALLOW_IPS`. Add these settings once.
+
+   ```env
+   VAULTBRIDGE_DATA_LAYOUT=split
+   APP_STATE_PATH=/data/state
+   APP_STATE_GUARD_PATH=/data/continuity
+   STORAGE_IDENTITY_FILE=/data/operator/storage.json
+   ```
+
+4. In the verified container run
+   `python -m app.core.storage_identity --mounted /vault --local /data/index`.
+   Inspect both paths, types and persistent identities (`linux-filesystem` or
+   `linux-zfs`). Only after explicit approval install that exact receipt at
+   `/data/operator/storage.json`. Never regenerate it at startup. Verify it
+   against the running container after each restart and stop on any mismatch.
+5. In a private terminal run `python -m app.account_admin initialize fresh`
+   only for a new installation. For a verified v1.6.0 profile that never had
+   an account store, including after an uninitialized v1.7.0 start, use
+   `python -m app.account_admin initialize upgrade --previous v1.6.0`.
+   Start privately and keep clients disconnected until activation. Check
+   readiness, claim the proof at `/ui/account/` over HTTPS and sign in.
+   In Settings verify both paths, availability and prior
+   grants. Save the import, choose **Activate at next restart**, then restart.
+   Confirm the active revision, note reads, semantic results and client access.
+
+A shared snapshot can roll back state and continuity together without detection.
+A writable parent can allow replacement even of a read-only receipt. Keep
+independent recovery evidence. On failure stop the candidate and preserve the
+copies. Use [account recovery](docs/VB161F_DEPLOYMENT.md#backup-recovery-and-rollback)
+for missing or damaged state. Never reinitialize it or approve substitute storage.
+ZFS, ixVolume, Edit App persistence, receipt protection and installed Community
+migration and rollback still require separate qualification.
 
 ## Earlier releases
 

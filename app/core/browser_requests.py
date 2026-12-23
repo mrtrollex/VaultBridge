@@ -19,6 +19,21 @@ def _origin(value):
     return parsed.scheme, parsed.hostname.lower(), parsed.port or (443 if parsed.scheme == "https" else 80)
 
 
+def account_origin(settings):
+    origin = settings.account_https_origin
+    if origin is not None:
+        try:
+            scheme, host, port = _origin(origin)
+            canonical = host if ":" not in host else f"[{host}]"
+            if port != 443:
+                canonical += f":{port}"
+            if scheme == "https" and origin == "https://" + canonical and re.fullmatch(r"[a-z0-9.\[\]:-]+", canonical):
+                return origin, canonical
+        except ValueError:
+            pass
+    return None, None
+
+
 def is_ui_json_request(request):
     types = request.headers.getlist("content-type")
     return len(types) == 1 and _JSON_TYPE.fullmatch(types[0]) is not None

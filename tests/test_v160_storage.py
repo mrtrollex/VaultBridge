@@ -108,9 +108,7 @@ def refused(app):
                 assert response.json() == {"detail": "state_unavailable"}
 
 
-@pytest.mark.parametrize("ddl", ["DROP TABLE chunks", "DROP INDEX idx_chunks_path"])
-def test_incomplete_legacy_schema_refused_before_journal_change_or_sync(upgrade, ddl, monkeypatch):
-    path = upgrade.db
+def damage_legacy_schema(path, ddl):
     signature = stopped_index(path)[2]
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
@@ -119,14 +117,20 @@ def test_incomplete_legacy_schema_refused_before_journal_change_or_sync(upgrade,
     before = stopped_index(path)
     assert before[0][18:20] == b"\x01\x01" and before[2] == signature
     assert not list(path.parent.glob(path.name + "-*"))
+    return before
+
+
+@pytest.mark.parametrize("ddl", ["DROP TABLE chunks", "DROP INDEX idx_chunks_path"])
+def test_incomplete_legacy_schema_refused_before_journal_change_or_sync(upgrade, ddl, monkeypatch):
+    path = upgrade.db
+    before = damage_legacy_schema(path, ddl)
     monkeypatch.setattr("app.services.semantic_scheduler.SharedSemanticScheduler.start",
                         lambda *a, **kw: pytest.fail("sync submitted"))
     refused(upgrade())
     assert stopped_index(path) == before
 
 
-def test_corrupt_chunks_page_refused_before_journal_change_or_sync(upgrade, monkeypatch):
-    path = upgrade.db
+def damage_chunks_page(path):
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
         page = db.execute("SELECT rootpage FROM sqlite_master WHERE name='chunks'").fetchone()[0]
@@ -145,6 +149,12 @@ def test_corrupt_chunks_page_refused_before_journal_change_or_sync(upgrade, monk
         assert meta["index_signature"] == signature and meta["index_state"] == "ready"
         assert db.execute("PRAGMA integrity_check(1)").fetchone()[0] != "ok"
     assert damaged[18:20] == b"\x01\x01" and not list(path.parent.glob(path.name + "-*"))
+    return damaged, files
+
+
+def test_corrupt_chunks_page_refused_before_journal_change_or_sync(upgrade, monkeypatch):
+    path = upgrade.db
+    damaged, files = damage_chunks_page(path)
     monkeypatch.setattr("app.services.semantic_scheduler.SharedSemanticScheduler.start",
                         lambda *a, **kw: pytest.fail("sync submitted"))
     refused(upgrade())
