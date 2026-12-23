@@ -21,6 +21,7 @@ from app.core.observability import RequestObservabilityMiddleware
 from app.mcp_http import create_mcp_http_transport
 from app.read_execution import run_read
 from app.services.account_state import AccountError
+from app.services.knowledge_spaces import SpaceError
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.space_runtime import compose_space_runtime
 from app.services.vault import (
@@ -180,7 +181,9 @@ def create_app(
         return select_configuration(host, factory=lambda effective: _runtime_application(
             effective, rate_limiter, configuration_host=host,
         ))
-    except AccountError:
+    except (AccountError, SpaceError) as error:
+        if isinstance(error, SpaceError) and (not host._split_layout or error.category != "invalid_configuration"):
+            raise
         return _application(host, None, configuration_host=host)
 
 

@@ -1168,13 +1168,20 @@ def _read_server(adapter, *, lifespan=None):
         tool.parameters = scoped_request_schema(operation, tool.parameters)
         tool.fn_metadata.output_schema = schema_union(tool.fn_metadata.output_schema, scoped_output)
 
-    if adapter.transport == "streamable-http" and app_settings._machine_tools is not None:
-        if app_settings._v160_storage_receipts is not None:
-            dialects = app_settings._machine_permissions["mcp_dialects"].get(DEFAULT_SPACE_ID.value, ())
+    if adapter.transport == "streamable-http":
+        if app_settings._v160_storage_receipts is not None or app_settings._split_layout:
+            grants = app_settings._machine_permissions
+            if grants is not None:
+                dialects = grants["mcp_dialects"].get(DEFAULT_SPACE_ID.value, ())
+            else:
+                # Before first activation the sole default space supplies the effective relationship dialects.
+                spaces = adapter.operations.readable_spaces()
+                dialects = spaces[0]["relationship_dialects"] if spaces else ()
             server._hide_wikilink_tools = Dialect.OBSIDIAN_WIKILINK not in dialects
-        for tool in server._tool_manager.list_tools():
-            if tool.name not in app_settings._machine_tools:
-                server._tool_manager.remove_tool(tool.name)
+        if app_settings._machine_tools is not None:
+            for tool in server._tool_manager.list_tools():
+                if tool.name not in app_settings._machine_tools:
+                    server._tool_manager.remove_tool(tool.name)
 
     return server
 

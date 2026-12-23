@@ -671,7 +671,11 @@ def bootstrap_settings(settings=None, *, maintenance=False, recovery=False):
         if maintenance and "KNOWLEDGE_SPACES_JSON" in os.environ:
             raise SpaceError("invalid_configuration", reason="named_serving_unsupported")
         return Settings.from_env()
-    host = Settings.from_env({name: os.environ[name] for name in HOST_FIELDS if name in os.environ})
+    fields = HOST_FIELDS
+    if "VAULTBRIDGE_DATA_LAYOUT" in os.environ:
+        # Validate the host layout even when a saved revision owns the workspace definitions.
+        fields = fields | {"VAULTBRIDGE_DATA_LAYOUT", "VAULT_PATH", "SEMANTIC_DATA_PATH", V160_APPROVAL}
+    host = Settings.from_env({name: os.environ[name] for name in fields if name in os.environ})
     resolved = host
 
     def check_bindings(db):
