@@ -21,6 +21,15 @@ It lacks `/state`, `/continuity` and `/operator`. Use the Custom App guide above
 for a fresh v1.7.0 installation. [Installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
 remain outstanding.
 
+**v1.7.1 is unreleased.** Updating the image alone does not migrate an installation.
+Choose one procedure on verified copies after testing your backups. Machine-only
+recovery uses `V160_STORAGE_IDENTITY_JSON` for `/vault` and `/data`. The
+[two-mount Dashboard](#dashboard-with-two-mounts-unreleased-isolated-rehearsal-only)
+uses `VAULTBRIDGE_DATA_LAYOUT=split` and a separate operator-approved receipt
+for `/vault` and `/data/index`. Never combine the two modes. On failure, stop
+writers and [roll back](docs/VB161F_DEPLOYMENT.md#backup-recovery-and-rollback)
+with the previous image and settings while preserving current Markdown.
+
 ## Restoring Community machine access (unreleased)
 
 **Released v1.7.0 ignores `V160_STORAGE_IDENTITY_JSON`.** This procedure needs an
@@ -79,6 +88,13 @@ Never initialize over missing or damaged administrator state.
 **Released v1.7.0 ignores `VAULTBRIDGE_DATA_LAYOUT`.** Use a build containing
 this change and one `default` workspace. The five-mount Custom App above
 continues to work with the selector unset.
+
+The [VB-164Q owner test](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
+on physical TrueNAS 25.10.8 used a fresh YAML Custom App built from
+`f855b66851d62f29a7a45639a78556d191d6be72`. Its application restart and REST/MCP
+checks passed before the Settings fix. This test did not cover the v1.7.1 image
+or an upgrade and rollback using the generated Community package. The v1.7.0
+publication exception applies only to that release.
 
 1. Stop all writers. Keep the original installation recoverable with its image,
    settings, both keys, Markdown, index, SQLite sidecars and model cache.

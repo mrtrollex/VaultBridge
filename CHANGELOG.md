@@ -6,6 +6,16 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+- TrueNAS Community operators can restore REST and previously enabled MCP HTTP
+  for one v1.6.0 `default` workspace after verifying both mounts and approving
+  `V160_STORAGE_IDENTITY_JSON`. This restores machine access only.
+- The Dashboard can use two mounts with `VAULTBRIDGE_DATA_LAYOUT=split` and
+  its own storage receipt. The two modes are mutually exclusive. An image update
+  alone cannot migrate an installation. See the [TrueNAS guide](README_TRUENAS.md).
+- Dashboard Settings now reports semantic search availability separately from
+  index status. For the implicit default workspace, it uses health diagnostics
+  when the index check is inconclusive and shows unknown if evidence is missing.
+
 ## [1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) - 2026-12-20
 
 - Manage workspaces, administrator sign-in and machine permissions from the Dashboard.
