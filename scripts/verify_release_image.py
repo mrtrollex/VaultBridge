@@ -171,6 +171,15 @@ def rest(http: HTTP, key: str, previous: str, marker: str) -> None:
     assert any(link["source_path"] == "alpha.md" for link in backlinks)
 
 
+def cli_commands(marker: str) -> tuple[tuple[str, ...], ...]:
+    return (
+        ("--help",), ("status",), ("index", "check"), ("search", "--", marker),
+        ("related", "astronomy telescope galaxies"), ("query", "--literal-text=" + marker),
+        ("hygiene", "scan", "--json"), ("capture", "--help"),
+        ("promote", "review", "--help"), ("promote", "apply", "--help"),
+    )
+
+
 def orchestrate(args: argparse.Namespace) -> None:
     validate_inputs(args)
     image = args.image or args.local_image
@@ -239,10 +248,7 @@ def orchestrate(args: argparse.Namespace) -> None:
         run("docker", "stop", "--time", "60", name)
         assert run("docker", "inspect", "--format", "{{.State.ExitCode}}", name, capture=True).stdout.strip() == "0"
         # Every local CLI read uses stopped-service mounts; writes only get parser checks.
-        for command in (("--help",), ("status",), ("index", "check"), ("search", marker),
-                        ("related", "astronomy telescope galaxies"), ("query", "--literal-text", marker),
-                        ("hygiene", "scan", "--json"), ("capture", "--help"),
-                        ("promote", "review", "--help"), ("promote", "apply", "--help")):
+        for command in cli_commands(marker):
             run("docker", "run", "--rm", "--user", "568:568", "--cap-drop", "ALL", *env_args,
                 "--volume", f"{vault}:/vault:rw", "--volume", f"{data}:/data:rw", "--entrypoint", "sh",
                 image, "-c", confirm + 'python -m app.cli "$@"', "cli", *command)

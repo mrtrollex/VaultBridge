@@ -231,6 +231,16 @@ def test_compatible_restart_requires_reuse_evidence():
         gate.verify_index_reuse(json.dumps(initial))
 
 
+@pytest.mark.parametrize("marker", ["-marker_123", "--marker_123", "marker_123"])
+def test_release_cli_preserves_marker(marker):
+    from app.cli import _parser
+
+    commands = {command[0]: command for command in gate.cli_commands(marker)}
+    parser = _parser()
+    assert parser.parse_args(commands["search"]).query == marker
+    assert parser.parse_args(commands["query"]).literal_text == marker
+
+
 def test_documented_cli_examples_parse():
     from app.cli import _parser
 
