@@ -6,6 +6,8 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+## [1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1) - 2026-12-24
+
 - TrueNAS Community operators can restore REST and previously enabled MCP HTTP
   for one v1.6.0 `default` workspace after verifying both mounts and approving
   `V160_STORAGE_IDENTITY_JSON`. This restores machine access only.
@@ -15,6 +17,7 @@ The project intends to follow Semantic Versioning after the public repository ba
 - Dashboard Settings now reports semantic search availability separately from
   index status. For the implicit default workspace, it uses health diagnostics
   when the index check is inconclusive and shows unknown if evidence is missing.
+- The release image verifier now handles CLI search text that starts with a hyphen.
 
 ## [1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) - 2026-12-20
 

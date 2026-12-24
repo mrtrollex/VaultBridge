@@ -1,13 +1,13 @@
 # Current project state
 
-**[VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) is the stable release as of 2026-12-20.**
-The [release ledger](docs/RELEASE_CHECKLIST.md#v170-publication) records the source,
+**[VaultBridge v1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1) is the stable release as of 2026-12-24.**
+The [release ledger](docs/RELEASE_CHECKLIST.md#v171-publication) records the source,
 CI, published image and verification limits. See [installation and migration](docs/VB161F_DEPLOYMENT.md)
 and [Windows profiles](docs/WINDOWS.md).
 
-Keep TrueNAS Community deployments on their existing v1.6.0 image. A change to
-the image alone caused readiness and authenticated reads to fail with HTTP 503.
-The owner accepted the remaining upgrade risk for this release only.
+Keep existing v1.6.0 TrueNAS Community deployments pinned. An image-only update
+to v1.7.0 caused readiness and authenticated reads to fail with HTTP 503.
+The v1.7.0 publication exception does not extend to v1.7.1.
 
 ## Working production characteristics
 
@@ -39,12 +39,10 @@ The owner accepted the remaining upgrade risk for this release only.
 
 ## Verification boundaries
 
-CI passed on the release commit. The publishing workflow verified the source,
-built the linux/amd64 image and published its stable tags. The
-[published image](docs/RELEASE_CHECKLIST.md#published-image-verification) passed
-release, named-workspace and MCP HTTP checks by digest on 2026-12-21.
-The default vault exercised semantic search and index reuse. The named checks
-ran with semantics disabled.
+CI and publication passed on the v1.7.1 release commit. On 2026-12-24 the owner
+verified the [published image](docs/RELEASE_CHECKLIST.md#v171-publication) by digest.
+Release, named-workspace and MCP HTTP checks passed. The named checks ran with
+semantics disabled.
 
 A [fresh read-only Custom App](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
 using a candidate build passed on physical TrueNAS 25.10.8. The owner verified

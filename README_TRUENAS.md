@@ -4,7 +4,9 @@
 
 # VaultBridge on TrueNAS SCALE
 
-For **v1.7.0**, follow the [Custom App deployment guide](docs/VB161F_DEPLOYMENT.md#truenas).
+[VaultBridge v1.7.1](docs/RELEASE_CHECKLIST.md#v171-publication) is available separately
+from the Community package. The [Custom App deployment guide](docs/VB161F_DEPLOYMENT.md#truenas)
+uses v1.7.0 examples.
 A [fresh read-only installation via YAML](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
 of a candidate build passed on physical TrueNAS 25.10.8. The owner verified
 storage, restart, sign-in, search, REST and MCP. Installed Community App upgrade
@@ -21,22 +23,22 @@ It lacks `/state`, `/continuity` and `/operator`. Use the Custom App guide above
 for a fresh v1.7.0 installation. [Installed lifecycle checks](docs/VB_082_TRUENAS_LIFECYCLE_RUNBOOK.md)
 remain outstanding.
 
-**v1.7.1 is unreleased.** Updating the image alone does not migrate an installation.
-Choose one procedure on verified copies after testing your backups. Machine-only
-recovery uses `V160_STORAGE_IDENTITY_JSON` for `/vault` and `/data`. The
-[two-mount Dashboard](#dashboard-with-two-mounts-unreleased-isolated-rehearsal-only)
+**An image-only update to v1.7.1 does not migrate an installation.**
+Choose one procedure on verified copies after testing your backups.
+[Machine-only recovery](#restoring-community-machine-access) uses
+`V160_STORAGE_IDENTITY_JSON` for `/vault` and `/data`. The
+[two-mount Dashboard](#dashboard-with-two-mounts-isolated-rehearsal-only)
 uses `VAULTBRIDGE_DATA_LAYOUT=split` and a separate operator-approved receipt
 for `/vault` and `/data/index`. Never combine the two modes. On failure, stop
 writers and [roll back](docs/VB161F_DEPLOYMENT.md#backup-recovery-and-rollback)
 with the previous image and settings while preserving current Markdown.
 
-## Restoring Community machine access (unreleased)
+## Restoring Community machine access
 
-**Released v1.7.0 ignores `V160_STORAGE_IDENTITY_JSON`.** This procedure needs an
-image containing the change. Installed Community recovery and rollback remain
-unverified. It restores REST and previously enabled MCP HTTP for one implicit
-or explicit `default` space. The Dashboard still needs [separate account
-setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
+**v1.7.0 ignores `V160_STORAGE_IDENTITY_JSON`.** On v1.7.1 this procedure
+restores REST and previously enabled MCP HTTP for one implicit or explicit
+`default` space. Installed Community recovery and rollback remain unverified.
+The Dashboard still needs [separate account setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
 
 1. Stop writers. Retain the v1.6.0 image reference, original settings, keys and
    a restorable backup of Markdown and the stopped index including any SQLite
@@ -47,7 +49,7 @@ setup](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
    sources, destinations (`/vault`, `/data`) and read/write modes. Stop on any
    discrepancy. Do not combine this procedure with account settings, a storage
    identity file or a deployment secret.
-3. In the verified container running the new build, obtain one line with
+3. In the verified v1.7.1 container, obtain one line with
    `python -m app.core.storage_identity --mounted /vault --mounted /data --compact`.
    Both identities must be persistent (`linux-filesystem` or `linux-zfs`).
 4. In **Edit App → Additional Environment Variables**, set
@@ -71,7 +73,7 @@ original installation stopped and recoverable. [TrueNAS 25.10 conversion](https:
 is permanent. The separate app requires operator-managed updates.
 
 Remove `V160_STORAGE_IDENTITY_JSON` entirely at cutover. Even an empty value
-selects machine recovery on the unreleased build. Set `APP_STATE_PATH=/state`
+selects machine recovery on v1.7.1. Set `APP_STATE_PATH=/state`
 and `APP_STATE_GUARD_PATH=/continuity` on separate private writable mounts.
 Keep continuity outside state rollback snapshots. Set
 `STORAGE_IDENTITY_FILE=/operator/storage.json` on a read-only mount after
@@ -83,10 +85,10 @@ profile that never had an account store, run
 `python -m app.account_admin initialize upgrade --previous v1.6.0`.
 Never initialize over missing or damaged administrator state.
 
-## Dashboard with two mounts (unreleased, isolated rehearsal only)
+## Dashboard with two mounts (isolated rehearsal only)
 
-**Released v1.7.0 ignores `VAULTBRIDGE_DATA_LAYOUT`.** Use a build containing
-this change and one `default` workspace. The five-mount Custom App above
+**v1.7.0 ignores `VAULTBRIDGE_DATA_LAYOUT`.** Use v1.7.1 with one
+`default` workspace for this rehearsal. The five-mount Custom App above
 continues to work with the selector unset.
 
 The [VB-164Q owner test](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
@@ -154,7 +156,7 @@ migration and rollback still require separate qualification.
 ## Earlier releases
 
 The remaining instructions and package snapshots describe releases through v1.6.0.
-Do not use their mount, browser authentication or startup procedures for v1.7.0.
+Do not use their mount, browser authentication or startup procedures for v1.7.0 or v1.7.1.
 
 > **Upstream source snapshot (2026-11-19):** package `1.0.12` selects app `1.4.0`
 > at commit `8fd9c079ad13e823d4bd274655deabdbb6d7d97c`. Dedicated MCP form fields remain absent.
