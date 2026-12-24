@@ -41,7 +41,7 @@ from app.services.workspace_settings import (
 from app.ui.account import AccountUI
 
 APP_TITLE = "VaultBridge"
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 APP_DESCRIPTION = "Self-hosted REST and semantic search API for an Obsidian vault."
 
 configure_application_logging()
