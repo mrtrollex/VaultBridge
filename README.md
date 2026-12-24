@@ -9,12 +9,13 @@ Capture a decision in your Obsidian vault, ask why you made it months later and 
 the answer against the original note. You control access by workspace and operation.
 Your files stay usable in Obsidian or any text editor.
 
-[VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0) · [Release notes](docs/V170_RELEASE_NOTES.md) ·
+[VaultBridge v1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1) · [Release evidence](docs/RELEASE_CHECKLIST.md#v171-publication) ·
 [MIT](LICENSE) · Python 3.12 · Linux/amd64 container · [Quick start](#quick-start)
 
 **Upgrading from v1.6.0?** Keep your current image pinned until you can complete
 a [supervised migration](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
-In a Docker test with the TrueNAS Community settings, the service stayed up but could no longer read notes.
+In a Docker test with the TrueNAS Community settings, switching only the image
+to v1.7.0 left the service running but unable to read notes.
 
 ## Check an answer against your notes
 
@@ -57,15 +58,16 @@ download unless cached.
 Your AI client produces the answer. A hosted provider may receive your question,
 note paths, excerpts and entire notes returned to the client.
 
-1. [Install v1.7.0 and verify the note](docs/VB161F_DEPLOYMENT.md). Start with a
-   disposable read-only vault and the published `ghcr.io/mrtrollex/vaultbridge:1.7.0`
-   image. Search for “amber lantern workshop” and open the result.
+1. Follow the [deployment guide](docs/VB161F_DEPLOYMENT.md) with a disposable
+   read-only vault. In step 1, use the [v1.7.1 files](https://github.com/mrtrollex/VaultBridge/tree/v1.7.1)
+   and `ghcr.io/mrtrollex/vaultbridge:1.7.1` or its [index digest](docs/RELEASE_CHECKLIST.md#v171-publication)
+   in place of the v1.7.0 examples. Search for “amber lantern workshop” and open the result.
    You can stop here without an AI client.
 2. [Try the question with Codex CLI](docs/MCP.md#verify-a-decision-with-codex-cli).
    Verify read-only tools over authenticated Streamable HTTP before asking.
 
 **Upgrading?** Review [backup and migration requirements](docs/VB161F_DEPLOYMENT.md#before-changing-an-installation).
-**Using TrueNAS?** Check the [separate requirements](docs/VB161F_DEPLOYMENT.md#truenas).
+**Using TrueNAS?** Check the [separate requirements](README_TRUENAS.md).
 The published image alone does not establish catalog compatibility or a verified upgrade.
 
 ## Setup and integration guides
@@ -96,7 +98,7 @@ Keep a single semantic writer per data layout. Stop serving/stdio before CLI wri
 on the same writable state. Preserve uncertain-write requests/artifacts and reconcile before retry.
 Named-workspace artifacts in format version 2 cannot be handed directly to v1.4.0 for an in-place downgrade.
 See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md) and
-[release notes and recovery limits](docs/V170_RELEASE_NOTES.md).
+[v1.7.0 release notes and recovery limits](docs/V170_RELEASE_NOTES.md).
 
 ## Project navigation
 
@@ -113,5 +115,5 @@ See [security reporting](SECURITY.md), [architecture contracts](ARCHITECTURE.md)
 </p>
 
 The [v1.0 story](https://richardsenko.com/vaultbridge-1-0/) is historical.
-The [quick start](#quick-start) uses the published v1.7.0 image.
+The [quick start](#quick-start) uses the published v1.7.1 image.
 VaultBridge is licensed under the [MIT License](LICENSE).

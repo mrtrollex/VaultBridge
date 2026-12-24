@@ -15,12 +15,45 @@ Never reuse a published tag; historical procedures below do not authorize repeat
 Renovate can propose catalog image changes automatically. Form migration, catalog acceptance and
 installed lifecycle proof are separate work. A failed or unavailable required gate remains open.
 
+## v1.7.1 publication
+
+GitHub marked [VaultBridge v1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1)
+as Latest at publication (`2026-12-24T07:39:42Z`). The tag points to
+[`24ba2d70dfc07522e2ae195ba9ecad6d58b3f306`](https://github.com/mrtrollex/VaultBridge/commit/24ba2d70dfc07522e2ae195ba9ecad6d58b3f306).
+[Main CI run 51535552577](https://github.com/mrtrollex/VaultBridge/actions/runs/51535552577)
+passed Python, Dashboard E2E and Docker.
+[Publication run 51537920789](https://github.com/mrtrollex/VaultBridge/actions/runs/51537920789)
+passed. The public tags `1.7.1`, `1.7`, `1` and `latest` all resolved to the same
+`ghcr.io/mrtrollex/vaultbridge` index at verification.
+
+| GHCR object | Digest |
+| --- | --- |
+| Index | `sha256:062361c5b6903494d53fc9aca1a284e02fe573521d82c5a6b44dc29b39ecdf22` |
+| linux/amd64 manifest | `sha256:e0361459138bda5fc109756c81f7686e12cf5afa042bb04eb1076d88099e9647` |
+| Configuration | `sha256:dabd2e44770fea768af8e955a4ddb30ed21183836ef92ea0fcaed26de9d959fe` |
+
+**Owner verification on 2026-12-24.** The owner ran the released scripts against
+the published image pinned to the index digest above. The checks used Ubuntu WSL,
+native Docker 29.1.3, linux/amd64, disposable ext4 storage and synthetic data.
+
+- `verify_release_image.py` passed.
+- `verify_named_image.py` passed with semantics disabled, using Python 3.12.15,
+  `mcp` 2.4.1 and `httpx2` 2.18.2.
+- `smoke_mcp_http.py` passed.
+- Cleanup passed for the disposable resources managed by the scripts.
+
+[TrueNAS Community package 1.0.17](#truenas-publication-gate) still selects v1.7.0.
+Physical TrueNAS tests used candidate builds and do not qualify the v1.7.1 image.
+Installed Community migration and rollback remain unverified. The
+[v1.7.0 publication exception](adr/0013-vaultbridge-v2-product-architecture.md#owner-exception-for-v170)
+does not extend to v1.7.1.
+
 <a id="v170-development"></a>
 
 ## v1.7.0 publication
 
 **Published 2026-12-20 at 11:51:47 UTC.** [VaultBridge v1.7.0](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.0)
-is GitHub's latest stable release. The annotated tag `3fc9ce87ca2a14cc7da58406f60064283db2943b` points to
+was GitHub's latest stable release at publication. The annotated tag `3fc9ce87ca2a14cc7da58406f60064283db2943b` points to
 [`356ef08d84b7abe8e7b841360e7f508794da7d4f`](https://github.com/mrtrollex/VaultBridge/commit/356ef08d84b7abe8e7b841360e7f508794da7d4f).
 [Main CI](https://github.com/mrtrollex/VaultBridge/actions/runs/50619741053) passed Python,
 Dashboard E2E and Docker. [Publication](https://github.com/mrtrollex/VaultBridge/actions/runs/50621460800)
