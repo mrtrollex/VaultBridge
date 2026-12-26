@@ -222,7 +222,7 @@ class AccountStore:
         finally:
             pending.unlink(missing_ok=True)
 
-    def _commit_configuration(self, db, identity, old_seal):
+    def _commit_transition(self, db, identity, old_seal, *, upgrade_id=None, claim_id=None):
         old_epoch = db.execute("SELECT epoch FROM installation WHERE id=1").fetchone()[0]
         epoch = secrets.token_urlsafe(32)
         db.execute("UPDATE installation SET epoch=? WHERE id=1", (epoch,))
@@ -230,7 +230,14 @@ class AccountStore:
         after = [identity, epoch, self._configuration_seal(db)]
         # A stopped process can leave either SQLite generation on disk. A
         # later transaction seals the generation SQLite actually committed.
-        self._write_guard(["configuration-transition", before, after])
+        if claim_id is not None:
+            self._write_guard(["upgrade-claim-transition", claim_id, identity, old_seal, old_epoch, epoch])
+        elif upgrade_id is not None:
+            # Bind the unclaimed proof to the host action until claim commits.
+            after = ["upgrade-proof-ready", upgrade_id, identity, old_seal, epoch]
+            self._write_guard(["upgrade-proof-transition", upgrade_id, identity, old_seal, old_epoch, epoch])
+        else:
+            self._write_guard(["configuration-transition", before, after])
         db.commit()
         # Resolve under a new SQLite write transaction. Another request may
         # already have committed a newer revision after the lock was released.
@@ -238,6 +245,8 @@ class AccountStore:
         observed_epoch = db.execute("SELECT epoch FROM installation WHERE id=1").fetchone()[0]
         if observed_epoch == epoch:
             self._write_guard(after)
+        elif upgrade_id is not None:
+            raise unavailable()
 
     @staticmethod
     def _configuration_seal(db):
@@ -248,8 +257,33 @@ class AccountStore:
             return hashlib.sha256(row[0].encode("utf-8")).hexdigest()
         return None
 
+    def _upgrade_guard(self, db, guard, installation, identity, seal, upgrade_id):
+        """Only a committed claim can be finalized by a normal account request."""
+        kind = guard[0]
+        ready = kind == "upgrade-proof-ready"
+        if len(guard) != (5 if ready else 6) or installation["mode"] != "upgrade" or seal is None:
+            raise unavailable()
+        _, action, previous_identity, previous_seal, *epochs = guard
+        if (type(action) is not str or not re.fullmatch(r"\.upgrade-[0-9a-f]{32}", action)
+                or (upgrade_id is not None and upgrade_id != action)
+                or previous_identity != identity or previous_seal != seal
+                or any(type(e) is not str or not TOKEN_PATTERN.fullmatch(e) for e in epochs)
+                or (not ready and epochs[0] == epochs[1]) or installation["epoch"] not in epochs):
+            raise unavailable()
+        claimed = self._account(db) is not None
+        if kind == "upgrade-claim-transition" and installation["epoch"] == epochs[1]:
+            if not claimed or installation["proof"] is not None:
+                raise unavailable()
+            return None, True
+        # Never republish a pre-commit proof. Only the original stopped host
+        # action may replace it, even when SQLite rolled the claim back.
+        if (not ready and upgrade_id is None) or claimed or installation["proof"] is None:
+            raise unavailable()
+        return action, False
+
     @contextmanager
-    def _transaction(self, *, initialize=None, recovery=False, check_bindings=None):
+    def _transaction(self, *, initialize=None, recovery=False, check_bindings=None, upgrade_id=None, setup=False):
+        pending_id = None
         try:
             directories = self._directories()
             if initialize is not None:
@@ -300,6 +334,16 @@ class AccountStore:
                             raise AccountError("configuration_continuity_unavailable", 503) from None
                         raise unavailable() from None
                     expected = [identity, installation["epoch"], seal]
+                    seal_claim = False
+                    if type(guard) is list and guard and guard[0] in (
+                        "upgrade-proof-transition", "upgrade-proof-ready", "upgrade-claim-transition",
+                    ):
+                        pending_id, seal_claim = self._upgrade_guard(
+                            db, guard, installation, identity, seal, upgrade_id,
+                        )
+                        guard = expected
+                    elif upgrade_id is not None and guard != expected:
+                        raise unavailable()
                     transition = type(guard) is list and len(guard) == 3 and guard[0] == "configuration-transition"
                     if transition:
                         if expected not in guard[1:]:
@@ -319,12 +363,19 @@ class AccountStore:
                         raise unavailable()
                     if check_bindings is not None:
                         check_bindings(db)
-                    if transition:
+                    if transition or seal_claim:
                         self._write_guard(expected)
                     if version == SCHEMA_VERSION:
                         db.execute(MANAGED_SCHEMA)
                         db.execute(f"PRAGMA user_version={STATE_SCHEMA_VERSION}")
                 yield db, identity
+                if setup:
+                    if pending_id is None:
+                        self._rotate(db, identity)
+                    elif self._account(db) is None:
+                        self._commit_transition(db, identity, seal, upgrade_id=pending_id)
+                    else:
+                        self._commit_transition(db, identity, seal, claim_id=pending_id)
                 db.commit()
         except (OSError, sqlite3.Error, ValueError, RuntimeError):
             raise unavailable() from None
@@ -333,16 +384,30 @@ class AccountStore:
     def _account(db):
         return db.execute("SELECT * FROM administrator WHERE id = 1").fetchone()
 
+    def _new_proof(self, db):
+        if self._account(db) is not None:
+            raise AccountError("already_claimed", 409)
+        proof = secrets.token_urlsafe(32)
+        db.execute("UPDATE installation SET proof = ?, proof_until = ? WHERE id = 1",
+                   (_digest(proof), int(self.clock()) + PROOF_LIFETIME))
+        return proof
+
     def issue_proof(self, initialize=None, *, baseline=None):
-        with self._transaction(initialize=initialize) as (db, identity):
-            if self._account(db) is not None:
-                raise AccountError("already_claimed", 409)
-            proof = secrets.token_urlsafe(32)
-            db.execute("UPDATE installation SET proof = ?, proof_until = ? WHERE id = 1",
-                       (_digest(proof), int(self.clock()) + PROOF_LIFETIME))
+        with self._transaction(initialize=initialize, setup=True) as (db, _):
+            proof = self._new_proof(db)
             if initialize == "upgrade" and baseline is not None:
                 db.execute("INSERT INTO managed_configuration VALUES (1, ?)", (json.dumps({"baseline": baseline}),))
-            self._rotate(db, identity)
+            return proof
+
+    def issue_upgrade_proof(self, upgrade_id, database_identity):
+        """Stopped host action only. Never initialize or recover a claimed account."""
+        with self._transaction(upgrade_id=upgrade_id) as (db, identity):
+            seal = self._configuration_seal(db)
+            if (not upgrade_id or identity != database_identity or seal is None
+                    or db.execute("SELECT mode FROM installation WHERE id=1").fetchone()[0] != "upgrade"):
+                raise unavailable()
+            proof = self._new_proof(db)
+            self._commit_transition(db, identity, seal, upgrade_id=upgrade_id)
             return proof
 
     def _require_proof(self, db, proof):
@@ -358,11 +423,10 @@ class AccountStore:
         with self._transaction() as (db, _):
             self._require_proof(db, proof)
         verifier = _verifier(password)
-        with self._transaction() as (db, identity):
+        with self._transaction(setup=True) as (db, _):
             self._require_proof(db, proof)
             db.execute("INSERT INTO administrator VALUES (1, ?, ?, ?, ?)", (username, *verifier))
             db.execute("UPDATE installation SET proof = NULL, proof_until = NULL WHERE id = 1")
-            self._rotate(db, identity)
 
     def _session(self, db, digest, now):
         if digest is None:

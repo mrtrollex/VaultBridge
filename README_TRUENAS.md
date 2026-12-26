@@ -4,8 +4,9 @@
 
 # VaultBridge on TrueNAS SCALE
 
-[VaultBridge v1.7.1](docs/RELEASE_CHECKLIST.md#v171-publication) is available separately
-from the Community package. The [Custom App deployment guide](docs/VB161F_DEPLOYMENT.md#truenas)
+[Community 1.0.18](#guided-community-upgrade-local-prototype) selects
+[VaultBridge v1.7.1](docs/RELEASE_CHECKLIST.md#v171-publication).
+The [Custom App deployment guide](docs/VB161F_DEPLOYMENT.md#truenas)
 uses v1.7.0 examples.
 A [fresh read-only installation via YAML](docs/RELEASE_CHECKLIST.md#vb-164g-physical-truenas-qualification)
 of a candidate build passed on physical TrueNAS 25.10.8. The owner verified
@@ -32,6 +33,115 @@ uses `VAULTBRIDGE_DATA_LAYOUT=split` and a separate operator-approved receipt
 for `/vault` and `/data/index`. Never combine the two modes. On failure, stop
 writers and [roll back](docs/VB161F_DEPLOYMENT.md#backup-recovery-and-rollback)
 with the previous image and settings while preserving current Markdown.
+
+## Guided Community upgrade (local prototype)
+
+**Package 1.0.18 cannot perform this action.** The
+[published image pin](https://github.com/truenas/apps/blob/5f7592f4a818a656c733eab71ba1b97881e8f84b/trains/community/vaultbridge/1.0.18/ix_values.yaml)
+selects v1.7.1. The [form](https://github.com/truenas/apps/blob/5f7592f4a818a656c733eab71ba1b97881e8f84b/trains/community/vaultbridge/1.0.18/questions.yaml)
+accepts ordinary environment values for the HTTPS origin and proxy peer. Its private fields
+hold the two machine keys. The [template](https://github.com/truenas/apps/blob/5f7592f4a818a656c733eab71ba1b97881e8f84b/trains/community/vaultbridge/1.0.18/templates/docker-compose.yaml)
+ignores Additional Storage and fixes the two paths. It provides no private one-time
+action. Never put a setup proof in Additional Environment Variables, a URL or logs.
+
+If an image-only upgrade left liveness green but readiness at 503 and both Dashboard
+URLs at 404, stop and preserve the installation. Verify the prior configuration and
+backups before rollback. That symptom alone says nothing about account ownership or
+whether a store once existed. The [machine-only procedure](#restoring-community-machine-access)
+is separate.
+
+### Operator and wizard rehearsal
+
+Use disposable copies only. Stop all writers. Verify a restorable backup of the old
+settings, both keys, current Markdown, model cache and the complete SQLite set.
+Confirm that v1.6.0 was the last effective configuration, with one explicit `default`
+workspace and no previous account store. An uninitialized 1.7.0 or 1.7.1 start is
+eligible. If history is uncertain or state was lost, use [recovery](docs/VB161C_ACCOUNT.md#back-up-restore-and-recover).
+Prepare the [dedicated HTTPS proxy](docs/VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https)
+first. Restrict backend access to the proxy. The import supports up to 32 MCP Hosts
+and 32 MCP Origins. It rejects longer lists in full.
+
+1. In the **proposed** private TrueNAS action, select **Upgrade v1.6.0 to split storage**.
+   Compare the actual sources, modes and persistent identities of `/vault` and `/data`
+   against independent records. Approve both and creation of a new private `/data/index`
+   inside this data mount. Enter the canonical HTTPS origin and the exact trusted
+   proxy IP as seen by the container. Confirm once. Keep the returned setup proof private.
+2. Follow the supplied HTTPS link to `/ui/account/?open=upgrade`. Within ten minutes,
+   enter the proof, choose an administrator name and password, then sign in.
+3. Review the resolved paths, access policy, REST permissions and MCP tools. Confirm
+   the paths, choose **Save imported configuration**, then **Activate at next restart**.
+   If the wizard confirms that you can list and read notes, select **Open Dashboard**
+   and compare an existing note with the original. If the policy restricts either
+   operation, verify the paths and permissions in the summary.
+   The original permissions remain in effect if you leave or reload the wizard.
+4. At the next controlled restart, reopen the link and verify the active revision
+   and workspace access. If the wizard cannot verify access, keep writers stopped
+   and check startup and index compatibility on the host. Sign-in and storage checks
+   can still work during recovery. Check semantic readiness and results when indexing
+   is enabled. With indexing disabled, readiness can return 503 while notes remain
+   readable. Verify both keys and denials before reconnecting writers. Reading the
+   note does not require waiting for this restart.
+
+### Separate catalog work
+
+The [local host action](app/community_upgrade.py) and [fixture](tests/test_community_upgrade.py)
+require an authorized, exclusive stopped-service job running as the application user.
+The host must present the preview, verify the installation history independently and
+pass the confirmed observation to `prepare_upgrade`. Persist its private pending record
+**outside both mounts** before calling `complete_upgrade`. Apply the returned environment
+and display the link and proof only to the initiating operator. The host must consume
+the action once. Normal starts reuse only the deployed settings. Never run preparation
+from persistent form values or generate new storage approvals on startup. A new image,
+a separately delivered host integration and installed lifecycle tests are still required.
+
+Preparation validates a stopped SQLite backup and independent cache copy in private
+staging before publishing the split directories. Every transferred database must pass
+offline schema, vault binding and signature checks against the existing local model.
+Each chunk must match that model's vector dimension and contain exactly that many
+finite float32 values in a binary field. Each vector must have at least one nonzero
+component. With indexing enabled, the application user must
+be able to create a temporary file in the staged `models` directory. Validation
+never downloads a model or repairs the cache. With indexing disabled, the database
+is optional, the cache needs no write access and indexing stays disabled.
+Preparation changes only the explicit workspace's
+index path within the old workspace definition. Keep the original database and models
+for rollback. If any WAL, SHM or journal remains, preserve the entire set and recover
+and cleanly close a verified offline copy before retrying. Stop on incompatibility,
+changed bindings, unavailable storage or conflicting destinations.
+
+If preparation stops before the host records a ticket, preserve the unfinished
+`.upgrade-…` directory and the originals. Stop and verify the backups on the host
+before recovery. Another preparation will refuse to start a second copy.
+After interrupted publication or proof issuance, resume with the recorded ticket and the same inputs.
+Until publication finishes, the ticket identifies the transferred database even
+after its directory moves. Preserve both copies if the evidence differs.
+The host can use this operation to replace an expired or lost proof for an unclaimed
+store. Keep the ticket private until administrator creation is confirmed. If setup is
+interrupted, reopen the wizard. When it offers sign-in, use the administrator you
+created. If the account is unavailable, stop the service and resume the original
+action with its ticket. Only a verified, unclaimed store can receive a replacement
+proof. A claimed account cannot be reset this way. Never recreate missing state or continuity.
+On failure, stop the candidate, preserve all copies and restore the old image, settings
+and original index binding with **current** Markdown. Keep independent backup evidence
+because one data snapshot can roll back state and continuity together.
+
+### Local evidence on 2026-12-25
+
+The [pinned rendering test](tests/test_community_package.py) uses the upstream template
+and 2.3.22 library. Separately, Ubuntu WSL with native Docker 29.1.3, ext4 and UID/GID
+568:568 ran the published images by digest on disposable data. A v1.6.0 explicit
+`default` with writes denied, both keys, MCP HTTP and cached BAAI/bge-small-en-v1.5
+produced the original index. With unchanged settings, v1.7.0 and v1.7.1 both returned
+200 for live, 503 for ready and authenticated reads, and 404 for both UI paths.
+
+With the working application source mounted read-only over v1.7.1, preparation,
+administrator claim, login, import, restart and revision 1 passed. Both keys read
+the same note over REST and MCP. The original SQLite set stayed byte-identical
+through candidate shutdown. Restarting v1.6.0 with the old settings passed readiness
+and both REST reads. The [Chromium test](tests/e2e/test_community_upgrade_wizard.py)
+uses a separate TLS fixture and deterministic embeddings to compare Dashboard Markdown
+byte for byte. Installed Community upgrade, rollback, persistence across Edit App,
+ZFS and ixVolume behavior remain unverified.
 
 ## Restoring Community machine access
 

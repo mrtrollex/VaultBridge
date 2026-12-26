@@ -15,7 +15,7 @@ let expiration;
 let submitting = false;
 
 const messages = {
-  state_unavailable: "Account state is unavailable. Initialize or recover the store on your VaultBridge host.",
+  state_unavailable: "Check storage and setup on the host. If setup already ran, recover the original state and continuity record. Do not initialize again.",
   invalid_credentials: "Check your username and password.",
   invalid_setup_proof: "The setup proof is invalid or expired. Request a new proof on the host.",
   try_again: "Too many attempts. Wait briefly and try again.",
@@ -64,6 +64,10 @@ async function refresh(message = "") {
     if (current !== revision || document.hidden) return;
     if (!Object.hasOwn(phases, next.phase) || (next.phase !== "setup" && !csrfFormat.test(next.csrf))) throw Error();
     if (next.phase === "account") {
+      if (location.search === "?open=upgrade") {
+        location.replace("./settings?upgrade");
+        return;
+      }
       if (location.search === "?open=capture" || location.search === "?open=home") {
         location.replace(location.search === "?open=capture" ? "../#quick-capture" : "../");
         return;
