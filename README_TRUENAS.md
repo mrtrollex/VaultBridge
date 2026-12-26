@@ -50,31 +50,55 @@ backups before rollback. That symptom alone says nothing about account ownership
 whether a store once existed. The [machine-only procedure](#restoring-community-machine-access)
 is separate.
 
-### Operator and wizard rehearsal
+### One-time System Shell rehearsal
 
-Use disposable copies only. Stop all writers. Verify a restorable backup of the old
+Use disposable copies only. The [host script](scripts/upgrade_truenas_community.py)
+targets TrueNAS 25.10.8. No compatible release or catalog update has been qualified.
+Keep the same installed Community app, name, user, storage and ports. Never run this
+on a fresh install, at startup, as a scheduled job or for later ordinary updates.
+
+Stop external writers and suspend other Apps operations. Verify a restorable backup of the old
 settings, both keys, current Markdown, model cache and the complete SQLite set.
 Confirm that v1.6.0 was the last effective configuration, with one explicit `default`
-workspace and no previous account store. An uninitialized 1.7.0 or 1.7.1 start is
-eligible. If history is uncertain or state was lost, use [recovery](docs/VB161C_ACCOUNT.md#back-up-restore-and-recover).
+workspace and no previous account store. If history is uncertain or state was lost,
+use [recovery](docs/VB161C_ACCOUNT.md#back-up-restore-and-recover).
 Prepare the [dedicated HTTPS proxy](docs/VB161F_DEPLOYMENT.md#3-set-private-configuration-and-check-https)
 first. Restrict backend access to the proxy. The import supports up to 32 MCP Hosts
 and 32 MCP Origins. It rejects longer lists in full.
 
-1. In the **proposed** private TrueNAS action, select **Upgrade v1.6.0 to split storage**.
-   Compare the actual sources, modes and persistent identities of `/vault` and `/data`
-   against independent records. Approve both and creation of a new private `/data/index`
-   inside this data mount. Enter the canonical HTTPS origin and the exact trusted
-   proxy IP as seen by the container. Confirm once. Keep the returned setup proof private.
-2. Follow the supplied HTTPS link to `/ui/account/?open=upgrade`. Within ten minutes,
+1. Start with **Community 1.0.18 / v1.7.1 already installed and uninitialized**.
+   The earlier 1.0.16 / v1.6.0 package must still be in the app's rollback history.
+   Once available, use Apps to upgrade directly to an approved Community package
+   newer than 1.0.18 with the same two-mount template and a digest-pinned VaultBridge
+   image newer than 1.7.1. It must include [PR #208](https://github.com/mrtrollex/VaultBridge/pull/208),
+   including the matching `app.community_upgrade` helpers, split layout and HTTPS wizard.
+   Wait for **Running**. Do not edit the app between upgrade and first invocation.
+   The script checks the previous package in the upgrade context and both rollback versions.
+   These checks cannot establish whether an account ever existed. Verify that separately.
+2. Obtain the matching verified script and approved image digest independently.
+   Place the script in a root-only location outside the app. In a private, unrecorded
+   root **System → Shell** session with the built-in TrueNAS API client and local Docker,
+   replace the example name with the exact installed name and run once.
+
+   ```sh
+   python3 -I /root/upgrade_truenas_community.py my-vaultbridge
+   ```
+
+   Enter the release digest (`sha256:…`), canonical HTTPS origin and the exact proxy IP
+   as seen by the container. Compare the preview, including sources, access modes and
+   persistent identities, with independent records. Confirm the named operation only
+   if all checks pass and you approve creating a private `/data/index` and account
+   storage. The script stops the app, prepares and publishes the copies, saves and
+   verifies the settings, then starts the same app. Keep the terminal and proof private.
+3. Follow the supplied HTTPS link to `/ui/account/?open=upgrade`. Within ten minutes of issuance,
    enter the proof, choose an administrator name and password, then sign in.
-3. Review the resolved paths, access policy, REST permissions and MCP tools. Confirm
+4. Review the resolved paths, access policy, REST permissions and MCP tools. Confirm
    the paths, choose **Save imported configuration**, then **Activate at next restart**.
    If the wizard confirms that you can list and read notes, select **Open Dashboard**
    and compare an existing note with the original. If the policy restricts either
    operation, verify the paths and permissions in the summary.
    The original permissions remain in effect if you leave or reload the wizard.
-4. At the next controlled restart, reopen the link and verify the active revision
+5. At the next controlled restart, reopen the link and verify the active revision
    and workspace access. If the wizard cannot verify access, keep writers stopped
    and check startup and index compatibility on the host. Sign-in and storage checks
    can still work during recovery. Check semantic readiness and results when indexing
@@ -82,17 +106,24 @@ and 32 MCP Origins. It rejects longer lists in full.
    readable. Verify both keys and denials before reconnecting writers. Reading the
    note does not require waiting for this restart.
 
-### Separate catalog work
+### Host action and recovery
 
-The [local host action](app/community_upgrade.py) and [fixture](tests/test_community_upgrade.py)
-require an authorized, exclusive stopped-service job running as the application user.
-The host must present the preview, verify the installation history independently and
-pass the confirmed observation to `prepare_upgrade`. Persist its private pending record
-**outside both mounts** before calling `complete_upgrade`. Apply the returned environment
-and display the link and proof only to the initiating operator. The host must consume
-the action once. Normal starts reuse only the deployed settings. Never run preparation
-from persistent form values or generate new storage approvals on startup. A new image,
-a separately delivered host integration and installed lifecycle tests are still required.
+The script waits for TrueNAS `app.stop`, `app.update` and `app.start` jobs.
+It compares `app.config` with the deployed container before shutdown. The
+[25.10.8 update](https://github.com/truenas/middleware/blob/TS-25.10.8/src/middlewared/middlewared/plugins/apps/crud.py#L224-L268)
+merges top-level sections. The script sends the entire `vaultbridge` section with
+both key fields and watcher settings intact, replacing additional variables by name.
+The template still sets `SEMANTIC_DATA_PATH=/data`. Only the workspace index moves
+to `/data/index`. Redaction or drift stops the handoff. Never edit managed files.
+
+The [existing migration](app/community_upgrade.py) runs offline as the configured
+UID and GID on the original mounts. A private checkpoint in
+`/root/.vaultbridge-<app-name>.json` records the approval and, before publication,
+the pending ticket outside both mounts. Protect it through claim. It holds neither
+machine keys nor the proof. Leave the app and storage unchanged if interrupted.
+Check the Apps job history and ensure no job or runner is still active. Reinvoke the
+same command with the original checkpoint to resume. A failed update may have saved
+its values before rendering, so a retry requires a successful update before startup.
 
 Preparation validates a stopped SQLite backup and independent cache copy in private
 staging before publishing the split directories. Every transferred database must pass
@@ -121,9 +152,33 @@ interrupted, reopen the wizard. When it offers sign-in, use the administrator yo
 created. If the account is unavailable, stop the service and resume the original
 action with its ticket. Only a verified, unclaimed store can receive a replacement
 proof. A claimed account cannot be reset this way. Never recreate missing state or continuity.
-On failure, stop the candidate, preserve all copies and restore the old image, settings
-and original index binding with **current** Markdown. Keep independent backup evidence
-because one data snapshot can roll back state and continuity together.
+For rollback, isolate writers, preserve all copies and restore the old v1.6.0 image,
+settings and original index binding with **current** Markdown. Avoid reverting a
+vault snapshot over newer notes. Verify both keys and denials before reconnecting clients.
+Keep independent backup evidence because one data snapshot can roll back state
+and continuity together.
+
+### Host script rehearsal on 2026-12-26
+
+Ubuntu WSL, Docker 29.1.3 and ext4 ran the actual script in a private pseudoterminal
+against synthetic data. The [published fixture](tests/test_community_package.py) and
+2.3.22 renderer supplied the service settings. The TrueNAS API, job outcomes and
+candidate catalog selection were simulated. The Docker image built from PR #208,
+UID/GID 568:568, bind mounts, cached model, SQLite copies and HTTPS proxy were real.
+
+After v1.6.0 and an uninitialized v1.7.1 start, the script resumed after interruption
+both before publication and after the simulated settings merge. A lost proof was
+replaced before claim. Chromium completed setup, import and activation scheduling
+and read the original Markdown byte for byte. Fresh history and a second invocation
+after claim were refused. Both machine keys retained REST and MCP reads and denials
+through restart, recreation and a rerender with a different CPU limit. Revision 1
+remained active. The original SQLite bytes were unchanged before the successful
+v1.6.0 rollback rehearsal. The [host tests](tests/test_truenas_community_script.py)
+also exercise configuration drift, redaction and job failures.
+
+Release, catalog delivery and physical qualification remain open. Verify the real
+System Shell, job and log privacy, installed upgrade, Edit App persistence, permissions,
+ZFS/ixVolumes, reboot, pool import and rollback on a disposable NAS installation.
 
 ### Local evidence on 2026-12-25
 
