@@ -2,6 +2,7 @@ import "./theme.js";
 
 ﻿const get = id => document.getElementById(id);
 const integration = window.location.pathname.endsWith("/integrations");
+const upgrade = !integration && location.search === "?upgrade";
 const accountChannel = "vaultbridge.admin-account.v1";
 const features = {
   automatic_indexing: "Automatic indexing",
@@ -42,6 +43,7 @@ let deadline = 0;
 let expiration;
 
 get("heading").textContent = integration ? "Integrations" : "Settings";
+if (upgrade) get("signin").href = "./?open=upgrade";
 document.title = `VaultBridge ${get("heading").textContent}`;
 
 async function request(action, data) {
@@ -154,7 +156,98 @@ function renderGrants() {
   get("expand").disabled = !grants.querySelector("input");
 }
 
-function render() {
+function guidedRevision(result) {
+  const {active, saved, preview, mode, baseline_fixed, baseline} = result;
+  const revision = preview ?? saved ?? active;
+  return upgrade && mode === "upgrade" && baseline_fixed && baseline === "v1.6.0"
+    && !(active && saved) && revision?.spaces.length === 1 && revision.spaces[0].space_id === "default"
+    ? revision : null;
+}
+
+async function upgradeAccess(result, current) {
+  const revision = guidedRevision(result);
+  if (!revision || result.validation.default !== "available" || !live(current)) return;
+  try {
+    // Account recovery still serves configuration when the library failed to start.
+    const {spaces} = await request("spaces", {});
+    if (!live(current) || !Array.isArray(spaces)) return;
+    const space = revision.spaces[0];
+    if (space.read !== "allow") return "no-read";
+    const effective = spaces.find(item => item.space_id === "default")?.read_capabilities;
+    if (!Array.isArray(effective)) return;
+    const allows = id => space.capabilities.includes(id) && effective.includes(id);
+    if (!allows("read_note")) return "no-read";
+    if (!allows("list_notes")) return "no-list";
+    if (result.preview) return "preview";
+    // Exercise the Dashboard operation itself. Semantic readiness can be false by policy.
+    const listing = await request("list", {spaces: ["default"], limit: 1});
+    if (listing.items.some(item => item.identity.space_id === "default")) return "note";
+    if (listing.state === "complete") return "empty";
+  } catch (error) {
+    if (error.message === "authentication_required") throw error;
+    // Keep the account and configuration accessible when the runtime is unavailable.
+  }
+}
+
+function renderUpgrade(revision, access) {
+  const {active, saved, preview, queued, error, validation} = snapshot;
+  const space = revision.spaces[0];
+  const available = validation.default === "available";
+  const guidance = get("revisions");
+  if (!available) {
+    guidance.textContent = "Workspace unavailable. Stop and verify the original mounts and storage approval on the host.";
+  } else if (!access) {
+    guidance.textContent = "Cannot verify workspace access. Check VaultBridge startup and the index on the host, then reload. Your account remains accessible.";
+  } else if (error) {
+    guidance.textContent = "Activation failed. Check the original storage and saved configuration before retrying.";
+  } else if (preview) {
+    guidance.textContent = "Review the v1.6.0 paths and restrictions. Saving keeps your existing keys and permissions.";
+  } else if (queued) {
+    guidance.textContent = `Revision ${saved.number} is queued. Restart VaultBridge to activate this revision.`;
+  } else if (saved) {
+    guidance.textContent = `Saved revision ${saved.number}. Select Activate at next restart to queue it. The original configuration is still in use.`;
+  } else {
+    guidance.textContent = `Active revision ${active.number}. Check your existing clients.`;
+  }
+
+  const summary = get("upgrade-summary");
+  summary.replaceChildren(element("h3", `default · storage ${available ? "verified" : "unavailable"}`));
+  const line = (name, value) => {
+    const row = element("p");
+    row.append(element("strong", name + " "), value || "None");
+    summary.append(row);
+  };
+  line("Vault", space.root);
+  line("Semantic index", `${space.semantic_data_path} · ${space.indexing}`);
+  const policy = value => value === "allow" ? "allowed" : "denied";
+  line("Workspace policy", `Read ${policy(space.read)} · Write ${policy(space.write)}`);
+  line("Configured capabilities", space.capabilities.map(id => capabilities[id] ?? id).join(", "));
+  line("Links", space.dialects.map(id => id === "obsidian_wikilink" ? "Obsidian" : "Markdown").join(", "));
+  line("Features", Object.entries(features).map(([id, title]) =>
+    `${title} ${revision.features[id] ? "on" : "off"}`).join(" · "));
+  line("REST permissions", revision.permissions.rest.default?.map(id => capabilities[id] ?? id).join(", "));
+  const wikilinks = revision.permissions.mcp_dialects.default?.includes("obsidian_wikilink");
+  const tools = revision.permissions.mcp_tools.default?.filter(name =>
+    wikilinks || (name !== "note_links" && name !== "note_backlinks"));
+  line("MCP tools", tools?.join(", "));
+  if (revision.features.mcp_http_enabled) {
+    line("MCP hosts", revision.hosts.join(", "));
+    line("MCP origins", revision.origins.join(", "));
+  }
+  get("import").hidden = !preview || !available;
+  get("baseline-label").hidden = get("preview").hidden = true;
+  get("settings").hidden = get("discard").hidden = true;
+  get("activation").hidden = !saved || queued || !available;
+  get("upgrade-check").textContent = {
+    note: "In the Dashboard, select an existing note to verify its contents.",
+    "no-read": "The imported policy keeps note reading disabled. Verify the paths and permissions above.",
+    "no-list": "The imported policy keeps note listing disabled. Verify the paths and permissions above.",
+    empty: "No notes were listed. Verify the vault path and original Markdown on the host.",
+  }[access] ?? "";
+  get("upgrade-next").hidden = !!preview || !available || !access || !!error;
+}
+
+function render(access) {
   const {active, saved, preview, queued, error, previous, mode} = snapshot;
   draft = structuredClone(saved ?? active);
   get("management").hidden = false;
@@ -175,6 +268,12 @@ function render() {
   get("activate").disabled = !saved || queued;
   get("discard").hidden = !saved;
   get("recover").hidden = !previous;
+  const guided = guidedRevision(snapshot);
+  if (upgrade) get("heading").textContent = guided ? "Upgrade VaultBridge" : "Settings";
+  get("upgrade-summary").hidden = !guided;
+  get("upgrade-next").hidden = true;
+  get("preview").hidden = false;
+  if (guided) return renderUpgrade(guided, access);
   if (preview) {
     get("preview").textContent = JSON.stringify({
       workspaces: preview.spaces, features: preview.features, mount_allowlist: preview.mounts,
@@ -215,7 +314,8 @@ function clear() {
   refreshRequested = false;
   csrf = snapshot = draft = undefined;
   get("management").hidden = true;
-  for (const id of ["preview", "workspaces", "features", "machine-permissions", "grants",
+  if (upgrade) get("heading").textContent = "Settings";
+  for (const id of ["preview", "upgrade-summary", "upgrade-check", "workspaces", "features", "machine-permissions", "grants",
     "revisions", "credential-source", "permission-summary", "status"]) get(id).replaceChildren();
   get("attach").reset();
   for (const select of document.querySelectorAll(".operator-mount")) select.replaceChildren();
@@ -257,11 +357,12 @@ async function refresh() {
     expiration = setTimeout(expire, Math.min(deadline - Date.now(), 2147483647));
     csrf = session.csrf;
     const result = await request("configuration?baseline=" + encodeURIComponent(baseline));
+    const access = await upgradeAccess(result, current);
     if (!live(current)) return;
     snapshot = result;
     get("status").textContent = "";
     get("signin").hidden = true;
-    render();
+    render(access);
   } catch (error) {
     if (current === generation) {
       if (error.message === "authentication_required") return expire();
@@ -286,9 +387,10 @@ async function mutate(action, data = {}) {
   get("status").textContent = "Validating…";
   try {
     const result = await request(action, {...data, serial: snapshot.serial});
+    const access = await upgradeAccess(result, current);
     if (!live(current)) return;
     snapshot = result;
-    render();
+    render(access);
     get("status").textContent = "Changes saved.";
     if (result.machine_key) {
       get("key").value = result.machine_key;

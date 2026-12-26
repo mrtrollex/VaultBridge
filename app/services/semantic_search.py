@@ -218,6 +218,30 @@ def build_embedding_fingerprint(
     return f"{EMBEDDING_FINGERPRINT_PREFIX}{hashlib.sha256(encoded).hexdigest()}"
 
 
+def build_index_signature(*, model_name: str, chunk_chars: int, chunk_overlap: int, embedding_fingerprint: str) -> str:
+    """Canonical signature for live indexing and offline compatibility checks."""
+    if not re.fullmatch(r"embedding-v1:[0-9a-f]{64}", embedding_fingerprint):
+        raise ValueError("Embedding fingerprint must use the embedding-v1 SHA-256 format")
+    payload = {
+        "chunk_chars": chunk_chars,
+        "chunk_overlap": chunk_overlap,
+        "content_contract": INDEX_FORMAT_VERSION,
+        "embedding_fingerprint": embedding_fingerprint,
+        "model": model_name,
+        "schema": 2,
+    }
+    return INDEX_SIGNATURE_PREFIX + json.dumps(
+        payload,
+        ensure_ascii=True,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+
+
+def is_usable_indexed_vector(vector: np.ndarray) -> bool:
+    return bool(np.all(np.isfinite(vector)) and np.any(vector))
+
+
 class FastEmbedder:
     """Load the ONNX embedding model only when semantic search is first used."""
 
@@ -751,21 +775,9 @@ class SemanticSearchService:
         return self._resolve_index_signature(persist_failure=False)
 
     def _build_index_signature(self, embedding_fingerprint: str) -> str:
-        if not re.fullmatch(r"embedding-v1:[0-9a-f]{64}", embedding_fingerprint):
-            raise ValueError("Embedding fingerprint must use the embedding-v1 SHA-256 format")
-        payload = {
-            "chunk_chars": self.chunk_chars,
-            "chunk_overlap": self.chunk_overlap,
-            "content_contract": INDEX_FORMAT_VERSION,
-            "embedding_fingerprint": embedding_fingerprint,
-            "model": self.model_name,
-            "schema": 2,
-        }
-        return INDEX_SIGNATURE_PREFIX + json.dumps(
-            payload,
-            ensure_ascii=True,
-            separators=(",", ":"),
-            sort_keys=True,
+        return build_index_signature(
+            model_name=self.model_name, chunk_chars=self.chunk_chars, chunk_overlap=self.chunk_overlap,
+            embedding_fingerprint=embedding_fingerprint,
         )
 
     def _stored_signature_matches_configuration(self, signature: str | None) -> bool:
@@ -2412,7 +2424,7 @@ class SemanticSearchService:
                 dtype=np.float32,
                 count=chunk.dimensions,
             )
-            if strict and (not np.all(np.isfinite(vector)) or not np.any(vector)):
+            if strict and not is_usable_indexed_vector(vector):
                 raise SemanticSearchUnavailableError("Invalid indexed vector")
             if vector.size != query.size:
                 continue

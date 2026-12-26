@@ -232,6 +232,10 @@ async function restore() {
     });
     const data = await response.json();
     if (epoch !== current || document.hidden) return;
+    if (data.detail === "state_unavailable") {
+      clear("Check account setup and storage on the host. If setup already ran, recover the original state and continuity record. Do not initialize again.");
+      return;
+    }
     if (!response.ok) throw Error();
     if (["login", "setup"].includes(data.phase)) {
       location.replace("./account/?open=" + (resumeCapture ? "capture" : "home"));

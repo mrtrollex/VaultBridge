@@ -262,7 +262,7 @@ def _save(store, db, identity, state):
         "INSERT INTO managed_configuration VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET document = excluded.document",
         (state.model_dump_json(),),
     )
-    store._commit_configuration(db, identity, old_seal)
+    store._commit_transition(db, identity, old_seal)
 
 
 def configured(settings):
@@ -733,15 +733,17 @@ def select_configuration(host, *, factory=None):
             _validated(state.active, host, require_available=False)
             effective = state.active.settings(host)
         else:
-            effective = _legacy_settings(manager, state, host)
+            effective = _legacy_settings(manager, state.baseline)
     return effective if factory is None else factory(effective)
 
 
-def _legacy_settings(manager, state, host):
-    if state.baseline != "v1.6.0":
-        return host
-    revision = manager.preview("upgrade", state.baseline)
-    effective = host.model_copy()
+def _legacy_settings(manager, baseline, *, validate_import=False):
+    if baseline != "v1.6.0":
+        return manager.host
+    revision = manager.preview("upgrade", baseline)
+    if validate_import:
+        _validated(revision, manager.host)
+    effective = manager.host.model_copy()
     effective._machine_permissions = revision.permissions
     effective._machine_tools = frozenset(revision.tools)
     return effective
