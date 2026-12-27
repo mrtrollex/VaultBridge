@@ -6,6 +6,19 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+- A guided TrueNAS Community upgrade supports one explicit `default` workspace
+  last used on v1.6.0 with no previous account store. The HTTPS Dashboard wizard
+  lets the owner create an administrator, review imported permissions and schedule
+  activation for the next restart ([#208](https://github.com/mrtrollex/VaultBridge/pull/208)).
+- For an uninitialized Community 1.0.18 / v1.7.1 installation, the upgrade
+  starts with a package update in TrueNAS Apps. A [one-time host script](scripts/upgrade_truenas_community.py)
+  then stops the same app, prepares storage offline and restarts it ([#209](https://github.com/mrtrollex/VaultBridge/pull/209)).
+  The upgrade preserves Markdown, both machine keys and existing access restrictions.
+  It validates copies of the index and model cache and keeps the originals for rollback.
+- **Rehearsal only.** A compatible digest-pinned image and a newer Community
+  package are still required. Installed upgrade, recovery and rollback on physical
+  TrueNAS 25.10.8 remain unverified. See the [TrueNAS guide](README_TRUENAS.md#guided-community-upgrade-local-prototype).
+
 ## [1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1) - 2026-12-24
 
 - TrueNAS Community operators can restore REST and previously enabled MCP HTTP
