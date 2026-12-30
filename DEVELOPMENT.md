@@ -24,6 +24,43 @@ contexts and temporary services as required by the tests. Clean up only resource
 run. Leave other environments, WSL, Docker, caches and previous evidence in place. Diagnose failures
 with a focused check before changing the environment.
 
+### Choose the checkout before starting a WSL task
+
+Run `df -T .` at the repository root. Prefer a reusable checkout on the Linux filesystem
+(for example, ext4 under your WSL home) for Linux validation. On a Windows mount such as
+`/mnt/c` (9p), Git and the repeated reads of every tracked file during finish and review
+can dominate elapsed time even with a Linux virtual environment. Keep the checkout and
+its Git metadata together. Use the same environment for finish and independent review.
+
+Preview the scope with `python scripts/agent_check.py --dry-run`. For unexpected
+`checkout bytes differ` entries, compare `git ls-files --eol -- <path>` with
+`git config --show-scope --get-regexp '^core\.(autocrlf|eol)$'` and repository attributes.
+A clean Git diff can hide LF/CRLF differences. Even one such UI path selects Chromium.
+Keep those checks and the original bytes. Avoid changing Git settings to narrow the scope.
+
+For an existing two-checkout handoff, preserve staged and unstaged changes, nonignored
+untracked files and exact bytes. Run the following in Python at the source root before
+transfer, then at both roots after transfer and again after validation and review.
+For `--task-file`, substitute the actual path below. The source digests exclude ignored
+files under `.agent/`, so compare the original task bytes separately. For inline tasks,
+keep the exact same `--task` text and omit the last line.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from scripts import agent_check, agent_validation
+
+root = Path.cwd()
+print(agent_check.discover_changed_files(root, managed=True))
+print(agent_validation.source_identity(root))
+print(sha256(Path(".agent/path/to/task.md").read_bytes()).hexdigest())
+```
+
+Require matching trusted base and merge base, changed paths (including raw differences),
+HEAD, both source digests and the task file SHA-256 when applicable. Stop on errors,
+`None` or a mismatch. Validate changed inputs again and retain the original review
+history across repair rounds.
+
 ## Set up Python
 
 ```bash
