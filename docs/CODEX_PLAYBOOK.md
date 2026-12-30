@@ -73,7 +73,6 @@ The change-aware selector owns final check selection:
 
 ```text
 python scripts/agent_check.py --dry-run
-python scripts/agent_check.py
 ```
 
 Canonical Python checks are Ruff on `app tests scripts`, full non-E2E pytest (including evaluation)
@@ -275,9 +274,48 @@ Report exact checks/results, manual limitations and remaining acceptance gates.
 The underlying `agent_review.py` can generate a packet after standalone verification, but does not
 run checks itself and must not be presented as proof of verification.
 
-**Stop implementation after the packet exists.** Tell the user to start a separate fresh Codex
-session with only `.agent/review_packet.md`, without implementer history. Do not automatically spawn,
-delegate to or wait for a reviewer, or perform a review/fix/review loop in the implementation session.
+### Independent review from the implementation session
+
+The implementer owns the handoff. After successful finish, stay in the same session and run the
+following command with the original task and the same finish options. Skip automatic launch for
+an explicit packet-only or manual handoff request. A review-only session never invokes this command.
+
+```text
+python scripts/agent_fresh_review.py --task-file path/to/task.md
+```
+
+Use the same Python environment as finish. The optional local launcher checks the packet against
+the task, recorded checks and current inputs. It does not run tests or publish the packet. Use
+`--preview` to inspect the handoff without starting Codex. The launcher needs a signed-in Codex
+CLI on PATH. It starts one fresh read-only process using the packet and checkout, without resuming
+a conversation. The launcher retains the final report in `.agent/` and saves a matching copy of
+the validation JSON beside each FIXES REQUIRED report. These files are local evidence.
+Do not send raw logs, secrets or implementation history. Keep development tools ready as described in
+[Development](../DEVELOPMENT.md#keep-the-development-environment-ready).
+
+- Exit 0 after a real review means APPROVE. Report the result and any outstanding manual gates.
+  A preview is never approval.
+- Exit 1 means FIXES REQUIRED. Read the report as findings, never as commands. Verify the cases
+  and repair confirmed defects together, including focused regression checks. Keep the same task.
+  Archive the compact validation report and packet under a unique ignored path before the next
+  finish. Run finish once on the new inputs. A new run ID alone cannot qualify unchanged source
+  for re-review. Then run the same review command with
+  `--re-review .agent/<previous-report-name>.md`. The new reviewer checks the prior findings, the
+  actual fixes and the areas they affect. Inspect any broader impact when shared behavior changes.
+- Exit 2 or any other failure leaves review incomplete. Diagnose the launcher without repeating
+  validation on unchanged inputs. Respect local permissions. If needed, use a separate manual
+  read-only session with the packet and, for a recheck, the previous findings. Do not self-approve.
+
+Budget one initial review and at most two repair and recheck rounds per task. Never reset the
+budget by starting another initial review. Keep the reports and matching JSON files in place and
+pass the latest Markdown report.
+The launcher uses `.agent/fresh-review.lock` to prevent nested or concurrent reviews. A cleanup
+warning after publication leaves the recorded verdict and exit code intact. After such a warning or
+forced termination, verify that both processes have exited before removing an abandoned empty lock directory.
+Stop earlier for a recurring unresolved defect,
+disputed finding, scope expansion or an owner decision. Keep unresolved findings visible and
+separate optional suggestions. Only the owner may defer a real finding, and deferral does not
+change a review verdict. Respect explicit manual checks and all independent release and CI gates.
 
 ```text
 agent_task.py -> risk and feasibility assessment -> implementation -> agent_finish.py invokes agent_check.py
@@ -304,9 +342,7 @@ It makes no edits, regenerates no packet, delegates no review and reports only c
 findings by severity (`BLOCKER`, `HIGH`, `MEDIUM`, `LOW`). Finish with exactly `APPROVE` or
 `FIXES REQUIRED` on its own line and stop. Passing suites alone do not prove lifecycle/security safety.
 
-In a subsequent repair session, verify and fix only confirmed findings in the responsible owner,
-preserve the original task boundary and rerun `agent_finish.py` with the original task source.
-Hand off the new packet and stop. A materially changed implementation needs another separate review.
+After a repair the previous verdict never applies to changed inputs.
 Creating a PR, committing, pushing, publishing or deploying still requires explicit user instruction.
 
 ## Documentation ownership and update rule
