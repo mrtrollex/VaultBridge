@@ -55,8 +55,10 @@ For GitHub issue implementation, confirmed-finding repair, or fresh review, use
   means the task is incomplete; GitHub CI remains independent evidence.
 - Fresh review is read-only and findings-only. Report concrete findings by severity and finish with exactly
   `APPROVE` or `FIXES REQUIRED`.
-- Fix only confirmed findings, rerun the completion workflow, and repeat fresh review when the fix
-  materially changes the implementation.
+- For implementation tasks, coordinate one separate read-only review and up to two confirmed repair
+  rounds as described in the playbook. Keep the implementation session open. An explicit stop at
+  the packet or a review-only request takes precedence. No reviewer may start another reviewer.
+- Revalidate changed inputs. Neither a passing check nor a review verdict authorizes publication.
 
 ## Security and dependencies
 

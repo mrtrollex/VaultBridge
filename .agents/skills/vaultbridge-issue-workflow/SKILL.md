@@ -40,11 +40,11 @@ those conventions into this skill.
    - Run the narrowest relevant check while iterating.
    - Follow the validation contract below before handoff.
 5. Handoff:
-   - After `agent_finish.py` succeeds and `.agent/review_packet.md` exists, stop the implementation
-     session. Do not spawn, delegate to, or wait for a reviewer or subagent, automatically perform a
-     fresh review, or enter a review/fix/review loop.
-   - Tell the user to start a separate fresh Codex session and provide only `.agent/review_packet.md`;
-     do not include the implementer's conversation history.
+   - After successful finish, the implementer runs one independent read-only review with
+     `scripts/agent_fresh_review.py` and waits for its report. Follow the bounded repair process in
+     the playbook. Never send implementation history or act as your own reviewer.
+   - Respect a packet-only request. If the launcher is unavailable, preserve the packet and report
+     the exact blocker. A separate manual read-only session can review the same packet.
 
 ## Validation
 
@@ -71,7 +71,8 @@ those conventions into this skill.
 1. Reproduce or verify each finding against the code before editing.
 2. Fix only confirmed findings in the responsible layer; preserve public contracts and unrelated changes.
 3. Rerun `agent_finish.py` with the original task source.
-4. Once the new `.agent/review_packet.md` exists, stop. Do not automatically launch another reviewer.
+4. The implementer requests a fresh targeted recheck under the same playbook budget. Stop on a
+   repeated unresolved finding, exhausted budget or a decision outside scope.
 
 ## Completion report
 

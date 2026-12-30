@@ -4,6 +4,26 @@ Target runtime: **Python 3.12**. Read [AGENTS.md](AGENTS.md) and the exact task 
 [CONTRIBUTING.md](CONTRIBUTING.md) and the [Codex Playbook](docs/CODEX_PLAYBOOK.md) own contribution
 and packet/review workflow. Use disposable synthetic Markdown for development and tests.
 
+## Keep the development environment ready
+
+Use one working checkout and one primary execution environment per task. Check the existing
+Python 3.12 interpreter, dependencies and applicable browser or container tools first. The setup
+commands below are for first use or repair. Invoke the existing interpreter directly across shells.
+For example, use `.\.venv\Scripts\python.exe` on Windows. For an existing Windows checkout also used
+from WSL, keep the Linux virtual environment on the Linux filesystem, for example
+`~/.cache/vaultbridge/dev-py312/bin/python`. Never share a virtual environment across systems.
+
+Reuse a healthy environment, browser binaries, dependency caches and Docker layers. Check
+`python -m pip check` where pip is installed and compare relevant requirements when they change.
+Only install or repair missing or incompatible tools. Use the existing verified Windows/WSL
+handoff if native filesystem tests need it. Preserve HEAD, both source digests and evidence.
+Do not create a checkout per review or move a developer's working tree to optimize a test.
+
+Keep writable test data isolated. Use fresh synthetic vaults, databases, account state, browser
+contexts and temporary services as required by the tests. Clean up only resources owned by the
+run. Leave other environments, WSL, Docker, caches and previous evidence in place. Diagnose failures
+with a focused check before changing the environment.
+
 ## Set up Python
 
 ```bash

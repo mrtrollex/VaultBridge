@@ -17,9 +17,10 @@ where AGENTS.md requires one. Keep refactors and features separately reviewable.
 2. Run `python scripts/agent_task.py --task-file path/to/task.md` and inspect the task packet.
 3. Implement only the scoped change, with focused behavior/failure tests where behavior changes.
 4. Run relevant checks and `python scripts/agent_finish.py --task-file path/to/task.md`.
-5. Hand only `.agent/review_packet.md` to a separate fresh read-only review session and stop.
-6. Fix only confirmed findings in a subsequent session and rerun completion; obtain fresh approval
-   when the implementation materially changes, then use the approved PR/independent CI path.
+5. For agent-led tasks the implementer starts a separate read-only review using
+   `python scripts/agent_fresh_review.py --task-file path/to/task.md` with the same finish options.
+6. Verify findings, fix confirmed defects and repeat finish and targeted review for changed inputs
+   within the playbook limits. Manual packet handoff remains available. Keep CI independent.
 
 The [Codex Playbook](docs/CODEX_PLAYBOOK.md) owns the exact packet, check and review rules.
 Required checks must pass; unavailable verification must be reported. Never weaken tests to pass.
