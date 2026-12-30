@@ -8,24 +8,12 @@
     <script type="module" src="./account/library.js"></script>
   </head>
   <body>
-    <aside hidden>
-      <div class="brand">
-        <img alt="" src="./account/vaultbridge-logo.webp" />VaultBridge
-        <button class="mobile" data-action="close" aria-label="Close navigation">×</button>
-      </div>
-      <button class="primary" data-action="capture">Quick Capture <kbd>C</kbd></button>
-      <nav aria-label="Main"></nav>
-      <div class="spacer"></div>
-      <button data-action="theme">Dark theme</button>
-    </aside>
+    <aside hidden></aside>
     <header hidden>
       <button class="mobile" data-action="menu" aria-label="Open navigation">☰</button>
-      <span id="workspace" class="muted desktop"></span>
       <select id="scope" aria-label="Workspace" hidden></select>
       <b id="page"></b>
       <div class="spacer"></div>
-      <a class="desktop" href="./account/">Account</a>
-      <button class="mobile primary" data-action="capture">Quick Capture</button>
     </header>
     <main tabindex="-1"><p role="status">Checking your account…</p></main>
     <dialog id="drawer" aria-label="Navigation"></dialog>

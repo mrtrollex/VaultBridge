@@ -127,7 +127,7 @@ kbd {
   border-color: color-mix(in srgb, currentColor 30%, transparent);
   border-radius: 4px;
 }
-nav button,
+aside nav :is(a, button),
 aside > button {
   width: 100%;
   margin-bottom: 3px;
@@ -660,13 +660,21 @@ aside .primary:hover {
   background: var(--beam);
   filter: brightness(1.07);
 }
-aside button:hover {
+aside :is(a, button):hover {
   background: #ffffff0e;
 }
 aside :focus-visible {
   outline: 2px solid var(--beam) !important;
 }
-aside nav button {
+aside nav a {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 9px 11px;
+  text-decoration: none;
+  color: inherit;
+}
+aside nav :is(a, button) {
   min-height: 38px;
   font-weight: 450;
   padding-left: 14px;
@@ -675,7 +683,7 @@ nav button svg,
 aside > button:last-child {
   color: var(--nav);
 }
-nav button.on {
+aside nav :is(a, button).on {
   background: var(--selected);
   color: white;
   box-shadow: inset 3px 0 var(--beam);
@@ -962,7 +970,7 @@ select {
 #quick-capture > .between button:focus-visible {
   outline-color: var(--beam);
 }
-#heading {
+#quick-capture #heading {
   font-size: 19px;
   display: flex;
   align-items: center;
@@ -1022,7 +1030,7 @@ select {
   #quick-capture footer button {
     font-size: 14px;
   }
-  #heading {
+  #quick-capture #heading {
     font-size: 18px;
   }
   pre {
@@ -1038,7 +1046,7 @@ select {
     min-height: 51px;
     height: 51px;
   }
-  aside nav button {
+  aside nav :is(a, button) {
     min-height: 35px;
     padding-block: 7px;
   }
@@ -1243,9 +1251,6 @@ dd {
   max-width: 560px;
   overflow-wrap: anywhere;
 }
-.administration .workspace-management {
-  max-width: 840px;
-}
 .administration h2 {
   font-size: 23px;
 }
@@ -1284,13 +1289,6 @@ dd {
   font-weight: 600;
   color: var(--accent);
 }
-.administration #workspaces fieldset {
-  border-block-start: 1px solid var(--line);
-  padding-top: 10px;
-}
-.administration #workspaces legend {
-  padding-right: 10px;
-}
 @media (max-width: 820px) {
   .administration header {
     position: static;
@@ -1301,5 +1299,235 @@ dd {
   .administration nav {
     margin-top: 0;
     gap: 12px;
+  }
+}
+
+.home {
+  max-width: 1440px;
+}
+.home .doc small {
+  min-width: 0;
+}
+.home .field {
+  margin-bottom: 0;
+}
+@media (min-width: 1100px) {
+  .home-lists {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: clamp(24px, 3vw, 56px);
+  }
+  .home-lists section:last-child .doc {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .home-lists section:last-child .doc > svg {
+    grid-row: 1 / 3;
+  }
+  .home-lists section:last-child small {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+.administration .workspace-management {
+  margin: auto;
+  max-width: 1160px;
+  padding: 36px clamp(18px, 4vw, 48px) 60px;
+  overflow-wrap: anywhere;
+}
+.workspace-management h2 {
+  font-size: 19px;
+  margin-bottom: 12px;
+}
+.workspace-management h3,
+.workspace-management legend {
+  margin: 18px 0 6px;
+  font-size: 15px;
+}
+.workspace-management :is(button, input, select) {
+  min-height: 38px;
+}
+.workspace-management input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--action);
+  flex: none;
+}
+.workspace-management label {
+  margin: 8px 0;
+  min-width: 0;
+}
+.workspace-management label:has(input[type="checkbox"]) {
+  gap: 10px;
+  min-height: 38px;
+}
+.workspace-management button.link {
+  color: var(--accent);
+  background: transparent;
+  margin: 0;
+  padding: 6px;
+}
+.workspace-management button.link:hover {
+  background: var(--hover);
+}
+.workspace-management p strong {
+  color: var(--ink);
+  margin-right: 5px;
+}
+#status:empty {
+  display: none;
+}
+#change-bar,
+#key-result {
+  scroll-margin-top: 85px;
+  background: var(--soft);
+  border-left: 3px solid var(--accent);
+  padding: 14px 18px;
+  margin-top: 16px;
+  border-radius: 4px;
+}
+#change-bar,
+.actions {
+  display: flex;
+  gap: 6px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#change-bar.editing {
+  position: sticky;
+  top: var(--bar);
+  z-index: 1;
+}
+#change-bar.failed {
+  border-color: #db8531;
+}
+#changes {
+  flex: 1 1 300px;
+  color: var(--ink);
+  margin: 0;
+}
+#changes span {
+  display: block;
+  font-size: 13px;
+  color: var(--sub);
+}
+#decision {
+  margin-top: 12px;
+}
+.actions button {
+  margin: 0;
+}
+#workspaces fieldset {
+  margin: 10px 0;
+}
+.workspace-fields,
+.checks,
+.columns,
+.endpoints {
+  display: grid;
+  gap: 0 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.workspace-fields {
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  align-items: end;
+}
+.checks label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 450;
+}
+.fold {
+  margin-top: 30px;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+.fold + .fold,
+#connections:not([hidden]) ~ #advanced {
+  margin-top: 0;
+  border-top: 0;
+}
+.fold > summary {
+  font-size: 16px;
+}
+.fold[open] {
+  padding-bottom: 18px;
+}
+#key-controls {
+  max-width: 480px;
+}
+#advanced #scope {
+  max-width: 320px;
+  width: 100%;
+}
+.endpoints {
+  gap: 16px;
+  margin-top: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.endpoints section {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.endpoints h2 {
+  margin-bottom: 0;
+}
+.endpoints p:first-of-type {
+  color: var(--accent);
+  font-weight: 600;
+}
+.endpoints p:last-of-type {
+  margin-bottom: 12px;
+}
+.endpoints section > div {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.endpoints code {
+  display: block;
+  background: var(--bg);
+  padding: 9px;
+  border-radius: 4px;
+  font: 13px/1.5 Consolas, monospace;
+  user-select: all;
+}
+.endpoints button {
+  display: inline-flex;
+  margin-right: 6px;
+}
+.endpoints span {
+  color: var(--sub);
+  font-size: 13px;
+}
+@media (max-width: 820px) {
+  .endpoints section {
+    padding: 14px;
+  }
+  .endpoints code {
+    padding-inline: 6px;
+  }
+  #change-bar {
+    padding: 10px 12px;
+  }
+  .workspace-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+  .workspace-fields label:first-child,
+  .workspace-fields label:last-child {
+    grid-column: 1 / -1;
+  }
+  .administration .workspace-management {
+    padding-top: 18px;
+  }
+  .workspace-management :is(button, summary) {
+    min-height: 42px;
   }
 }

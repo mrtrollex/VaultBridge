@@ -135,13 +135,24 @@ def test_managed_settings_import_and_integrations_under_proxy(new_context, tmp_p
             "httpOnly": True, "secure": True, "sameSite": "Strict",
         }])
         page.reload()
-        expect(page.locator("#preview")).to_contain_text("mount_allowlist")
+        expect(page.locator("#preview")).to_contain_text("Mount allowlist")
+        expect(page.locator("#preview")).to_contain_text(str(tmp_path / "vault"))
+        expect(page.locator("#preview")).to_contain_text("MCP HTTP Off in Settings")
+        expect(page.locator("pre")).to_have_count(0)
+        page.locator("#import-button").click()
+        expect(page.locator("#status")).to_contain_text("Confirm the mount allowlist")
         page.get_by_label("I confirm the resolved paths and mount allowlist").check()
         page.get_by_role("button", name="Save imported configuration").click()
-        expect(page.locator("#revisions")).to_contain_text("Saved revision")
+        expect(page.locator("#changes")).to_contain_text("not scheduled")
         page.locator("#workspaces").get_by_label("Display name").fill("Personal")
-        page.get_by_role("button", name="Validate and save settings").click()
-        expect(page.locator("#status")).to_have_text("Changes saved.")
+        expect(page.locator("#activate")).to_be_hidden()
+        expect(page.locator("#changes")).to_contain_text("confirm all pending changes")
+        with page.expect_response("**/api/save") as updated:
+            page.get_by_role("button", name="Save changes").click()
+        assert updated.value.json()["saved"]["number"] == 2
+        expect(page.locator("#changes")).to_contain_text("not scheduled")
+        expect(page.locator("#activate")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") == 320
         if scenario == "renewal":
             page.clock.fast_forward(900_000)
             # A restored page obtains a fresh deadline from the live status endpoint.
@@ -156,8 +167,18 @@ def test_managed_settings_import_and_integrations_under_proxy(new_context, tmp_p
             expect(page.locator("#workspaces")).to_be_empty()
             expect(page.locator("#signin")).to_be_visible()
             return
-        page.get_by_role("link", name="Integrations").click()
-        expect(page.get_by_role("heading", name="Machine credentials")).to_be_visible()
+        page.get_by_role("button", name="Open navigation").click()
+        page.get_by_role("link", name="Integrations").press("Enter")
+        expect(page.locator("#provisioning summary")).to_have_text("Generate a machine key")
+        expect(page.locator("#current")).to_be_hidden()
+        expect(page.locator("#mcp-url code")).to_have_text(origin + prefix + "/mcp")
+        page.locator("#provisioning summary").click()
+        if scenario == "activate":
+            page.locator("#current").fill("wrong-password-for-test")
+            page.locator("#provision").click()
+            expect(page.locator("#status")).to_contain_text("Check your administrator password")
+            expect(page.locator("#key-result")).to_be_hidden()
+            expect(page.locator("#current")).to_have_value("")
         if scenario == "late":
             # Hold the real response until the tab's current deadline has passed.
             def delayed(route):
@@ -174,22 +195,50 @@ def test_managed_settings_import_and_integrations_under_proxy(new_context, tmp_p
         provision.value.finished()
         if scenario != "late":
             expect(page.locator("#key")).to_have_value(re.compile(r"[A-Za-z0-9_-]{43}"))
+            expect(page.locator("#credential-source")).to_contain_text("applied on restart")
+            expect(page.locator("#key-result")).to_contain_text("shown only once")
         if scenario == "expiry":
             page.clock.fast_forward(1_801_000)
         elif scenario == "rejected":
             context.clear_cookies()
-            with page.expect_response("**/api/activate") as rejected:
+            with page.expect_response("**/api/configuration?*") as rejected:
                 page.locator("#activate").click()
             assert rejected.value.status == 401
         elif scenario == "activate":
-            page.get_by_role("button", name="Activate at next restart").click()
-            expect(page.locator("#revisions")).to_contain_text("Restart VaultBridge")
+            page.get_by_role("button", name="Apply on next restart").click()
+            expect(page.locator("#changes")).to_have_text("Restart VaultBridge to apply changes.")
+            expect(page.locator("#key-result")).to_be_hidden()
+            expect(page.locator("#key")).to_have_value("")
+            page.reload()
+            expect(page.locator("#changes")).to_have_text("Restart VaultBridge to apply changes.")
+            expect(page.locator("#key")).to_have_value("")
+            page.get_by_role("button", name="Open navigation").click()
+            page.get_by_role("link", name="Settings").click()
+            account = page.locator("#account-options")
+            expect(account).to_be_visible()
+            expect(account).not_to_have_attribute("open", "")
+            expect(page.locator("#logout")).to_be_hidden()
+            account.locator("summary").press("Enter")
+            account.get_by_role("link", name="Manage account").press("Enter")
+            expect(page).to_have_url(origin + prefix + "/ui/account/")
+            expect(page.locator("#password")).to_be_visible()
+            page.get_by_role("link", name="Settings").click()
+            expect(account).to_be_visible()
+            account.locator("summary").press("Enter")
+            with page.expect_response("**/api/logout") as logout:
+                page.get_by_role("button", name="Sign out").press("Enter")
+            assert logout.value.ok
+            expect(page).to_have_url(origin + prefix + "/ui/account/")
+            expect(page.locator("#login")).to_be_visible()
+            page.goto(origin + prefix + "/ui/account/settings")
+            expect(page.locator("#management")).to_be_hidden()
+            expect(page.locator("#signin")).to_be_visible()
         if scenario != "activate":
             expect(page.locator("#management")).to_be_hidden()
             expect(page.locator("#signin")).to_be_visible()
             assert page.evaluate("""() => {
               const ids = ['workspaces','machine-permissions','grants','features','preview',
-                'credential-source','permission-summary','revisions'];
+                'credential-source','permission-summary','changes'];
               return ids.every(id => !document.getElementById(id).textContent) &&
                 [...document.querySelectorAll('#key,#hosts,#origins,#current,.operator-mount')]
                   .every(node => !node.value && !node.options?.length);

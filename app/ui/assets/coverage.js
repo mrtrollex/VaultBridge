@@ -36,7 +36,7 @@ function validate(data, selected) {
       data.items.some(row => unavailable.has(row.identity.space_id))) throw Error("invalid");
 }
 
-export function showCoverage(region, data, selected) {
+export function showCoverage(region, data, selected, showWorkspace) {
   validate(data, selected);
   const summary = document.createElement("p");
   summary.textContent = `${states[data.state]} coverage. Order: ${ordering[data.ordering]}.`;
@@ -44,7 +44,8 @@ export function showCoverage(region, data, selected) {
   for (const row of data.coverage) {
     const item = document.createElement("li");
     const facts = [states[row.state], basis[row.semantic_index_basis], ...row.reasons.map(reason => reasons[reason])];
-    item.textContent = `${row.space_id}: ${facts.filter(Boolean).join(". ")}.`;
+    const label = showWorkspace ? row.space_id + " · " : "";
+    item.textContent = label + facts.filter(Boolean).join(". ") + ".";
     rows.append(item);
   }
   region.replaceChildren(summary, rows);

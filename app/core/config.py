@@ -165,7 +165,7 @@ class Settings(BaseModel):
     @model_validator(mode="after")
     def parse_space_configuration(self) -> Settings:
         if self.knowledge_spaces_json is not None and self._knowledge_space_definitions is None:
-            object.__setattr__(self, "_knowledge_space_definitions", parse_knowledge_spaces(self.knowledge_spaces_json))
+            self._knowledge_space_definitions = parse_knowledge_spaces(self.knowledge_spaces_json)
         return self
 
     def require_legacy_composition(self) -> None:

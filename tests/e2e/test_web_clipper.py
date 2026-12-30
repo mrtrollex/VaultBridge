@@ -163,7 +163,7 @@ def test_unpacked_clipper_copies_and_saves_in_the_only_space(extension_browser, 
         panel.get_by_label("Content", exact=True).fill("Manual transcript\nSecond line")
         panel.locator("summary").click()
         panel.get_by_role("button", name="Save to Inbox").click()
-        expect(panel.get_by_role("status")).to_contain_text("Saved to default")
+        expect(panel.get_by_role("status")).to_contain_text("Saved to Inbox.")
         note, = (tmp_path / "research" / "Inbox" / "Captures").glob("*.md")
         assert note.read_text(encoding="utf-8").endswith("Manual transcript\nSecond line")
         assert len(server["writes"]) == 1

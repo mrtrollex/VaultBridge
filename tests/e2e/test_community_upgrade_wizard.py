@@ -1,6 +1,7 @@
 """From an uninitialized Community installation through the real TLS account wizard to existing Markdown."""
 
 import json
+import re
 import sqlite3
 import ssl
 from contextlib import ExitStack, closing
@@ -78,7 +79,8 @@ def test_guided_upgrade(new_context, tmp_path, monkeypatch, community, dialects,
         expect(page.locator("#status")).to_contain_text("Confirm the mount allowlist")
         page.locator("#confirm-mounts").check()
         page.locator("#import-button").click()
-        expect(page.locator("#revisions")).to_contain_text("Saved revision 1")
+        expect(page.locator("#changes")).to_contain_text("Import saved")
+        expect(page.locator("main")).not_to_contain_text(re.compile("revision|history", re.I))
         guidance = page.locator("#upgrade-next")
         expect(guidance).to_be_visible()
         if restricted or restriction == "list_notes":
@@ -89,9 +91,9 @@ def test_guided_upgrade(new_context, tmp_path, monkeypatch, community, dialects,
             expect(guidance).to_contain_text("select an existing note")
         page.reload()
         page.locator("#activate").click()
-        expect(page.locator("#revisions")).to_contain_text("Restart VaultBridge")
+        expect(page.locator("#changes")).to_have_text("Restart VaultBridge to apply changes.")
         if restricted:
-            expect(page.locator("#revisions")).not_to_contain_text("check your notes")
+            expect(page.locator("#changes")).not_to_contain_text("check your notes")
         page.reload()
         expect(tool_line).to_have_text(expected)
         if restriction == "list_notes":
@@ -158,21 +160,23 @@ def test_upgrade_runtime_after_restart(new_context, tmp_path, monkeypatch, commu
         page.get_by_role("button", name="Sign in", exact=True).click()
         summary = page.locator("#upgrade-summary")
         expect(summary).to_contain_text(str(tmp_path / "data" / "index"))
-        revisions = page.locator("#revisions")
+        changes = page.locator("#changes")
+        expect(page.locator("main")).not_to_contain_text(re.compile("revision|history", re.I))
         if restart == "incompatible":
-            expect(revisions).to_contain_text("Cannot verify workspace access")
-            expect(revisions).not_to_contain_text("Check your existing clients")
+            expect(changes).to_contain_text("Cannot verify workspace access")
+            expect(changes).not_to_contain_text("Check your existing clients")
             expect(summary).not_to_contain_text("default · available")
             expect(page.locator("#upgrade-open")).to_be_hidden()
-            page.get_by_role("link", name="Account", exact=True).click()
+            page.locator("#account-options summary").click()
+            page.get_by_role("link", name="Manage account", exact=True).click()
             expect(page.locator("#account")).to_be_visible()
         else:
-            expect(revisions).to_contain_text("Active revision 1")
+            expect(changes).to_have_text("Upgrade complete. Check your existing clients.")
             expect(page.locator("#upgrade-check")).to_contain_text("select an existing note")
             for path in ("**/api/spaces", "**/api/list"):
                 page.route(path, lambda route: route.abort())
                 page.reload()
-                expect(revisions).to_contain_text("Cannot verify workspace access")
+                expect(changes).to_contain_text("Cannot verify workspace access")
                 expect(page.locator("#upgrade-open")).to_be_hidden()
                 page.unroute(path)
             page.reload()
