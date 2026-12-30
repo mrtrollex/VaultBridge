@@ -24,6 +24,7 @@ from app.services.account_state import (
     valid_username,
 )
 from app.services.frontmatter import FrontmatterParser
+from app.services.knowledge_spaces import Capability, SpaceError, SpaceId, WriteScope
 from app.services.rate_limiter import FixedWindowRateLimiter
 from app.services.workspace_settings import WorkspaceSettings, configured
 from app.space_read_transport import InvalidReadRequest, execute_scoped, public_error, selection, strict_json
@@ -81,9 +82,22 @@ _LIBRARY = {"spaces", "index", "list", "literal", "related", "query", "read",
             "links", "backlinks", "hygiene", "capture"}
 _MEDIA = {"css": "text/css", "js": "text/javascript", "webp": "image/webp"}
 for _asset in ("library.js", "library.css", "theme.js", "markdown.js", "quick-capture.js", "scoped-client.js",
-               "coverage.js", "hygiene.js", "vaultbridge-logo.webp"):
+               "coverage.js", "hygiene.js", "navigation.js", "vaultbridge-logo.webp"):
     _ASSETS[_PREFIX + "/" + _asset] = (_ASSET_ROOT / _asset, _MEDIA[_asset.split(".")[-1]])
 _HASH_CONCURRENCY = 2
+
+
+def _capture_access(resolver, space_id):
+    """Check the running policy for an already readable space without writing."""
+    try:
+        resolver.authorize_write(WriteScope(SpaceId(space_id)), Capability.CAPTURE)
+    except SpaceError as error:
+        if error.category == "unknown_or_denied_space":
+            return "read_only"
+        if error.category == "unsupported_capability":
+            return "unsupported"
+        raise
+    return "allowed"
 
 
 def _session_csrf(token):
@@ -265,7 +279,11 @@ class AccountUI:
             raise AccountError("state_unavailable", 503)
         try:
             if action == "spaces" and not data:
-                result = {"spaces": operations.readable_spaces(), "capture": self.capture_enabled}
+                spaces = operations.readable_spaces()
+                result = {"spaces": spaces, "capture": self.capture_enabled, "capture_access": {
+                    space["space_id"]: _capture_access(state.space_runtime.resolver, space["space_id"])
+                    for space in spaces if self.capture_enabled
+                }}
             elif action == "index" and set(data) == {"spaces"}:
                 scope = selection("list", data)
                 result = {"spaces": operations.selected_space_status(scope, cancel=cancel)}

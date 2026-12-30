@@ -71,8 +71,8 @@ def test_browser_authority(library, settings):  # noqa: F811
     assert post(client, "capture", {**data, "capture_id": str(uuid4())}, csrf).status_code == 401
 
 
-def test_named_read_only_and_scope(tmp_path, backend):  # noqa: F811
-    named = policy(named_settings.__wrapped__(tmp_path), write="deny")
+def named_client(tmp_path, **research):
+    named = policy(named_settings.__wrapped__(tmp_path), **research)
     for folder in ("state", "guard"):
         (tmp_path / folder).mkdir()
     named = named.model_copy(update={
@@ -81,7 +81,25 @@ def test_named_read_only_and_scope(tmp_path, backend):  # noqa: F811
     })
     store = AccountStore(named)
     claim(store, store.issue_proof("upgrade"))
-    with client_for(named) as client:
+    return client_for(named)
+
+
+@pytest.mark.parametrize("research, access", [
+    ({"write": "deny"}, {"research": "read_only"}),
+    ({"capabilities": ["read_note", "list_notes"]}, {"research": "unsupported"}),
+    ({"read": "deny", "write": "deny"}, {}),
+])
+def test_capture_discovery_only_for_readable_spaces(tmp_path, backend, research, access):  # noqa: F811
+    with named_client(tmp_path, **research) as client:
+        assert post(client, "login", login_data(), status(client)["csrf"]).status_code == 200
+        discovery = post(client, "spaces", {}, status(client)["csrf"]).json()
+        assert discovery["capture"] is True
+        assert discovery["capture_access"] == {"default": "allowed", **access}
+        assert {space["space_id"] for space in discovery["spaces"]} == {"default", *access}
+
+
+def test_named_read_only_and_scope(tmp_path, backend):  # noqa: F811
+    with named_client(tmp_path, write="deny") as client:
         assert post(client, "login", login_data(), status(client)["csrf"]).status_code == 200
         csrf = status(client)["csrf"]
         for space in ("research", "default"):
@@ -106,6 +124,7 @@ def test_expired_admin_and_disabled_capture(settings, monkeypatch):  # noqa: F81
         assert post(client, "login", login_data(), status(client)["csrf"]).status_code == 200
         csrf = status(client)["csrf"]
         data = {"space_id": "default", "title": "Sample", "capture_id": str(uuid4()), "content": "Sample"}
+        assert post(client, "spaces", {}, csrf).json()["capture_access"] == {}
         assert post(client, "capture", data, csrf).status_code == 404
         now[0] += SESSION_LIFETIMES[False][0]
         assert post(client, "capture", data, csrf).status_code == 401

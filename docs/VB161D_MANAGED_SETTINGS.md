@@ -1,6 +1,6 @@
 ﻿# Managed workspaces and features
 
-Open **Settings** or **Integrations** from the administrator account at the configured HTTPS address.
+Open **Settings** or **Integrations** from the Dashboard or administrator account at the configured HTTPS address.
 Use the same [local account setup](VB161C_ACCOUNT.md) and operator-confirmed
 [storage identity file](VB161B_STORAGE.md) for all service entry points.
 
@@ -15,14 +15,38 @@ Use the same [local account setup](VB161C_ACCOUNT.md) and operator-confirmed
    the import. Existing deployments import the effective process environment, including values
    rendered by Compose or the catalog. An absent value uses the historical default on upgrades.
    A supplied false value takes precedence over the fresh-install default.
-3. Review the saved revision. Select **Activate at next restart**, then stop and start the service
-   through the existing host or container controls. Check the revision shown as active. A rejected
-   candidate remains saved with its validation error, and the previous active configuration remains
-   authoritative. Use **Discard saved revision** to return to the active settings or repeat an
-   initial import with corrected input.
-4. To recover the previous configuration, load it into saved settings, review it and activate it
-   through the same restart. Recovery carries forward retired identities and intersects older
-   machine grants with current authority. A provisioned machine key stays with the installation.
+3. Check the imported settings and select **Apply on next restart**. When the restart prompt
+   appears, restart VaultBridge using the host or container controls. Reload Settings and check
+   the values. The prompt disappears once the changes take effect. For a guided upgrade,
+   reopen the wizard and verify **Upgrade complete**, workspace access and existing clients.
+   Older release guides use the button labels from their respective images.
+
+If the import conflicts with another change or its result is uncertain, load the latest settings
+and review them. This check neither repeats the import nor schedules changes. If the import
+preview remains, verify the paths and confirm the mount allowlist again before retrying.
+
+## Everyday changes
+
+Use **Save changes** for ordinary edits such as renaming a workspace or changing file watching.
+**Undo** cancels unsaved edits. You can save several times before restarting once. The editor
+shows the saved values when you return. The running service keeps its current settings until restart.
+
+If changes were already waiting for approval, or you change access rules or workspace bindings,
+check all pending changes and select **Apply on next restart** separately. This also applies when
+enabling a semantic index restores REST semantic search or the MCP `related_notes` tool, including
+through a machine key already scheduled for activation. Settings identifies the workspace and
+the access that would become available.
+
+If the Dashboard cannot check the result of a change, editing pauses. **Check again** reads the latest state
+without repeating the request. Copy any conflicting edits before loading the latest settings.
+A failed restore or access decision can leave earlier changes scheduled. The Dashboard never
+restarts the service.
+
+If startup rejects the changes, the current settings stay in effect. Correct the problem before
+retrying or use **Advanced → Discard pending changes**. To recover settings, choose
+**Advanced → Restore settings**, check the values and apply them on restart. Recovery keeps retired
+identities retired and limits machine grants to current authority. A provisioned key stays with
+the installation.
 
 Configuration changes retain Markdown and compatible semantic indexes in place. Restarting validates
 the approved storage identities again. A missing workspace stays unavailable until its expected
@@ -36,31 +60,39 @@ file. Confirm each candidate path on the host before exposing it for attachment.
 verified paths as attachment candidates. It maintains existing paths for imported workspaces.
 A read-only vault can use separate writable semantic storage. Automatic indexing and file watching
 require eligible semantic storage. The indexing policy and supported capabilities belong to each
-workspace.
+workspace. Find paths, capabilities, attachment and detachment under **Advanced** in Settings.
 
-Display names and policy edits preserve the workspace ID. Detachment retires the ID, removes machine
-grants and leaves Markdown on disk. A different vault needs a new ID and separate machine authorization.
+Display names and policy edits preserve the workspace ID. Settings lists added and removed IDs.
+Successful activation permanently retires each removed ID and leaves Markdown on disk.
+A different vault needs a new ID and separate machine authorization.
 Unqualified machine requests continue to target the original default ID.
 
 ## Machine access
 
 Integrations preserves operator-supplied current and previous keys. On fresh installations without
-operator-supplied keys, the administrator can generate a key and copy it when it appears.
-Only its verifier is saved. Reissuing the key before activation replaces the saved verifier.
-Activate the revision to use the key over REST or MCP HTTP. Administrator cookies authorize
+operator-supplied keys, save the import, then open **Generate a machine key** in Integrations.
+Enter your administrator password and copy the key before leaving the page or making other changes.
+Only its verifier is saved. If the key never appears or you lose it before activation, choose
+**Replace key** and enter your password again. If you return to an unscheduled key you already
+copied, choose **I saved the key** in Integrations.
+Select **Apply on next restart** and restart before using the key over REST or MCP HTTP. Administrator cookies authorize
 the private configuration and account routes. MCP stdio retains its local trust boundary.
 
 An upgrade keeps the effective Host and Origin rules of an already enabled MCP HTTP transport
 using externally managed credentials. Fresh enablement, re-enablement after an active disable,
-and changes to the allowlists require exact Host and Origin entries. Keep the proxy,
+and changes to the allowlists require exact Host and Origin entries under **Advanced**. Keep the proxy,
 forwarded-header trust and host mounts under operator control.
 
 Upgrades carry a workspace-specific REST and MCP ceiling derived from the previous effective settings
-and tool inventory. Retaining access, dismissing the review or enabling a feature leaves that ceiling
-in place. To expand it, select the listed workspace and operation grants, verify the administrator
-password and save the recorded decision. Restart to activate the expanded access.
-Each grant belongs to the confirmed vault and semantic storage binding. Removing a workspace
-from saved settings clears its grants, including for a workspace that was never active.
+and tool inventory. Under **Advanced → Review inherited access**, you can explicitly retain access
+or dismiss the review. Both choices keep existing grants. Opening Integrations records no decision.
+To expand access, open **Advanced**, select the workspace and operation grants, verify the administrator
+password and approve the selection. Select **Apply on next restart** and restart to apply the expanded access.
+
+MCP section updates require both write access for `update_note_section` and the `read_note`
+capability in the same workspace. Each grant belongs to the confirmed vault and semantic storage
+binding. Removing a workspace from saved settings clears its grants, including for a workspace
+that was never active.
 
 ## State recovery
 

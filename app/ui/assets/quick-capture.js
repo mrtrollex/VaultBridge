@@ -37,6 +37,26 @@ const failures = {
   503: {write_unavailable: "The capture could not be saved. Check the destination and retry explicitly."},
 };
 
+// Discovery reflects the running policy even while the first import awaits activation.
+export function captureChoices(discovery) {
+  return discovery.spaces.map(space => {
+    const access = discovery.capture_access?.[space.space_id];
+    let reason = "";
+    if (discovery.capture !== true) reason = "Quick Capture is off. Check the active settings.";
+    else if (access === "read_only") reason = "This workspace is read-only. Quick Capture requires write access.";
+    else if (access === "unsupported") reason = "This workspace does not allow Quick Capture.";
+    else if (access !== "allowed") reason = "Quick Capture needs a confirmed writable workspace.";
+    return {...space, reason};
+  });
+}
+
+export function captureRestriction(choices, selected) {
+  const space = choices.find(item => item.space_id === selected);
+  if (space) return space.reason;
+  if (choices.some(item => !item.reason)) return "";
+  return choices[0]?.reason ?? "Quick Capture needs a readable, writable workspace.";
+}
+
 export function createQuickCapture(session, base, admin) {
   const panel = document.querySelector("#quick-capture"), form = panel.querySelector("form");
   const fields = panel.querySelector("fieldset"), status = panel.querySelector('[role="status"]');
@@ -87,7 +107,11 @@ export function createQuickCapture(session, base, admin) {
     panel.hidden = !active;
     if (!active) return;
     const selected = space.value;
-    space.replaceChildren(new Option("Choose a space", ""), ...choices.map(row => new Option(row.space_id, row.space_id)));
+    space.replaceChildren(new Option("Choose a space", ""), ...choices.map(row => {
+      const option = new Option(row.space_id + (row.reason ? " · unavailable" : ""), row.space_id);
+      option.disabled = !!row.reason;
+      return option;
+    }));
     space.value = choices.some(row => row.space_id === selected) ? selected : "";
     if (choices.length === 1) space.value = choices[0].space_id;
     if (unresolved) unknown();
@@ -102,7 +126,8 @@ export function createQuickCapture(session, base, admin) {
   async function save(url, body, attempt) {
     try {
       attempt.sent = true;
-      reference = ` Space ${attempt.space}, capture ID ${body.capture_id}.`;
+      const single = space.options.length === 2;
+      reference = single ? ` Capture ID ${body.capture_id}.` : ` Space ${attempt.space}, capture ID ${body.capture_id}.`;
       status.textContent = `Saving capture…${reference}`;
       const response = await fetch(url, {method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
         headers: admin.headers(),
@@ -121,7 +146,7 @@ export function createQuickCapture(session, base, admin) {
           data.path === `Inbox/Captures/${body.capture_id}.md` && ["index_pending", "index_unavailable"].includes(data.index_state)) {
         clearDraft();
         admin.saved(attempt.space);
-        status.textContent = `Saved to ${attempt.space}. ${data.index_state === "index_pending" ?
+        status.textContent = `Saved to ${single ? "Inbox" : attempt.space}. ${data.index_state === "index_pending" ?
           "Index update queued." : "Index update unavailable."}`;
       } else if (response.status === 413 && exact(data, ["detail"]) && data.detail === "request_too_large") {
         status.textContent = failures[413].size_limit;
