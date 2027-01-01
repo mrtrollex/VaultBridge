@@ -64,6 +64,8 @@ def test_inherited_integrations(new_context, tmp_path, settings, backend, decisi
 
         page.get_by_role("link", name="Settings", exact=True).click()
         page.locator("#workspaces").get_by_label("Display name").fill("Personal")
+        indexing = page.get_by_label("Automatic indexing", exact=True)
+        indexing.set_checked(not indexing.is_checked())
         with page.expect_response("**/api/save") as saved:
             page.locator("#save").click()
         expect(page.locator("#changes")).to_have_text("Restart VaultBridge to apply changes.")

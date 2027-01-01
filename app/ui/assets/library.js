@@ -1,5 +1,7 @@
 import { button, dashboardPage, el, icon, link, setupNavigation } from "./navigation.js";
-import { captureChoices, captureRestriction, createQuickCapture } from "./quick-capture.js";
+import {
+  captureChoices, captureRestriction, createQuickCapture, settingsSerial, workspaceDiscovery, workspaceName,
+} from "./quick-capture.js";
 import { showCoverage } from "./coverage.js";
 import { render as renderHygiene } from "./hygiene.js";
 import { markdown } from "./markdown.js";
@@ -12,7 +14,8 @@ const scope = $("#scope");
 const base = new URL("../", location.href);
 const channelName = "vaultbridge.admin-account.v1";
 let page = "Home",
-  spaces = [],
+  spaces = null,
+  retryPreferences = false,
   selected = "",
   note = null,
   folder = "",
@@ -81,8 +84,10 @@ function headers() {
     "X-VaultBridge-Account-CSRF": snapshot.csrf,
   };
 }
+const workspaces = workspaceDiscovery(request, showDiscovery);
 const capture = createQuickCapture(session, base, {
   headers,
+  reconcilePreferences,
   saved(space) {
     if (space === selected && ["Home", "Inbox", "Notes"].includes(page)) navigate(page, false);
   },
@@ -95,6 +100,10 @@ function closeCapture() {
 }
 function openCapture() {
   if (!session.check() || dialog.open) return;
+  if (!spaces) {
+    resumeCapture = true;
+    return;
+  }
   if (captureMessage) {
     navigate("Home");
     history.replaceState(null, "", location.pathname);
@@ -114,6 +123,11 @@ dialog.oncancel = (event) => {
 };
 for (const control of dialog.querySelectorAll('[data-action="close"]')) control.onclick = closeCapture;
 
+function readDestination() {
+  page = dashboardPage() ?? "Home";
+  resumeCapture = location.hash === "#quick-capture";
+}
+
 function clear(reason = "Check your account to continue.") {
   epoch++;
   snapshot = null;
@@ -124,18 +138,21 @@ function clear(reason = "Check your account to continue.") {
   capture.reset();
   dialog.hidden = true;
   $(".destination").textContent = "";
-  spaces = [];
+  spaces = null;
+  retryPreferences = false;
+  workspaces.clear();
   captureMessage = "";
   scope.replaceChildren();
   selected = query = folder = searchFolder = "";
   note = null;
-  page = "Home";
+  readDestination();
   message(main, reason);
   main.append(link("Open account", "./account/"), button("Retry", restore, "link"));
 }
 async function request(action, body, signal) {
   const expected = snapshot;
   if (!session.check()) throw Error();
+  if (retryPreferences && action !== "spaces") void workspaces.refresh();
   const response = await fetch("./account/api/" + action, {
     method: body === undefined ? "GET" : "POST",
     headers: headers(),
@@ -148,9 +165,67 @@ async function request(action, body, signal) {
   if (response.status === 401 && snapshot === expected) clear();
   const result = await response.json();
   if (!session.check(expected)) throw Error();
+  if (action !== "spaces") reconcilePreferences(response);
   if (!response.ok) throw Error(result.detail);
+  if (action === "spaces") return { ...result, serial: settingsSerial(response) };
   return result;
 }
+function showSpaces(choices) {
+  spaces = choices;
+  scope.hidden = spaces.length < 2;
+  if (!scope.hidden) {
+    scope.replaceChildren(
+      new Option("Choose workspace", ""),
+      ...spaces.map((s) => new Option(workspaceName(s), s.space_id)),
+    );
+    scope.value = selected;
+  }
+}
+
+function reconcilePreferences(response, detail) {
+  const serial = settingsSerial(response);
+  void workspaces.refresh(!serial && detail === "capture_disabled" ? undefined : serial);
+}
+
+// A notification carries no settings or authority. Keep drafts and the selected ID intact.
+function showDiscovery(discovery) {
+  if (!session.check()) return;
+  if (!discovery && !spaces) return clear("Account or workspace state unavailable.");
+  // Keep IDs and drafts, but don't advertise stale preferences. Retry on the next user action.
+  retryPreferences = !discovery;
+  const choices = discovery ? captureChoices(discovery)
+    : spaces.map(space => ({ ...space, label: undefined, reason: "Workspace access unavailable." }));
+  // Only the first accepted discovery selects a sole workspace. Navigation can happen earlier.
+  const initial = spaces === null;
+  if (initial) selected = choices.length === 1 ? choices[0].space_id : "";
+  showSpaces(choices);
+  if (initial) {
+    navigate(page, false);
+    if (resumeCapture) {
+      resumeCapture = false;
+      openCapture();
+    }
+  } else {
+    showPreferences();
+    if (dialog.open) capture.show(true, spaces);
+  }
+}
+
+function showPreferences() {
+  captureMessage = captureRestriction(spaces, selected);
+  navigation.show(!captureMessage, page, spaces.length > 1 ? selected : "");
+  const name = main.querySelector(".workspace-name");
+  if (name) {
+    name.textContent = spaces.find(space => space.space_id === selected)?.label ?? "";
+    name.hidden = !name.textContent;
+  }
+  const reason = main.querySelector(".capture-reason");
+  if (reason) {
+    reason.textContent = captureMessage;
+    reason.hidden = !captureMessage;
+  }
+}
+
 async function restore() {
   if (document.hidden) return;
   clear("Checking your account…");
@@ -184,22 +259,7 @@ async function restore() {
       throw Error();
     snapshot = data;
     expiration = setTimeout(() => clear("Session check required."), Math.min(deadline - Date.now(), 2147483647));
-    const discovery = await request("spaces", {});
-    if (current !== epoch || !session.check()) return;
-    spaces = captureChoices(discovery);
-    selected = spaces.length === 1 ? spaces[0].space_id : "";
-    scope.hidden = spaces.length < 2;
-    if (!scope.hidden) {
-      scope.replaceChildren(
-        new Option("Choose workspace", ""),
-        ...spaces.map((s) => new Option(s.space_id, s.space_id)),
-      );
-    }
-    navigate(dashboardPage() ?? page, false);
-    if (resumeCapture) {
-      resumeCapture = false;
-      openCapture();
-    }
+    await workspaces.refresh();
   } catch {
     if (current === epoch) clear("Account or workspace state unavailable.");
   }
@@ -301,7 +361,7 @@ function home(parent) {
   };
   const lists = el("div", "", "home-lists");
   parent.append(search.form);
-  if (captureMessage) parent.append(el("p", captureMessage));
+  parent.append(el("p", "", "capture-reason"));
   parent.append(lists);
   for (const [title, dest, directory, count] of [
     ["Recently modified", "Notes", "", 5],
@@ -568,12 +628,16 @@ function hygiene(parent) {
 }
 function navigate(name, focus = true, searchScope) {
   if (!session.check()) return;
+  page = name;
+  if (!spaces) {
+    resumeCapture = false;
+    if (location.hash === "#quick-capture") history.replaceState(null, "", location.pathname);
+    return;
+  }
+  if (retryPreferences) void workspaces.refresh();
   active?.abort();
   active = new AbortController();
-  page = name;
   if (drawer.open) drawer.close();
-  captureMessage = captureRestriction(spaces, selected);
-  navigation.show(!captureMessage, page, spaces.length > 1 ? selected : "");
   if (dashboardPage() && dashboardPage() !== page) history.replaceState(null, "", location.pathname);
   document.title = name + " · VaultBridge";
   const wrap = el("div", "", "wrap"),
@@ -585,11 +649,12 @@ function navigate(name, focus = true, searchScope) {
     wrap.append(
       el("p", spaces.length ? "Choose a workspace above to continue." : "No readable workspace available."),
     );
-    if (captureMessage) wrap.append(el("p", captureMessage));
+    wrap.append(el("p", "", "capture-reason"));
   } else if (page === "Notes") {
     main.replaceChildren();
     browse();
   } else if (page === "Home") {
+    wrap.append(el("p", "", "meta workspace-name"));
     const date = el(
       "span",
       new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }),
@@ -606,6 +671,7 @@ function navigate(name, focus = true, searchScope) {
     listing(list, inbox, 100, "result");
   } else if (page === "Relationships") relationships(wrap);
   else if (page === "Hygiene") hygiene(wrap);
+  showPreferences();
   window.scrollTo(0, 0);
   if (focus) main.focus({ preventScroll: true });
 }
@@ -649,6 +715,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("hashchange", () => {
+  if (!spaces) return readDestination();
   if (location.hash === "#quick-capture") openCapture();
   else if (dashboardPage()) navigate(dashboardPage());
 });
@@ -662,6 +729,7 @@ if (
   changes.onmessage = (event) => {
     if (event.data === "changing") clear();
     if (event.data === "settled") void restore();
+    if (session.check() && Number.isSafeInteger(event.data?.preferences)) void workspaces.refresh(event.data.preferences);
   };
   window.addEventListener("pagehide", () => clear());
   window.addEventListener("pageshow", restore);

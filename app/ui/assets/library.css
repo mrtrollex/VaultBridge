@@ -1200,6 +1200,15 @@ dd {
 #quick-capture textarea {
   min-width: 0;
 }
+#quick-capture fieldset,
+#quick-capture select {
+  min-width: 0;
+  max-width: 100%;
+}
+.workspace-name {
+  margin: 4px 0 0;
+  font-weight: 500;
+}
 #scope {
   max-width: 35%;
 }
@@ -1207,7 +1216,7 @@ dd {
   .doc {
     grid-template-columns: 29px minmax(0, 1fr) auto;
   }
-  header:has(#scope:not([hidden])) #page {
+  header:has(#scope:not([hidden])) :is(#page, .spacer) {
     display: none;
   }
   #scope {

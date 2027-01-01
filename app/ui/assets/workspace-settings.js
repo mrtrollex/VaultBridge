@@ -1,5 +1,5 @@
 import { el as element, setupNavigation } from "./navigation.js";
-import { captureChoices, captureRestriction } from "./quick-capture.js";
+import { captureChoices, captureRestriction, settingsSerial, workspaceDiscovery, workspaceName } from "./quick-capture.js";
 
 const get = id => document.getElementById(id);
 const base = new URL("../../", location.origin + location.pathname);
@@ -7,6 +7,7 @@ const integration = window.location.pathname.endsWith("/integrations");
 const upgrade = !integration && location.search === "?upgrade";
 const accountChannel = "vaultbridge.admin-account.v1";
 const restart = "Restart VaultBridge to apply changes.";
+const savedWithoutDiscovery = "Settings saved. Could not check workspace access.";
 const features = {
   automatic_indexing: "Automatic indexing",
   semantic_watch_enabled: "File watching",
@@ -22,6 +23,7 @@ const capabilities = {
   update_note_section: "Update note sections",
 };
 const errors = {
+  invalid_display_name: "Enter a display name of up to 128 UTF-8 bytes, or clear the field.",
   invalid_storage_binding: "Storage verification failed. Check the operator-confirmed directories and repository bindings.",
   mount_confirmation_required: "The preview changed. Reload the resolved configuration and confirm it again.",
   storage_identity_changed: "A directory no longer matches its saved storage identity.",
@@ -50,6 +52,8 @@ let csrf;
 let snapshot;
 let draft;
 let discovery;
+const workspaces = workspaceDiscovery(request, showDiscovery);
+let changes;
 let statusRequest;
 let busy = false;
 let refreshing = false;
@@ -79,12 +83,14 @@ async function request(action, data, signal) {
   const result = await response.json().catch(() => null);
   if ((response.status === 401 && result?.detail !== "invalid_credentials") ||
       (response.status === 403 && result?.detail !== "scope_not_allowed")) throw Error("authentication_required");
+  if (action === "index" && !signal.aborted) void refreshDiscovery(settingsSerial(response));
   if (!response.ok || !result) {
     const error = Error(errors[result?.detail] ?? "Could not confirm the request.");
     error.status = response.status;
     error.detail = result?.detail;
     throw error;
   }
+  if (action === "spaces") return {...result, serial: settingsSerial(response)};
   return result;
 }
 
@@ -311,8 +317,9 @@ async function refreshStatus() {
   status.textContent = current ? "Checking index…" : "Choose a workspace to check its index.";
   diagnostics.replaceChildren();
   if (!current) {
-    if (!discovery?.spaces.length) status.textContent = "No readable workspace available. Check workspace access and startup.";
-    refreshButton.disabled = true;
+    if (!discovery) status.textContent = "Workspace access unavailable. Wait, then refresh status.";
+    else if (!discovery.spaces.length) status.textContent = "No readable workspace available. Check workspace access and startup.";
+    refreshButton.disabled = !!discovery;
     return;
   }
   const {signal} = statusRequest = new AbortController();
@@ -537,7 +544,20 @@ function endpoint(id, name, path) {
   get(id).replaceChildren(url, copy, feedback);
 }
 
-function renderConnections(revision, reason) {
+function showCapture() {
+  const reason = discovery ? captureRestriction(captureChoices(discovery)) : "Workspace access unavailable.";
+  navigation.show(!reason);
+  if (!integration) return;
+  const {saved} = snapshot;
+  get("clip-state").textContent = reason || "Uses your Dashboard session.";
+  if (saved && saved.features.dashboard_quick_capture_enabled !== discovery?.capture) {
+    get("clip-state").textContent += saved.features.dashboard_quick_capture_enabled
+      ? " Pending · Quick Capture on." : " Pending · Quick Capture off.";
+  }
+  get("open-capture").hidden = !!reason;
+}
+
+function renderConnections(revision) {
   const {active, saved, preview, mode, decisions} = snapshot;
   endpoint("rest-url", "REST", "api/v1");
   endpoint("mcp-url", "MCP", "mcp");
@@ -551,12 +571,6 @@ function renderConnections(revision, reason) {
   };
   get("rest-state").textContent = state(r => hasKey(r) ? "Configured" : "Needs a machine key");
   get("mcp-state").textContent = state(mcpState);
-  get("clip-state").textContent = reason || "Uses your Dashboard session.";
-  if (saved && saved.features.dashboard_quick_capture_enabled !== discovery?.capture) {
-    get("clip-state").textContent += saved.features.dashboard_quick_capture_enabled
-      ? " Pending · Quick Capture on." : " Pending · Quick Capture off.";
-  }
-  get("open-capture").hidden = !!reason;
   get("credential-source").textContent = revision.external_keys ? "Operator-managed keys. Keep using your existing keys."
     : active?.provisioned ? "Application-managed machine key · active."
     : needsKeyConfirmation() ? "The pending machine key cannot be shown again."
@@ -639,10 +653,21 @@ function edited() {
     (integration && ["hosts", "origins"].some(id => get(id).value !== original[id].join("\n"))));
 }
 
+function immediatePreferences() {
+  const {active, saved, queued, error} = snapshot;
+  // A failed discovery must never turn a preference edit into a pending configuration.
+  if (integration || !active || saved || queued || error) return false;
+  const runtime = revision => {
+    const {dashboard_quick_capture_enabled, ...features} = revision.features;
+    return JSON.stringify([features, revision.spaces.map(({label, ...space}) => space)]);
+  };
+  return runtime(draft) === runtime(active);
+}
+
 // Only extend changes already approved for restart. Keep access and storage decisions explicit.
 function ordinarySave() {
   const {active, saved, queued, error} = snapshot;
-  if (error || (saved && !queued) || integration) return false;
+  if (error || (saved && !queued) || integration || !discovery) return false;
   const original = saved ?? active;
   if (["mcp_http_enabled", "mcp_write_enabled"].some(id => !original.features[id] && draft.features[id])) return false;
   if (restoredAccess(original, draft).length) return false;
@@ -660,6 +685,7 @@ function renderChanges(failure = "", allowApply = !failure) {
   const message = get("changes");
   if (blocked) message.textContent = blocked;
   else if (failure) message.textContent = failure;
+  else if (dirty && immediatePreferences()) message.textContent = "Changes apply immediately.";
   else if (dirty) message.textContent = ordinarySave() ? "Changes apply on the next restart."
     : "Save first, then confirm all pending changes for the next restart.";
   else if (error) message.textContent = "Changes could not be applied. " + (errors[error] ?? "Check the settings and storage on the host.");
@@ -711,8 +737,7 @@ function render(access, failure) {
   draft = structuredClone(saved ?? active);
   const guided = guidedRevision(snapshot);
   const settings = !integration && !guided;
-  const reason = discovery ? captureRestriction(captureChoices(discovery)) : "Workspace access unavailable.";
-  navigation.show(!reason);
+  showCapture();
   get("management").hidden = false;
   get("account-options").hidden = integration;
   get("import").hidden = !preview;
@@ -730,7 +755,7 @@ function render(access, failure) {
   get("upgrade-next").hidden = true;
   get("preview").hidden = false;
   if (upgrade) get("heading").textContent = guided ? "Upgrade VaultBridge" : "Settings";
-  if (integration) renderConnections(draft ?? preview, reason);
+  if (integration) renderConnections(draft ?? preview);
   renderChanges(failure);
   if (guided) return renderUpgrade(guided, access);
   if (preview) return renderPreview(preview);
@@ -757,6 +782,7 @@ function clear() {
   deadline = 0;
   refreshRequested = false;
   csrf = snapshot = draft = discovery = undefined;
+  workspaces.clear();
   get("management").hidden = true;
   if (upgrade) get("heading").textContent = "Settings";
   for (const id of ["preview", "upgrade-summary", "upgrade-check", "workspaces", "features", "machine-permissions", "grants",
@@ -787,6 +813,38 @@ function live(current) {
   return false;
 }
 
+// Refresh navigation independently of the editor. Another tab must not replace a draft or its serial.
+function showDiscovery(available) {
+  if (!live(generation)) return;
+  const previous = discovery;
+  discovery = available;
+  const spaces = discovery?.spaces ?? [];
+  get("status-choice").hidden = spaces.length < 2;
+  if (discovery) {
+    // A transient failure hides the selector without forgetting the user's last selection.
+    const scope = get("scope");
+    const selected = scope.options.length ? scope.value : location.hash.slice(1);
+    scope.replaceChildren(new Option("Choose workspace", ""), ...spaces.map(s => new Option(workspaceName(s), s.space_id)));
+    if (spaces.length === 1) scope.value = spaces[0].space_id;
+    else if (spaces.some(s => s.space_id === selected)) scope.value = selected;
+  }
+  if (snapshot) {
+    showCapture();
+    if (!!previous !== !!discovery && edited()) renderChanges();
+    if (discovery && get("status").textContent === savedWithoutDiscovery) get("status").textContent = "Settings saved.";
+  }
+  if (!refreshing && !integration && get("advanced").open && (!previous || !discovery)) void refreshStatus();
+}
+
+async function refreshDiscovery(target) {
+  const current = generation;
+  try {
+    await workspaces.refresh(target);
+  } catch {
+    if (live(current)) expire();
+  }
+}
+
 async function refresh() {
   if (document.hidden) return;
   if (busy || refreshing) {
@@ -813,18 +871,7 @@ async function refresh() {
     get("administrator").textContent = "Signed in as " + session.username;
     if (!guidedRevision(result)) {
       // The editor must remain usable for recovery even if the library failed to start.
-      const available = await request("spaces", {}).catch(error => {
-        if (error.message === "authentication_required") throw error;
-      });
-      if (!live(current)) return;
-      discovery = available;
-      const spaces = discovery?.spaces ?? [];
-      const scope = get("scope");
-      get("status-choice").hidden = spaces.length < 2;
-      scope.replaceChildren(new Option("Choose workspace", ""), ...spaces.map(s => new Option(s.space_id, s.space_id)));
-      const selected = location.hash.slice(1);
-      if (spaces.length === 1) scope.value = spaces[0].space_id;
-      else if (spaces.some(s => s.space_id === selected)) scope.value = selected;
+      await workspaces.refresh();
     }
     if (!live(current)) return;
     snapshot = result;
@@ -855,6 +902,15 @@ async function refresh() {
 async function showState(result, current, action, failure) {
   const access = await upgradeAccess(result, current);
   if (!live(current)) return;
+  if (action === "preferences") changes.postMessage({preferences: result.serial});
+  // A manual "Load latest settings" has no originating action or guaranteed notification.
+  if (action === "preferences" || (!action && !guidedRevision(result))) {
+    await workspaces.refresh(result.serial);
+    if (!live(current)) return;
+    if (action === "preferences") {
+      get("status").textContent = discovery ? "Settings applied." : savedWithoutDiscovery;
+    }
+  }
   const key = result.machine_key;
   delete result.machine_key;
   keyDelivery = key ? "received" : action === "provision" ? "missing" : "";
@@ -885,11 +941,27 @@ function conflict(message = "Settings changed elsewhere. Copy any edits you want
   renderChanges();
 }
 
+function appliedPreferences(result) {
+  // Keep the original snapshot and draft until the response can also rebuild the editor.
+  if (!result.active || !Object.keys(snapshot).every(key => Object.hasOwn(result, key)) ||
+      !Object.keys(snapshot.active).every(key => Object.hasOwn(result.active, key)) ||
+      !Array.isArray(result.operator_mounts) || !result.validation || typeof result.validation !== "object" ||
+      !Array.isArray(result.active.spaces) || !result.active.features) throw Error();
+  // A preference save cannot change any grant within the running generation.
+  if (result.active.number === snapshot.active.number &&
+      JSON.stringify(result.active.permissions) !== JSON.stringify(snapshot.active.permissions)) throw Error();
+  const values = editableValues(result.active);
+  return result.saved === null && result.queued === false && result.error === null &&
+    result.serial === snapshot.serial + 1 && result.active.number === snapshot.active.number &&
+    values === editableValues(draft);
+}
+
 // A lost response may follow a committed write. Read back once, never replay the write.
 async function recheck(current, operation) {
-  let latest;
+  let latest, preferencesApplied;
   try {
     latest = await configuration();
+    if (operation?.action === "preferences") preferencesApplied = appliedPreferences(latest);
   } catch (error) {
     if (!live(current)) return;
     if (error.message === "authentication_required") return expire();
@@ -954,7 +1026,11 @@ async function recheck(current, operation) {
   if (action === "activate" && (rejected || latest.saved?.number !== number)) return conflict();
   if (action === "discard" && (latest.active?.number !== snapshot.active?.number ||
       (latest.saved && latest.saved.number !== number))) return conflict();
-  if (action === "save") {
+  if (action === "save" || action === "preferences") {
+    if (action === "preferences" && (rejected || !unchanged)) {
+      if (rejected || !preferencesApplied) return conflict();
+      return showState(latest, current, action);
+    }
     if (latest.serial === snapshot.serial) {
       blocked = "";
       get("status").textContent = "Changes were not saved. Your edits are still here.";
@@ -999,6 +1075,14 @@ async function mutate(action, data = {}) {
       get("status").textContent = "";
       return await recheck(current, pendingCheck);
     }
+    if (action === "preferences" && !discovery) {
+      await workspaces.refresh();
+      if (!live(current)) return;
+      if (!discovery) {
+        get("status").textContent = "Could not check workspace access. Your edits are still here. Try again.";
+        return;
+      }
+    }
     if (action === "activate") {
       const latest = await configuration();
       if (!live(current)) return;
@@ -1006,6 +1090,7 @@ async function mutate(action, data = {}) {
     }
     let result = await request(action, {...data, serial: snapshot.serial});
     if (!live(current)) return;
+    if (action === "preferences" && !appliedPreferences(result)) throw Error();
     if (schedule) {
       if (!result.saved || result.queued || result.error || !Number.isSafeInteger(result.serial) ||
           result.serial <= snapshot.serial) throw Error();
@@ -1052,7 +1137,12 @@ function saveData() {
 get("advanced").ontoggle = () => {
   if (!integration && get("advanced").open && snapshot) void refreshStatus();
 };
-get("scope").onchange = get("refresh").onclick = refreshStatus;
+get("scope").onchange = refreshStatus;
+get("refresh").onclick = () => {
+  if (discovery) return refreshStatus();
+  get("refresh").disabled = true;
+  return refreshDiscovery();
+};
 get("baseline").onchange = () => void refresh();
 get("import-button").onclick = () => {
   if (!get("confirm-mounts").checked) {
@@ -1083,7 +1173,11 @@ for (const id of ["workspaces", "features", "policies", "hosts", "origins"]) {
   };
 }
 get("save").onclick = () => {
-  if (edited()) void mutate("save", saveData());
+  if (!edited()) return;
+  if (immediatePreferences()) {
+    const labels = Object.fromEntries(draft.spaces.map(space => [space.space_id, space.label ?? null]));
+    void mutate("preferences", {labels, capture: draft.features.dashboard_quick_capture_enabled});
+  } else void mutate("save", saveData());
 };
 get("undo").onclick = () => {
   get("status").textContent = get("current").value = get("approval-password").value = "";
@@ -1112,7 +1206,7 @@ for (const decision of ["retain", "dismiss", "expand"]) {
 }
 
 if (window.isSecureContext && window.top === window.self && navigator.locks?.request && "BroadcastChannel" in window) {
-  const changes = new BroadcastChannel(accountChannel);
+  changes = new BroadcastChannel(accountChannel);
   get("logout").onclick = async () => {
     const current = generation;
     await navigator.locks.request(accountChannel, async () => {
@@ -1132,9 +1226,16 @@ if (window.isSecureContext && window.top === window.self && navigator.locks?.req
       }
     });
   };
-  changes.addEventListener("message", event => {
+  changes.addEventListener("message", async event => {
     if (event.data === "changing") clear();
     if (event.data === "settled") void refresh();
+    if (!Number.isSafeInteger(event.data?.preferences)) return;
+    if (refreshing && !snapshot) {
+      // Supersede both initial reads. Refresh queues a fresh load when the old request settles.
+      clear();
+      return refresh();
+    }
+    if (snapshot && !guidedRevision(snapshot)) await refreshDiscovery(event.data.preferences);
   });
   window.addEventListener("pagehide", clear);
   window.addEventListener("pageshow", () => void refresh());

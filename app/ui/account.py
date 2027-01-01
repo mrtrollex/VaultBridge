@@ -61,6 +61,7 @@ _FIELDS = {
     "logout": set(),
     "import": {"serial", "baseline", "mounts", "preview_token"},
     "save": {"serial", "spaces", "features", "hosts", "origins", "mounts"},
+    "preferences": {"serial", "labels", "capture"},
     "activate": {"serial"},
     "discard": {"serial"},
     "recover_configuration": {"serial"},
@@ -68,6 +69,7 @@ _FIELDS = {
     "provision": {"serial", "current"},
 }
 _CONFIGURATION_ACTIONS = {
+    "preferences",
     "configuration", "import", "save", "activate", "discard", "recover_configuration", "permissions", "provision",
 }
 _ASSETS = {
@@ -266,23 +268,32 @@ class AccountUI:
                     lambda cancel: self.library(request.app.state, action, data, _digest(token), cancel),
                     disconnected=None if action == "capture" else request.is_disconnected,
                 )
+            if action == "preferences":
+                runtime = request.app.state.space_runtime
+                if runtime is None or request.app.state.space_operations is None or not runtime.admission.running:
+                    raise AccountError("state_unavailable", 503)
             return await run_read(lambda _cancel: self.execute(action, data, token, csrf))
         finally:
             self.requests.release()
 
     def library(self, state, action, data, digest, cancel):
         self.store.require_session(digest)
-        if self.configuration is not None:
-            self.configuration.require_generation(self.generation)
+        active, serial = self.configuration.require_generation(self.generation) if self.configuration else (None, 0)
+        # Until the first activation the running host configuration still owns capture.
+        enabled = active.features["dashboard_quick_capture_enabled"] if active else self.capture_enabled
         operations = getattr(state, "space_operations", None)
         if operations is None:
             raise AccountError("state_unavailable", 503)
         try:
             if action == "spaces" and not data:
                 spaces = operations.readable_spaces()
-                result = {"spaces": spaces, "capture": self.capture_enabled, "capture_access": {
+                if active is not None:
+                    labels = {s["space_id"]: s["label"] for s in active.spaces if "label" in s}
+                    spaces = [{**s, "label": labels[s["space_id"]]} if s["space_id"] in labels else s
+                              for s in spaces]
+                result = {"spaces": spaces, "capture": enabled, "capture_access": {
                     space["space_id"]: _capture_access(state.space_runtime.resolver, space["space_id"])
-                    for space in spaces if self.capture_enabled
+                    for space in spaces if enabled
                 }}
             elif action == "index" and set(data) == {"spaces"}:
                 scope = selection("list", data)
@@ -290,7 +301,7 @@ class AccountUI:
             elif action in {"spaces", "index"} or (action == "query" and "spaces" not in data):
                 raise InvalidReadRequest()
             elif action == "capture":
-                if not self.capture_enabled:
+                if not enabled:
                     raise HTTPException(404, "capture_disabled")
                 scope, payload = capture_request(data)
                 result = capture_response(operations.scoped_capture(scope, payload))
@@ -307,14 +318,16 @@ class AccountUI:
                         )
             response = JSONResponse(result, headers=_HEADERS)
         except HTTPException as error:
-            raise AccountError(error.detail, error.status_code) from None
+            response = JSONResponse({"detail": error.detail}, status_code=error.status_code, headers=_HEADERS)
         except Exception as error:
             code, status, _ = public_error(error)
             if action == "capture" and status == 500:
                 code, status = "commit_unknown", 503
-            raise AccountError(code, status) from None
+            response = JSONResponse({"detail": code}, status_code=status, headers=_HEADERS)
         if action != "capture":
             self.store.require_session(digest)
+        # Even a denied list can tell this authenticated tab it missed a settings change.
+        response.headers["X-VaultBridge-Settings-Serial"] = str(serial)
         return response
 
     @staticmethod
@@ -362,7 +375,8 @@ class AccountUI:
         if self.configuration is None:
             raise AccountError("state_unavailable", 503)
         if action != "provision" and not (action == "permissions" and data["decision"] == "expand"):
-            return JSONResponse(self.configuration.execute(action, data, digest), headers=_HEADERS)
+            result = self.configuration.execute(action, data, digest, generation=self.generation)
+            return JSONResponse(result, headers=_HEADERS)
         self.store.require_session(digest)
         decision = self.throttles["password"].check("account")
         if not decision.allowed:

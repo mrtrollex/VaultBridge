@@ -26,6 +26,7 @@ from app.services.knowledge_spaces import (
     DEFAULT_SPACE_ID,
     SpaceError,
     SpaceRegistry,
+    _label,
     _native_path,
     parse_knowledge_spaces,
     validate_space_id,
@@ -349,6 +350,7 @@ class WorkspaceSettings:
             state = _state(db)
             if (state.active.number if state.active is not None else None) != revision:
                 raise unavailable()
+            return state.active, state.serial
 
     def preview(self, mode, baseline):
         spaces = [_serialize(item) for item in SpaceRegistry.from_settings(
@@ -428,7 +430,7 @@ class WorkspaceSettings:
                 "provisioned": revision.verifier is not None,
                 "mcp_rules_approved": revision.http_rules_approved()}
 
-    def execute(self, action, data, digest, *, password=None):
+    def execute(self, action, data, digest, *, password=None, generation=None):
         with self.store._transaction() as (db, identity):
             if self.store._session(db, digest, int(self.store.clock())) is None:
                 raise authenticated_required()
@@ -443,6 +445,18 @@ class WorkspaceSettings:
                     raise AccountError("invalid_legacy_configuration", 422) from None
             if type(data.get("serial")) is not int or data["serial"] != state.serial:
                 raise AccountError("configuration_changed", 409)
+            if action == "preferences":
+                active = state.active
+                if (active is None or generation != active.number or state.pending is not None
+                        or state.activate or state.error is not None):
+                    raise AccountError("configuration_changed", 409)
+                self.edit_preferences(active, data)
+                _validated(active, self.host)
+                # Only request-time UI preferences changed. Keep the runtime generation
+                # and the last recovery point, but invalidate stale configuration forms.
+                state.serial += 1
+                _save(self.store, db, identity, state)
+                return self.view(db, state, "v1.6.0")
             if action == "discard":
                 if state.pending is None:
                     raise AccountError("no_saved_revision", 409)
@@ -524,6 +538,23 @@ class WorkspaceSettings:
             if key is not None:
                 result["machine_key"] = key
             return result
+
+    @staticmethod
+    def edit_preferences(active, data):
+        labels = data["labels"]
+        if (type(data["capture"]) is not bool or type(labels) is not dict
+                or labels.keys() != {s["space_id"] for s in active.spaces}):
+            raise AccountError("invalid_configuration", 422)
+        for space in active.spaces:
+            name = labels[space["space_id"]]
+            if name is None:
+                space.pop("label", None)
+            else:
+                try:
+                    space["label"] = _label(name)
+                except SpaceError:
+                    raise AccountError("invalid_display_name", 422) from None
+        active.features["dashboard_quick_capture_enabled"] = data["capture"]
 
     def edit(self, state, revision, data):
         if type(data["spaces"]) is not list or type(data["features"]) is not dict:
