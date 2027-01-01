@@ -16,7 +16,8 @@ from tests.test_workspace_settings import change, import_config, installation, p
 
 RESTART = "Restart VaultBridge to apply changes."
 WRITES = (
-    "/save", "/activate", "/permissions", "/import", "/provision", "/discard", "/recover_configuration", "/capture",
+    "/preferences", "/save", "/activate", "/permissions", "/import", "/provision",
+    "/discard", "/recover_configuration", "/capture",
 )
 
 
@@ -274,6 +275,563 @@ def test_import_requires_review(settings_service, outcome):
         assert [r.url.split("/")[-1] for r in writes] == ["import"]
 
 
+def toggle_indexing(page):
+    # Exercise the actual staged save path even when a display name can change immediately.
+    control = page.get_by_label("Automatic indexing", exact=True)
+    control.set_checked(not control.is_checked())
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_preferences_apply_without_restart(managed, lost):
+    _, original, settings_page = managed
+    with settings_page() as (page, initial, writes):
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Fieldwork")
+        page.locator("#features").get_by_label("Quick Capture").uncheck()
+        expect(page.locator("#changes")).to_have_text("Changes apply immediately.")
+        if lost:
+            page.route("**/api/preferences", lose_response, times=1)
+        page.get_by_role("button", name="Save changes").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(page.locator("#change-bar")).to_be_hidden()
+        expect(page.locator("aside [data-action=capture]")).to_be_hidden()
+        with page.expect_response("**/api/configuration?*") as response:
+            page.reload()
+        result = response.value.json()
+        assert result["serial"] == initial["serial"] + 1 and not result["queued"] and result["saved"] is None
+        assert result["active"]["number"] == original["number"]
+        expect(name).to_have_value("Fieldwork")
+        page.get_by_role("link", name="Integrations").click()
+        expect(page.locator("#clip-state")).to_contain_text("Quick Capture is off")
+        page.get_by_role("link", name="Home", exact=True).click()
+        expect(page.locator(".workspace-name")).to_have_text("Fieldwork")
+        expect(page.locator("aside [data-action=capture]")).to_be_hidden()
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"]
+    with settings_page() as (page, state, writes):
+        assert state["active"] == result["active"]
+        page.locator("#features").get_by_label("Quick Capture").check()
+        page.locator("#workspaces").get_by_label("Display name").fill("")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(page.locator("aside [data-action=capture]")).to_be_visible()
+        page.get_by_role("link", name="Home", exact=True).click()
+        expect(page.locator("main h1")).to_have_text("Home")
+        expect(page.locator(".workspace-name")).to_be_hidden()
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"]
+
+
+def test_preference_conflict_keeps_edits(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Local")
+        other = page.context.new_page()
+        other.goto(page.url)
+        other.locator("#workspaces").get_by_label("Display name").fill("Other")
+        other.locator("#save").click()
+        expect(other.locator("#status")).to_have_text("Settings applied.")
+        page.locator("#save").click()
+        expect(page.locator("#changes")).to_contain_text("changed elsewhere")
+        expect(name).to_have_value("Local")
+        expect(page.locator("#activate")).to_be_hidden()
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"]
+        assert writes[0].response().status == 409
+
+
+@pytest.mark.parametrize("outcome", ["aborted", "unavailable", "conflict", "different", "offline"])
+def test_verify_preferences_once_without_replay(managed, outcome):
+    _, _, settings_page = managed
+    with settings_page() as (page, initial, writes):
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Local")
+        reads = []
+        page.on("request", lambda r: reads.append(r) if "/api/configuration?" in r.url else None)
+
+        def interrupt(route):
+            if outcome == "unavailable":
+                return unavailable(route)
+            if outcome == "different":
+                data = route.request.post_data_json
+                data["capture"] = not data["capture"]
+                assert route.fetch(post_data=data).ok
+            if outcome == "conflict":
+                # Even if the other tab chose the same values, a rejected save did not succeed.
+                assert route.fetch().ok
+                return route.fulfill(status=409, body="")
+            route.abort()
+
+        page.route("**/api/preferences", interrupt, times=1)
+        if outcome == "offline":
+            page.route("**/api/configuration?*", lambda route: route.abort(), times=1)
+            page.locator("#save").click()
+            expect(page.locator("#changes")).to_contain_text("Editing is paused")
+            expect(name).to_be_disabled()
+            assert len(reads) == len(writes) == 1
+            reads.clear()
+        with page.expect_response("**/api/configuration?*") as checked:
+            page.locator("#recheck" if outcome == "offline" else "#save").click()
+        expect(page.locator("#management")).not_to_have_attribute("inert", "")
+        expect(page.locator("#activate")).to_be_hidden()
+        expect(name).to_have_value("Local")
+        assert len(writes) == len(reads) == 1
+        if outcome in {"different", "conflict"}:
+            expect(page.locator("#changes")).to_contain_text("changed elsewhere")
+            expect(page.locator("#status")).to_be_empty()
+            return
+        assert checked.value.json() == initial
+        expect(page.locator("#status")).to_contain_text("not saved")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences", "preferences"]
+        assert len(reads) == 1
+
+
+HOLD_SPACES = """
+    const channel = new BroadcastChannel("vaultbridge.admin-account.v1");
+    channel.onmessage = event => { if (Number.isSafeInteger(event.data?.preferences)) window.announced = true; };
+    const send = window.fetch;
+    window.fetch = async (...args) => {
+        const response = await send(...args);
+        if (response.url.endsWith("/api/spaces") && !window.releaseSpaces) {
+            await new Promise(resolve => { window.releaseSpaces = resolve; });
+        }
+        return response;
+    };
+"""
+
+
+@pytest.mark.parametrize("early", ["shortcut", "hash", "inbox-shortcut", "capture-search"])
+def test_navigation_before_first_discovery(managed, early):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        page.add_init_script(HOLD_SPACES)
+        start = "#inbox" if early == "inbox-shortcut" else ""
+        page.goto(page.url.removesuffix("account/settings") + start)
+        page.wait_for_function("() => !!window.releaseSpaces")
+        if early.endswith("shortcut"):
+            page.keyboard.press("/")
+        else:
+            for target in (["quick-capture", "search"] if early == "capture-search" else ["search"]):
+                page.evaluate("""target => new Promise(resolve => {
+                    window.addEventListener("hashchange", () => resolve(), {once: true});
+                    location.hash = target;
+                })""", target)
+        page.evaluate("window.releaseSpaces()")
+        expect(page.locator("main h1")).to_have_text("Search")
+        expect(page.locator("#quick-capture")).to_be_hidden()
+        expect(page.get_by_role("searchbox")).to_be_visible()
+        page.locator("nav").get_by_role("button", name="Home").click()
+        expect(page.locator(".doc")).to_have_count(1)
+        expect(page.locator("#scope")).to_be_hidden()
+
+
+@pytest.mark.parametrize("enable, denied", [(False, False), (True, False), (False, True)])
+def test_dashboard_reconciles_missed_notification_on_next_read(managed, enable, denied):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        switch = page.locator("#features").get_by_label("Quick Capture")
+        if enable:
+            switch.uncheck()
+            page.locator("#save").click()
+            expect(page.locator("#status")).to_have_text("Settings applied.")
+        dashboard = page.context.new_page()
+        dashboard.goto(page.url.removesuffix("account/settings") + "#inbox")
+        capture = dashboard.locator("aside [data-action=capture]")
+        expect(dashboard.locator("main h1")).to_have_text("Inbox")
+        expect(dashboard.get_by_text("No notes found.")).to_be_visible()
+        expect(capture).to_be_visible(visible=not enable)
+        discoveries = []
+        dashboard.on("request", lambda r: discoveries.append(r) if r.url.endswith("/api/spaces") else None)
+
+        # The server commits, but the Settings tab closes before it can announce the response.
+        page.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (response.url.endsWith("/api/preferences")) await new Promise(() => {});
+                return response;
+            };
+        }""")
+        page.locator("#workspaces").get_by_label("Display name").fill("Marsh")
+        switch.set_checked(enable)
+        with page.expect_response("**/api/preferences") as committed:
+            page.locator("#save").click()
+        assert committed.value.ok
+        page.close()
+        assert not discoveries
+
+        def deny_list(route):
+            data = route.request.post_data_json
+            data["spaces"] = ["unavailable"]
+            route.continue_(post_data=json.dumps(data))
+
+        if denied:
+            statuses = []
+            dashboard.on("response", lambda r: statuses.append(r.status) if r.url.endswith("/api/list") else None)
+            dashboard.route("**/api/list", deny_list)
+        nav = dashboard.locator("nav")
+        nav.get_by_role("button", name="Home").click()
+        if denied:
+            expect(dashboard.get_by_text("Access denied for this workspace.")).to_have_count(2)
+            assert statuses == [403, 403]
+            dashboard.unroute("**/api/list", deny_list)
+        else:
+            expect(dashboard.locator(".doc")).to_have_count(1)
+        expect(dashboard.locator(".workspace-name")).to_have_text("Marsh")
+        expect(capture).to_be_visible(visible=enable)
+        nav.get_by_role("button", name="Inbox").click()
+        expect(dashboard.get_by_text("No notes found.")).to_be_visible()
+        assert len(discoveries) == 1
+
+
+@pytest.mark.parametrize("newer", [False, True])
+def test_home_shares_pending_preference_discovery(managed, newer):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        dashboard = page.context.new_page()
+        dashboard.goto(page.url.removesuffix("account/settings") + "#inbox")
+        expect(dashboard.get_by_text("No notes found.")).to_be_visible()
+        discoveries = []
+        dashboard.on("request", lambda r: discoveries.append(r) if r.url.endswith("/api/spaces") else None)
+        dashboard.evaluate("() => {" + HOLD_SPACES + "}")
+        page.locator("#workspaces").get_by_label("Display name").fill("Lakes")
+        page.locator("#save").click()
+        dashboard.wait_for_function("() => !!window.releaseSpaces")
+
+        # Both Home lists can see the same commit, or a later one the tab missed.
+        if newer:
+            expect(page.locator("#status")).to_have_text("Settings applied.")
+            page.evaluate("() => { BroadcastChannel.prototype.postMessage = () => {}; }")
+            page.locator("#workspaces").get_by_label("Display name").fill("Wetlands")
+            page.locator("#features").get_by_label("Quick Capture").uncheck()
+            page.locator("#save").click()
+            expect(page.locator("#status")).to_have_text("Settings applied.")
+        else:
+            dashboard.route("**/api/spaces", lambda route: route.fulfill(status=429, json={"detail": "try_again"}))
+        dashboard.locator("nav").get_by_role("button", name="Home").click()
+        expect(dashboard.locator(".doc")).to_have_count(1)
+        expect(dashboard.get_by_text("No notes found.")).to_be_visible()
+        dashboard.evaluate("window.releaseSpaces()")
+        expect(dashboard.locator(".workspace-name")).to_have_text("Wetlands" if newer else "Lakes")
+        expect(dashboard.locator("aside [data-action=capture]")).to_be_visible(visible=not newer)
+        assert len(discoveries) == (2 if newer else 1)
+
+
+def test_rejected_capture_reconciles_missed_preferences_without_losing_draft(managed):
+    host, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        dashboard = page.context.new_page()
+        dashboard.goto(page.url.removesuffix("account/settings") + "#quick-capture")
+        dialog = dashboard.locator("#quick-capture")
+        title, source = dialog.get_by_label("Title"), dialog.get_by_label("Source URL")
+        title.fill("Local draft")
+        source.fill("ftp://example.invalid")
+        switch = page.locator("#features").get_by_label("Quick Capture")
+        switch.uncheck()
+        page.locator("#save").click()
+        expect(dashboard.locator(".capture-reason")).to_contain_text("Quick Capture is off")
+
+        # Miss only the re-enable notification. The rejected write is the next server contact.
+        page.evaluate("() => { BroadcastChannel.prototype.postMessage = () => {}; }")
+        page.locator("#workspaces").get_by_label("Display name").fill("Wetlands")
+        switch.check()
+        with page.expect_response("**/api/preferences") as committed:
+            page.locator("#save").click()
+        assert committed.value.ok
+        discoveries = []
+        dashboard.on("request", lambda r: discoveries.append(r) if r.url.endswith("/api/spaces") else None)
+        for _ in range(2):
+            with dashboard.expect_response("**/api/capture") as rejected:
+                dialog.get_by_text("Save to Inbox").click()
+            assert rejected.value.status == 422
+            expect(dialog.get_by_role("status")).to_contain_text("Check the title")
+            expect(dashboard.locator(".workspace-name")).to_have_text("Wetlands")
+            expect(dashboard.locator("aside [data-action=capture]")).to_be_visible()
+            expect(title).to_have_value("Local draft")
+            expect(source).to_have_value("ftp://example.invalid")
+        assert len(discoveries) == 1
+        assert not list((host.vault_path / "Inbox").rglob("*.md"))
+
+
+def test_dashboard_retries_failed_preference_discovery_on_navigation(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        other = page.context.new_page()
+        other.goto(page.url.removesuffix("account/settings"))
+        expect(other.locator("aside [data-action=capture]")).to_be_visible()
+        other.route("**/api/spaces", lambda route: route.fulfill(status=429, json={"detail": "try_again"}), times=1)
+        page.locator("#workspaces").get_by_label("Display name").fill("Lakes")
+        page.locator("#features").get_by_label("Quick Capture").uncheck()
+        with other.expect_response("**/api/spaces") as failed:
+            page.locator("#save").click()
+        assert failed.value.status == 429
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        nav = other.locator("nav")
+        nav.get_by_role("button", name="Inbox").click()
+        nav.get_by_role("button", name="Home").click()
+        expect(other.locator(".workspace-name")).to_have_text("Lakes")
+        expect(other.locator("aside [data-action=capture]")).to_be_hidden()
+
+
+@pytest.mark.parametrize("target", ["", "account/integrations"], ids=["home", "integrations"])
+def test_delayed_discovery_cannot_undo_preferences(managed, target):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, _):
+        other = page.context.new_page()
+        # Hold the first real response until the other tab's commit has been announced.
+        other.add_init_script(HOLD_SPACES)
+        other.goto(page.url.removesuffix("account/settings") + target)
+        other.wait_for_function("() => !!window.releaseSpaces")
+        page.locator("#workspaces").get_by_label("Display name").fill("Wetlands")
+        page.locator("#features").get_by_label("Quick Capture").uncheck()
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        other.wait_for_function("() => window.announced")
+        other.evaluate("window.releaseSpaces()")
+        if target:
+            expect(other.locator("#clip-state")).to_contain_text("Quick Capture is off")
+        else:
+            expect(other.locator(".workspace-name")).to_have_text("Wetlands")
+        expect(other.locator("aside [data-action=capture]")).to_be_hidden()
+
+
+def test_reload_preferences_after_conflict_without_notification(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        def concurrent_save(route):
+            data = route.request.post_data_json
+            data.update(capture=False, labels={"default": "Remote"})
+            assert route.fetch(post_data=data).ok
+            route.continue_()
+
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Local")
+        page.route("**/api/preferences", concurrent_save, times=1)
+        page.locator("#save").click()
+        expect(page.locator("#changes")).to_contain_text("changed elsewhere")
+        expect(name).to_have_value("Local")
+        page.get_by_role("button", name="Load latest settings").click()
+        expect(name).to_have_value("Remote")
+        expect(page.locator("#features").get_by_label("Quick Capture")).not_to_be_checked()
+        expect(page.locator("aside [data-action=capture]")).to_be_hidden()
+        assert len(writes) == 1 and writes[0].response().status == 409
+
+
+def test_diagnostics_follow_missed_preferences_but_keep_the_original_form(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, initial, writes):
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Local")
+        page.locator("#advanced > summary").click()
+        expect(page.locator("#index-status")).to_contain_text("Semantic index")
+        other = page.context.new_page()
+        other.goto(page.url)
+        other.evaluate("() => { BroadcastChannel.prototype.postMessage = () => {}; }")
+        discoveries = []
+        page.on("request", lambda r: discoveries.append(r) if r.url.endswith("/api/spaces") else None)
+        capture = page.locator("aside [data-action=capture]")
+        for enabled in (False, True):
+            other.locator("#workspaces").get_by_label("Display name").fill("Remote")
+            other.locator("#features").get_by_label("Quick Capture").set_checked(enabled)
+            other.locator("#save").click()
+            expect(other.locator("#status")).to_have_text("Settings applied.")
+            expect(capture).to_be_visible(visible=not enabled)
+            with page.expect_response("**/api/index") as index:
+                page.locator("#refresh").click()
+            assert index.value.ok
+            expect(capture).to_be_visible(visible=enabled)
+            expect(name).to_have_value("Local")
+            expect(page.locator("#features").get_by_label("Quick Capture")).to_be_checked()
+        page.locator("#refresh").click()
+        expect(page.locator("#refresh")).to_be_enabled()
+        assert len(discoveries) == 2
+        page.locator("#save").click()
+        expect(page.locator("#changes")).to_contain_text("changed elsewhere")
+        expect(name).to_have_value("Local")
+        assert len(writes) == 1 and writes[0].response().status == 409
+        assert writes[0].post_data_json["serial"] == initial["serial"]
+
+
+def test_diagnostics_retry_after_rate_limit_preserves_draft(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        discoveries = []
+        page.on("request", lambda r: discoveries.append(r) if r.url.endswith("/api/spaces") else None)
+        page.route("**/api/spaces", lambda route: route.fulfill(status=429, json={"detail": "try_again"}), times=2)
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("First")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_contain_text("Could not check workspace access")
+        page.locator("#advanced > summary").click()
+        retry = page.get_by_role("button", name="Refresh status")
+        expect(page.locator("#index-status")).to_contain_text("Workspace access unavailable")
+        expect(retry).to_be_enabled()
+        expect(page.locator("aside [data-action=capture]")).to_be_hidden()
+        name.fill("Unsaved")
+        toggle_indexing(page)
+        guidance = page.locator("#changes")
+        expect(guidance).to_have_text("Save first, then confirm all pending changes for the next restart.")
+        assert len(discoveries) == 1
+        with page.expect_response("**/api/spaces") as limited:
+            retry.click()
+        assert limited.value.status == 429
+        expect(retry).to_be_enabled()
+        assert len(discoveries) == 2
+        with page.expect_response("**/api/index") as index:
+            retry.click()
+        assert index.value.request.post_data_json["spaces"] == ["default"]
+        expect(page.locator("#index-status")).to_contain_text("Semantic index")
+        expect(page.locator("aside [data-action=capture]")).to_be_visible()
+        expect(retry).to_be_enabled()
+        expect(name).to_have_value("Unsaved")
+        assert len(discoveries) == 3 and len(writes) == 1
+        expect(guidance).to_have_text("Changes apply on the next restart.")
+        page.locator("#save").click()
+        expect(guidance).to_have_text(RESTART)
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences", "save", "activate"]
+
+
+def test_discovery_failure_does_not_stage_preferences(managed):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        page.route("**/api/spaces", lambda route: route.fulfill(status=429, json={"detail": "try_again"}), times=1)
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("First")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_contain_text("Could not check workspace access")
+        page.locator("#advanced > summary").click()
+        expect(page.locator("#index-status")).to_contain_text("Workspace access unavailable")
+        expect(page.locator("#refresh")).to_be_enabled()
+        name.fill("Second")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(page.locator("#change-bar")).to_be_hidden()
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"] * 2
+        expect(page.locator("#refresh")).to_be_enabled()
+        expect(page.locator("#index-status")).to_contain_text("Semantic index")
+
+
+@pytest.mark.parametrize("field", ["validation", "permissions"])
+def test_incomplete_preference_response_uses_original_form_for_readback(managed, field):
+    _, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        def incomplete(route):
+            result = route.fetch().json()
+            if field == "permissions":
+                del result["active"]["permissions"]["rest"]
+            else:
+                del result["validation"]
+            route.fulfill(json=result)
+
+        page.route("**/api/preferences", incomplete, times=1)
+        name = page.locator("#workspaces").get_by_label("Display name")
+        name.fill("Wetlands")
+        reads = []
+        page.on("request", lambda r: reads.append(r) if "/api/configuration?" in r.url else None)
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(page.locator("#change-bar")).to_be_hidden()
+        expect(name).to_have_value("Wetlands")
+        name.fill("Next edit")
+        expect(page.locator("#save")).to_be_visible()
+        assert len(reads) == len(writes) == 1
+        assert reads[0].response().json()["active"]["spaces"][0]["label"] == "Wetlands"
+
+
+def test_open_tabs_keep_capture_draft_and_refresh_navigation(managed):
+    host, _, settings_page = managed
+    with settings_page() as (page, _, writes):
+        library = page.context.new_page()
+        library.goto(page.url.removesuffix("account/settings") + "#quick-capture")
+        dialog = library.locator("#quick-capture")
+        title = dialog.get_by_label("Title")
+        title.fill("Local draft")
+        dialog.get_by_label("Content", exact=True).fill("Draft text")
+        integrations = page.context.new_page()
+        integrations.goto(page.url.removesuffix("settings") + "integrations")
+        expect(integrations.locator("#open-capture")).to_be_visible()
+        switch = page.locator("#features").get_by_label("Quick Capture")
+        switch.uncheck()
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(integrations.locator("#clip-state")).to_contain_text("Quick Capture is off")
+        expect(integrations.locator("#open-capture")).to_be_hidden()
+        expect(library.locator("aside [data-action=capture]")).to_be_hidden()
+        expect(title).to_have_value("Local draft")
+        with library.expect_response("**/api/capture") as refused:
+            dialog.get_by_text("Save to Inbox").click()
+        assert refused.value.status == 404
+        expect(dialog.get_by_role("status")).to_contain_text("unavailable")
+        assert not list((host.vault_path / "Inbox").rglob("*.md"))
+        switch.check()
+        page.locator("#save").click()
+        expect(integrations.locator("#open-capture")).to_be_visible()
+        expect(library.locator("aside [data-action=capture]")).to_be_visible()
+        expect(title).to_have_value("Local draft")
+        with library.expect_response("**/api/capture") as saved:
+            dialog.get_by_text("Save to Inbox").click()
+        assert saved.value.status == 200 and saved.value.json()["space_id"] == "default"
+        assert len(list((host.vault_path / "Inbox").rglob("*.md"))) == 1
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"] * 2
+
+
+@pytest.fixture
+def two_workspaces(settings_service, tmp_path):
+    host, token, open_settings = settings_service
+    with account_client(host, token) as client:
+        original = import_config(client)["saved"]
+        other = {**original["spaces"][0], "space_id": "other", "root": str(tmp_path / "other"),
+                 "semantic_data_path": str(tmp_path / "other-index")}
+        mounts = sorted([*original["mounts"], other["root"], other["semantic_data_path"]])
+        change(client, "save", settings_edit(original, spaces=[*original["spaces"], other], mounts=mounts))
+        change(client, "activate")
+    return open_settings
+
+
+def test_preference_discovery_preserves_diagnostic_selection(two_workspaces):
+    with two_workspaces() as (page, _, _):
+        page.goto(page.url + "#default")
+        page.locator("#advanced > summary").click()
+        scope = page.locator("#scope")
+        scope.select_option("other")
+        expect(page.locator("#service-status")).to_contain_text("other")
+        page.route("**/api/spaces", unavailable, times=1)
+        name = page.locator("#workspaces").get_by_label("Display name").first
+        name.fill("First")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_contain_text("Could not check workspace access")
+        name.fill("Second")
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        expect(scope).to_have_value("other")
+        expect(page.locator("#service-status")).to_contain_text("other")
+        expect(page.locator("#refresh")).to_be_enabled()
+
+
+@pytest.mark.parametrize("width", [320, 1360])
+def test_workspace_names_and_stable_selection(two_workspaces, width):
+    with two_workspaces() as (page, _, writes):
+        page.set_viewport_size({"width": width, "height": 800})
+        names = page.locator("#workspaces").get_by_label("Display name")
+        label = "Žltý <em>výskum</em> & " + "x" * 100
+        for name in names.all():
+            name.fill(label)
+        page.locator("#save").click()
+        expect(page.locator("#status")).to_have_text("Settings applied.")
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.goto(page.url.removesuffix("account/settings"))
+        selector = page.locator("#scope")
+        expect(selector.locator("option")).to_have_text(["Choose workspace", "default · " + label, "other · " + label])
+        with page.expect_request("**/api/list") as listing:
+            selector.select_option("other")
+        assert listing.value.post_data_json["spaces"] == ["other"]
+        expect(page.locator(".workspace-name")).to_have_text(label)
+        expect(page.locator(".workspace-name em")).to_have_count(0)
+        expect(page.locator(".doc")).to_have_count(1)
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        assert [r.url.split("/")[-1] for r in writes] == ["preferences"]
+
+
 @pytest.mark.parametrize("reject", [False, True], ids=["activate", "replaced-vault"])
 def test_settings_activation(managed, tmp_path, reject):
     config, original, settings_page = managed
@@ -290,6 +848,7 @@ def test_settings_activation(managed, tmp_path, reject):
         expect(page.locator("#change-bar")).to_be_hidden()
         assert not writes
         name.fill("Fieldwork")
+        toggle_indexing(page)
         expect(changes).to_have_text("Changes apply on the next restart.")
         with page.expect_response("**/api/save") as first:
             page.locator("#save").evaluate("button => { button.click(); button.click(); }")
@@ -358,6 +917,7 @@ def test_recovery_with_changes_already_scheduled(managed, lost):
     _, _, settings_page = managed
     with settings_page() as (page, _, _):
         page.locator("#workspaces").get_by_label("Display name").fill("Active")
+        toggle_indexing(page)
         page.locator("#save").click()
         expect(page.locator("#changes")).to_have_text(RESTART)
 
@@ -365,6 +925,7 @@ def test_recovery_with_changes_already_scheduled(managed, lost):
         assert state["previous"]
         name = page.locator("#workspaces").get_by_label("Display name")
         name.fill("Queued")
+        toggle_indexing(page)
         page.locator("#save").click()
         changes = page.locator("#changes")
         expect(changes).to_have_text(RESTART)
@@ -451,6 +1012,7 @@ def test_permission_decision_readback(managed, outcome):
             other = page.context.new_page()
             other.goto(settings_url)
             other.locator("#workspaces").get_by_label("Display name").fill("Other tab")
+            toggle_indexing(other)
             other.locator("#save").click()
             expect(other.locator("#changes")).to_have_text(RESTART)
         elif outcome == "no-detail":
@@ -497,6 +1059,7 @@ def test_interrupted_save(managed, failure):
     with settings_page() as (page, _, writes):
         name = page.locator("#workspaces").get_by_label("Display name")
         name.fill("Wetlands")
+        toggle_indexing(page)
 
         def interrupt(route):
             if failure.endswith("-lost"):
@@ -556,6 +1119,7 @@ def test_stale_settings_keep_edits_and_never_schedule_another_save(managed, stag
     with settings_page() as (page, _, writes):
         name = page.locator("#workspaces").get_by_label("Display name")
         name.fill("My draft")
+        toggle_indexing(page)
 
         def concurrent_save(route):
             newer = writes[0].post_data_json
@@ -582,6 +1146,7 @@ def test_failed_save_keeps_the_form_for_retry(managed):
     with settings_page() as (page, initial, writes):
         name = page.locator("#workspaces").get_by_label("Display name")
         name.fill("Wetlands")
+        toggle_indexing(page)
         page.route("**/api/save", lambda route: route.abort(), times=1)
         with page.expect_response("**/api/configuration?*") as checked:
             page.locator("#save").click()
@@ -1062,6 +1627,7 @@ def test_lost_activation_cannot_claim_a_newer_save_with_identical_values(managed
 
         page.route("**/api/activate", replace, times=1)
         page.locator("#workspaces").get_by_label("Display name").fill("Wetlands")
+        toggle_indexing(page)
         page.locator("#save").click()
         expect(page.locator("#changes")).to_contain_text("changed elsewhere")
         expect(page.locator("#activate")).to_be_hidden()
@@ -1074,6 +1640,7 @@ def test_discard_outcome(managed, outcome):
     with settings_page() as (page, _, writes):
         name = page.locator("#workspaces").get_by_label("Display name")
         name.fill("Pending")
+        toggle_indexing(page)
         page.locator("#save").click()
         changes = page.locator("#changes")
         expect(changes).to_have_text(RESTART)

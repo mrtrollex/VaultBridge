@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event, current_thread
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,6 +79,93 @@ def settings_edit(settings, **updates):
     return {**{field: settings[field] for field in ("spaces", "features", "hosts", "origins", "mounts")}, **updates}
 
 
+def test_live_preferences_only_touch_display_and_capture(installation, monkeypatch, backend):  # noqa: F811
+    _, token = provision_account(installation, "fresh")
+    preferences = {"labels": {"default": "Fieldwork"}, "capture": False}
+    with browser(installation, token) as client:
+        import_config(client)
+        change(client, "preferences", preferences, status_code=409)
+        change(client, "activate")
+    with browser(installation, token) as client:
+        before = view(client)
+        csrf = status(client)["csrf"]
+        runtime = client.app.state.space_runtime
+        data = {**preferences, "serial": before["serial"]}
+        assert post(client, "preferences", data).status_code == 401
+        headers = {**MARKER, "Origin": "https://other.example.test", "X-VaultBridge-Account-CSRF": csrf}
+        assert client.post(ROOT + "preferences", headers=headers, json=data).status_code == 403
+        manager = workspace_settings.WorkspaceSettings(installation)
+        with pytest.raises(AccountError, match="configuration_changed"):
+            manager.execute("preferences", data, _digest(token), generation=before["active"]["number"] - 1)
+        with monkeypatch.context() as patch:
+            patch.setattr(client.app.state, "space_runtime", None)
+            patch.setattr(client.app.state, "space_operations", None)
+            change(client, "preferences", preferences, status_code=503)
+        for invalid in (
+            {"capture": 1}, {"labels": {}}, {"labels": {"other": "Fieldwork"}},
+            {"labels": {"default": "x" * 129}}, {"labels": {"default": 1}}, {"write": "allow"},
+            {"labels": {"default": "\u010d" * 65}}, {"labels": {"default": "bad\nname"}},
+        ):
+            change(client, "preferences", {**preferences, **invalid}, status_code=422)
+        assert view(client) == before
+        expected = json.loads(json.dumps(before))
+        expected["serial"] += 1
+        expected["active"]["spaces"][0]["label"] = "Fieldwork"
+        expected["active"]["features"]["dashboard_quick_capture_enabled"] = False
+        assert change(client, "preferences", preferences) == expected
+        assert client.app.state.space_runtime is runtime
+        assert client.get("/health/ready").status_code == 200
+        assert post(client, "preferences", {**preferences, "serial": before["serial"]}, csrf).status_code == 409
+        discovery = post(client, "spaces", {}, csrf).json()
+        assert discovery["spaces"][0]["label"] == "Fieldwork"
+        assert not discovery["capture"] and not discovery["capture_access"]
+        note = {"space_id": "default", "title": "Trial", "content": "Trial", "capture_id": str(uuid4())}
+        assert post(client, "capture", note, csrf).status_code == 404
+        assert not list((installation.vault_path / "Inbox").rglob("*.md"))
+        change(client, "preferences", {"labels": {"default": None}, "capture": True})
+        assert "label" not in post(client, "spaces", {}, csrf).json()["spaces"][0]
+        assert post(client, "capture", note, csrf).status_code == 200
+        assert client.app.state.space_runtime is runtime
+        features = {**before["active"]["features"], "automatic_indexing": False}
+        change(client, "save", settings_edit(before["active"], features=features))
+        for queued in (False, True):
+            pending = change(client, "activate") if queued else view(client)
+            change(client, "preferences", preferences, status_code=409)
+            assert view(client) == pending
+
+
+def test_live_preferences_preserve_recovery_and_read_only_access(installation, backend):  # noqa: F811
+    store, token = provision_account(installation, "fresh")
+    with browser(installation, token) as client:
+        import_config(client)
+        key = change(client, "provision", {"current": PASSWORD})["machine_key"]
+        change(client, "activate")
+    with browser(installation, token) as client:
+        active = view(client)["active"]
+        read_only = {**active["spaces"][0], "write": "deny"}
+        features = {**active["features"], "dashboard_quick_capture_enabled": False}
+        change(client, "save", settings_edit(active, spaces=[read_only], features=features))
+        change(client, "activate")
+    with browser(installation, token) as client:
+        with store._transaction() as (db, _):
+            expected = workspace_settings._state(db)
+        assert expected.previous is not None and expected.active.verifier
+        change(client, "preferences", {"labels": {"default": "Archive"}, "capture": True})
+        expected.serial += 1
+        expected.active.features["dashboard_quick_capture_enabled"] = True
+        expected.active.spaces[0]["label"] = "Archive"
+        with store._transaction() as (db, _):
+            assert workspace_settings._state(db) == expected
+        csrf = status(client)["csrf"]
+        assert post(client, "spaces", {}, csrf).json()["capture_access"] == {"default": "read_only"}
+        note = {"space_id": "default", "title": "Trial", "content": "Trial", "capture_id": str(uuid4())}
+        assert post(client, "capture", note, csrf).status_code == 403
+        assert not list((installation.vault_path / "Inbox").rglob("*.md"))
+    with browser(installation, token) as client:
+        assert client.get("/notes/list", headers={"Authorization": f"Bearer {key}"}).status_code == 200
+        assert change(client, "recover_configuration")["saved"]["spaces"] == active["spaces"]
+
+
 def test_migration_queues_separate_revision_and_rejects_replaced_storage(installation, tmp_path, backend):  # noqa: F811
     installation = installation.model_copy(update={"api_key": SecretStr("external-current")})
     _store, token = provision_account(installation, "upgrade")
@@ -109,6 +197,8 @@ def test_migration_queues_separate_revision_and_rejects_replaced_storage(install
         assert snapshot["error"] in {"invalid_storage_binding", "storage_identity_changed"}
         assert snapshot["active"]["number"] == imported["saved"]["number"]
         assert snapshot["validation"]["default"] == "unavailable"
+        change(client, "preferences", {"labels": {"default": "Other"}, "capture": True}, status_code=409)
+        assert view(client) == snapshot
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 503
     installation.vault_path.rmdir()
@@ -503,6 +593,15 @@ def test_upgrade_retains_loopback_wildcard_transport(installation, backend):  # 
         assert "read_note" in {tool["name"] for tool in rpc(client, "tools/list", auth=headers)["result"]["tools"]}
         active = view(client)["active"]
         assert active["hosts"] == list(settings.mcp_http_allowed_hosts)
+        assert active["inherited_http"]
+        discovery = client.get("/api/v1/knowledge/spaces", headers=BEARER)
+        assert discovery.status_code == 200 and "label" not in discovery.json()["spaces"][0]
+        tools = rpc(client, "tools/list", auth=headers)["result"]["tools"]
+        updated = change(client, "preferences", {"labels": {"default": "Personal"}, "capture": True})
+        assert updated["active"]["inherited_http"] and updated["active"]["permissions"] == active["permissions"]
+        assert client.get("/api/v1/knowledge/spaces", headers=BEARER).json() == discovery.json()
+        assert rpc(client, "tools/list", auth=headers)["result"]["tools"] == tools
+        active = updated["active"]
         change(client, "save", settings_edit(active, hosts=["foreign.example:*"], origins=active["origins"]),
                status_code=422)
         change(client, "save", settings_edit(active, features={**active["features"], "mcp_http_enabled": False}))

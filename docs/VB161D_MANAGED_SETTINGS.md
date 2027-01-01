@@ -27,9 +27,15 @@ preview remains, verify the paths and confirm the mount allowlist again before r
 
 ## Everyday changes
 
-Use **Save changes** for ordinary edits such as renaming a workspace or changing file watching.
-**Undo** cancels unsaved edits. You can save several times before restarting once. The editor
-shows the saved values when you return. The running service keeps its current settings until restart.
+With a running, imported workspace and no pending changes, use **Save changes** to apply display
+names and the Dashboard **Quick Capture** switch immediately. The next Dashboard or Integrations
+load reflects the new values. The switch leaves workspace write permissions and machine access
+unchanged. A request to capture from an old tab still checks the current switch on the server.
+
+Other edits, including file watching and automatic indexing, take effect on restart. If you combine
+these with a name or Quick Capture change, the entire edit waits for the same restart. **Undo**
+cancels unsaved edits. You can save several times before restarting once. The editor shows the
+saved values when you return.
 
 If changes were already waiting for approval, or you change access rules or workspace bindings,
 check all pending changes and select **Apply on next restart** separately. This also applies when

@@ -37,7 +37,55 @@ const failures = {
   503: {write_unavailable: "The capture could not be saved. Check the destination and retry explicitly."},
 };
 
+export function settingsSerial(response) {
+  const serial = Number(response.headers.get("X-VaultBridge-Settings-Serial"));
+  return Number.isSafeInteger(serial) ? serial : 0;
+}
+
+// Share one discovery across notifications and server responses. Only /spaces confirms
+// the displayed state. A newer change during that read can require one more discovery.
+export function workspaceDiscovery(request, update) {
+  let serial = 0, pending;
+  async function read(current) {
+    const target = current.latest;
+    let result;
+    try {
+      result = await request("spaces", {});
+    } catch (error) {
+      if (pending === current && error.message === "authentication_required") {
+        pending = undefined;
+        throw error;
+      }
+    }
+    if (pending !== current) return;
+    pending = undefined;
+    if (current.latest > target && current.latest > (result?.serial ?? 0)) return refresh(current.latest);
+    const valid = Array.isArray(result?.spaces) && typeof result.capture === "boolean";
+    serial = valid ? result.serial : 0;
+    update(valid ? result : undefined);
+  }
+  function refresh(target) {
+    if (target !== undefined && target <= serial) return;
+    if (pending) {
+      pending.latest = Math.max(pending.latest, target ?? 0);
+      return pending.promise;
+    }
+    const current = pending = {latest: target ?? 0};
+    current.promise = read(current);
+    return current.promise;
+  }
+  function clear() {
+    pending = undefined;
+    serial = 0;
+  }
+  return {refresh, clear};
+}
+
 // Discovery reflects the running policy even while the first import awaits activation.
+export function workspaceName(space) {
+  return space.label ? space.space_id + " · " + space.label : space.space_id;
+}
+
 export function captureChoices(discovery) {
   return discovery.spaces.map(space => {
     const access = discovery.capture_access?.[space.space_id];
@@ -108,7 +156,7 @@ export function createQuickCapture(session, base, admin) {
     if (!active) return;
     const selected = space.value;
     space.replaceChildren(new Option("Choose a space", ""), ...choices.map(row => {
-      const option = new Option(row.space_id + (row.reason ? " · unavailable" : ""), row.space_id);
+      const option = new Option(workspaceName(row) + (row.reason ? " · unavailable" : ""), row.space_id);
       option.disabled = !!row.reason;
       return option;
     }));
@@ -157,8 +205,9 @@ export function createQuickCapture(session, base, admin) {
         status.textContent = failures[response.status][data.detail];
       } else {
         unresolved = true;
-        unknown();
+        return unknown();
       }
+      admin.reconcilePreferences(response, data.detail);
     } catch {
       if (current(attempt)) {
         unresolved = true;
