@@ -6,6 +6,61 @@ The project intends to follow Semantic Versioning after the public repository ba
 
 ## [Unreleased]
 
+### v1.8.0
+
+- Dashboard, Settings and Integrations share navigation and theme controls on desktop
+  and mobile. Find account controls in Settings and diagnostics under Advanced.
+  Integrations shows access and proxy-aware URLs for REST, MCP HTTP and Web Clipper.
+  Settings can save and schedule ordinary changes in one step and keeps edits on conflicts
+  ([#211](https://github.com/mrtrollex/VaultBridge/pull/211)).
+- Administrators can rename existing workspaces and switch Dashboard Quick Capture
+  on or off without a restart when the imported configuration is active and healthy
+  with no pending or failed changes. Workspace IDs and write permissions stay the same.
+  If a save includes runtime changes, the entire edit waits for restart.
+  Sensitive changes still require explicit approval
+  ([#214](https://github.com/mrtrollex/VaultBridge/pull/214)).
+- Public REST and MCP contracts are unchanged. These changes require no migration
+  or reindex from v1.7.2.
+- After managed validation, contributors can launch a separate read-only Codex review
+  with up to two rounds of confirmed fixes and rechecks
+  ([#212](https://github.com/mrtrollex/VaultBridge/pull/212)).
+  The [development guide](DEVELOPMENT.md#choose-the-checkout-before-starting-a-wsl-task)
+  explains how to reduce filesystem overhead on native WSL storage and verify identical
+  source and task bytes across checkouts ([#213](https://github.com/mrtrollex/VaultBridge/pull/213)).
+
+### Quick Capture limitations and review history
+
+The owner deferred three LOW findings. Both PR reviews ended with `FIXES REQUIRED`.
+The server still enforces the current switch and workspace permissions.
+
+- **#211 (historical)** — Pressing `C` after session confirmation while permissions
+  were loading could leave an empty dialog disabled even after permissions arrived.
+  Since #214, the Dashboard waits for the initial workspace permissions before
+  opening the dialog. With capture disabled, it stays closed.
+- **#214** — If Settings misses a notification that another tab disabled capture,
+  a save conflict (HTTP 409) can leave the navigation entry visible until reload.
+  Unsaved edits survive.
+- **#214** — After a missed notification, HTTP 413 or 429 without state headers can
+  leave the workspace name or capture availability stale. If another tab re-enabled
+  capture, the dialog may fail to reopen until the state refreshes. The draft and
+  destination survive. Both responses occur before a write. The client does
+  not retry automatically.
+
+### Release gates
+
+Earlier exceptions do not apply to v1.8.0. Stable publication requires independent
+review, an approved PR, passing Python, Dashboard E2E and Docker CI on the exact
+`main` commit, and explicit owner authorization. Before promotion, verify installed
+[TrueNAS Community migration and rollback](docs/RELEASE_CHECKLIST.md#truenas-publication-gate)
+on an authorized disposable appliance and confirm how to prevent an unqualified
+catalog update through Renovate. Keep existing Community installations pinned.
+
+At publication, [verify the immutable tag and release workflow](docs/RELEASE_CHECKLIST.md#durable-release-checks),
+check GHCR digests, labels and stable aliases, then qualify legacy, named and MCP
+operation against the exact image digest. Catalog acceptance and deployment are separate.
+
+## [1.7.2](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.2) - 2026-12-27
+
 - A guided TrueNAS Community upgrade supports one explicit `default` workspace
   last used on v1.6.0 with no previous account store. The HTTPS Dashboard wizard
   lets the owner create an administrator, review imported permissions and schedule
@@ -15,9 +70,11 @@ The project intends to follow Semantic Versioning after the public repository ba
   then stops the same app, prepares storage offline and restarts it ([#209](https://github.com/mrtrollex/VaultBridge/pull/209)).
   The upgrade preserves Markdown, both machine keys and existing access restrictions.
   It validates copies of the index and model cache and keeps the originals for rollback.
-- **Rehearsal only.** A compatible digest-pinned image and a newer Community
-  package are still required. Installed upgrade, recovery and rollback on physical
-  TrueNAS 25.10.8 remain unverified. See the [TrueNAS guide](README_TRUENAS.md#guided-community-upgrade-local-prototype).
+- **Rehearsal only.** Use disposable copies. The procedure requires Community
+  1.0.16 / v1.6.0 in the rollback history and a package newer than 1.0.18 with a
+  verified image digest. An image update alone cannot migrate an installation.
+  Installed upgrade, recovery and rollback on physical TrueNAS 25.10.8 were unverified
+  at publication. See the [TrueNAS guide](README_TRUENAS.md#guided-community-upgrade-local-prototype).
 
 ## [1.7.1](https://github.com/mrtrollex/VaultBridge/releases/tag/v1.7.1) - 2026-12-24
 

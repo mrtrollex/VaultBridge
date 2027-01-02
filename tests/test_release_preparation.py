@@ -25,7 +25,7 @@ def constant(path: str, name: str) -> str:
 
 def test_stable_release_versions_agree():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    assert version == "1.7.2"
+    assert version == "1.8.0"
     assert constant("app/main.py", "APP_VERSION") == constant(
         "app/mcp_server.py", "MCP_SERVER_VERSION") == version
 
@@ -47,6 +47,7 @@ def test_release_semver_and_prerelease_contract():
     assert re.fullmatch(pattern, "v1.7.0")
     assert re.fullmatch(pattern, "v1.7.1")
     assert re.fullmatch(pattern, "v1.7.2")
+    assert re.fullmatch(pattern, "v1.8.0")
     assert re.fullmatch(pattern, "v2.0.0")
     assert not re.fullmatch(pattern, "1.4.0-rc.1")
     assert not re.fullmatch(pattern, "v1.4.0+local")
@@ -90,6 +91,7 @@ def test_recovery_and_exact_source_contract():
 
 
 @pytest.mark.parametrize(("tag", "expected", "actual", "draft", "published", "success"), [
+    ("v1.8.0", "false", "false", "false", "2026-01-01", True),
     ("v1.7.2", "false", "false", "false", "2026-01-01", True),
     ("v1.7.1", "false", "false", "false", "2026-01-01", True),
     ("v1.7.0", "false", "false", "false", "2026-01-01", True),
@@ -155,7 +157,7 @@ def test_bad_identity_inputs_rejected(field, value):
 
 
 @pytest.mark.parametrize("version", [
-    "1.7.2", "1.7.1", "1.7.0", "2.0.0", "1.5.0-rc.1", "1.5.0", "1.4.0", "1.4.0-rc.1", "1.4.0-rc.2", "1.3.0",
+    "1.8.0", "1.7.2", "1.7.1", "1.7.0", "2.0.0", "1.5.0-rc.1", "1.5.0", "1.4.0", "1.4.0-rc.1", "1.4.0-rc.2", "1.3.0",
 ])
 def test_identity_labels_must_match(version):
     args = arguments("--expected-version", version)
